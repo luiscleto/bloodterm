@@ -1,0 +1,158 @@
+/// Pictures from programs: the Kitty protocol, and Sixel, which the engine turns into the same. The
+/// page draws them itself; here is where each one lies and what it shows.
+namespace bloodterm
+
+/// Numbers per placed picture. See `push_pictures`.
+pub const PICTURE_NUMBERS: u64 = 17
+/// The character that stands for a piece of a picture (Kitty's "Unicode placeholders", as tmux uses).
+pub const PLACEHOLDER: u32 = 0x10eeee
+
+/// More pictures than this aren't shown at once, only the uppermost: a program can place one thousands
+/// of times.
+pub const MOST_PICTURES: u64 = 256
+/// How many placements are looked at to find what others refer to, for one view.
+priv const MOST_LOOKS: u64 = 200000
+
+priv fn push_all(mut o: std.bytes.Bytes, list: [u32]) { for n in list { push_u32(mut o, n) } }
+
+/// Writes the pictures that touch `count` rows from `place` on, lowest first. Each is, as u32:
+/// its image, a number that changes with what the image shows, its first place (as i32) and column,
+/// its offset in dots, the part of the image it shows (x, y, width, height), its columns and rows,
+/// how many of these the program chose itself, its height in the pile (as i32), 0; or 1 for a piece
+/// that placeholders stand for, whose offset is then the piece's first column and row, and whose
+/// last number is the piece's columns.
+pub fn Term.push_pictures(s: Term, place: u64, count: u64, mut o: std.bytes.Bytes) {
+    if s.t.kitty_placement_count() == 0 { return }
+    let alt = s.t.modes.screen is .Alternate
+    let list = s.t.kitty_placements_sorted(alt)
+    let looks = MOST_LOOKS
+    let pieces = Vec.new<vt.KittyPlacement>()
+    let shown = Vec.new<(u64, i64, u32)>()
+    for k in 0..list.len() {
+        let i = list.len() - 1 - k
+        if list[i].anchor is .Virtual { pieces.push(list[i].clone()); continue }
+        if shown.len() == MOST_PICTURES { continue }
+        let .Some((y, x)) = s.anchor(list[i], 0, mut looks) else { continue }
+        if y >= (place + count).to_i64() || y + list[i].rows.to_i64() <= place.to_i64() { continue }
+        shown.push((i, y, x))
+    }
+    for k in 0..shown.len() {
+        let (i, y, x) = shown[shown.len() - 1 - k]
+        s.push_picture(list[i], (y & 0xffffffff).to_u32(), x, list[i].cell_x_off, list[i].cell_y_off, 0, 0, mut o)
+    }
+    if pieces.len() > 0 { for y in place..place + count { s.push_pieces(pieces, y, mut looks, mut o) } }
+}
+
+priv fn Term.push_picture(s: Term, p: vt.KittyPlacement, y: u32, x: u32, dx: u32, dy: u32, piece: u32, cols: u32, mut o: std.bytes.Bytes) {
+    let .Some(i) = s.image_at(p.image_id) else { return }
+    let store = s.pictures()
+    let m = store.images[i]
+    let gen = m.root_gen.wrapping_mul(31).wrapping_add(m.anim_gen).wrapping_mul(31).wrapping_add(m.frames.len())
+    push_all(mut o, [p.image_id, (gen & 0xffffffff).to_u32(), y, x, dx, dy, p.src_x, p.src_y, p.src_w, p.src_h, p.cols, p.rows, p.req_cols, p.req_rows, (p.z_index.to_i64() & 0xffffffff).to_u32(), piece, cols])
+}
+
+/// Where a picture's first cell is. One can hang on another, a few deep.
+priv fn Term.anchor(s: Term, p: vt.KittyPlacement, depth: u64, mut looks: u64) -> Option<(i64, u32)> {
+    match p.anchor {
+        .Absolute { row_id: _, abs_row, col } => .Some((abs_row.to_i64(), col)),
+        .Virtual => .None,
+        .Relative { parent_image_id, parent_placement_id, offset_col, offset_row } => {
+            if depth > 8 { return .None }
+            let store = s.pictures()
+            for q in store.placements {
+                if looks == 0 { return .None }
+                looks -= 1
+                if q.alt_screen != p.alt_screen || q.image_id != parent_image_id || q.placement_id != parent_placement_id { continue }
+                let .Some((y, x)) = s.anchor(q, depth + 1, mut looks) else { return .None }
+                let at = x.to_i64() + offset_col.to_i64()
+                return if at < 0 { .None } else { .Some((y + offset_row.to_i64(), at.to_u32())) }
+            }
+            .None
+        },
+    }
+}
+
+/// The pieces of pictures in one row: placeholders side by side are one piece. One that leaves out
+/// its row or column goes on where the one before it ended.
+priv fn Term.push_pieces(s: Term, list: Vec<vt.KittyPlacement>, place: u64, mut looks: u64, mut o: std.bytes.Bytes) {
+    let gone = s.dropped()
+    let sc = s.screen()
+    if place < gone || place - gone >= kept_rows(sc) { return }
+    let at = row_at(sc, place - gone)
+    let page = page_of(sc, at)
+    let open = false
+    let from: u32 = 0
+    let first = vt.KittyPlaceholderCell { image_id: 0, placement_id: 0, row: .None, col: .None, msb_byte: .None }
+    let row: u32 = 0
+    let col: u32 = 0
+    for x in 0..sc.cols + 1 {
+        let here: Option<vt.KittyPlaceholderCell> = .None
+        if x < sc.cols {
+            let c = cell_in(page, at, x)
+            let st = style_in(page, c)
+            if c.tag_bits() == vt.TAG_GRAPHEME {
+                let g = characters(page, c)
+                if g.len() > 0 && g[0] == PLACEHOLDER { here = .Some(vt.kitty_decode_placeholder(st.fg.to_color(), st.underline_color.to_color(), g[1..g.len()])) }
+            } else if c.tag_bits() == vt.TAG_CODEPOINT && c.codepoint() == PLACEHOLDER {
+                let none: [u32; 0] = []
+                here = .Some(vt.kitty_decode_placeholder(st.fg.to_color(), st.underline_color.to_color(), none))
+            }
+        }
+        let now = x.to_u32()
+        if open && here is .Some(h) {
+            let next = col + (now - from)
+            let same_row = if h.row is .Some(r) { r.to_u32() == row } else { true }
+            let same_col = if h.col is .Some(n) { n.to_u32() == next } else { true }
+            let same_id = if h.msb_byte is .None { h.image_id & 0xffffff == first.image_id & 0xffffff } else { h.image_id == first.image_id }
+            if same_row && same_col && same_id && h.placement_id == first.placement_id { continue }
+        }
+        if open {
+            for p in list {
+                if looks == 0 { return }
+                looks -= 1
+                if p.image_id == first.image_id && (first.placement_id == 0 || p.placement_id == first.placement_id) {
+                    s.push_picture(p, low(place), from, col, row, 1, now - from, mut o)
+                    break
+                }
+            }
+        }
+        open = here is .Some(_)
+        if here is .Some(h) {
+            first = h
+            from = now
+            row = if h.row is .Some(r) { r.to_u32() } else { 0 }
+            col = if h.col is .Some(n) { n.to_u32() } else { 0 }
+        }
+    }
+}
+
+/// What an image shows: its kind (1 RGB, 2 RGBA, 3 PNG), width, height, how many more pictures it
+/// has if it moves, its first picture's time in ms, whether it moves (0 stopped, 1 waiting for more, 2 yes), then the bytes.
+pub fn Term.push_image(s: Term, id: u32, mut o: std.bytes.Bytes) {
+    let .Some(i) = s.image_at(id) else { return }
+    let store = s.pictures()
+    let m = store.images[i]
+    let state: u32 = match m.anim_state { .Stopped => 0, .Loading => 1, .Running => 2 }
+    push_data(m.root, m.width, m.height, [m.frames.len().to_u32(), ms(m.root_gap_ms), state], mut o)
+}
+
+/// Picture `n` of an image that moves: as above, but the three numbers are its place in the image and
+/// its time, then the picture it is drawn onto (0 none), the colour if none, and whether it replaces
+/// (1) what is there or is laid over it.
+pub fn Term.push_frame(s: Term, id: u32, n: u64, mut o: std.bytes.Bytes) {
+    let .Some(i) = s.image_at(id) else { return }
+    let store = s.pictures()
+    if n >= store.images[i].frames.len() { return }
+    let f = store.images[i].frames[n]
+    push_data(f.data, f.width, f.height, [f.x, f.y, ms(f.gap_ms), f.base_frame, f.bg_rgba, if f.composition is .Overwrite { 1 } else { 0 }], mut o)
+}
+
+priv fn ms(n: i32) -> u32 { if n > 0 { n.to_u32() } else { 0 } }
+
+priv fn push_data(d: vt.KittyImageData, w: u32, h: u32, more: [u32], mut o: std.bytes.Bytes) {
+    match d {
+        .Png { width: _, height: _, bytes } => { push_all(mut o, [3, w, h]); push_all(mut o, more); o.push_bytes(bytes.view_of()) },
+        .Rgb(b) => { push_all(mut o, [1, w, h]); push_all(mut o, more); o.push_bytes(b.view_of()) },
+        .Rgba(b) => { push_all(mut o, [2, w, h]); push_all(mut o, more); o.push_bytes(b.view_of()) },
+    }
+}

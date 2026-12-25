@@ -1,0 +1,308 @@
+/// Reads the engine's rows as something to draw: runs of text for the page, or numbers for the
+/// graphics card.
+namespace bloodterm
+
+pub const LINE_STRIKE: u32 = 8
+pub const LINE_OVER: u32 = 16
+/// Any visible line decoration (underline kinds 1..5, strike, overline).
+priv const ANY_LINE: u32 = 7 | LINE_STRIKE | LINE_OVER
+pub const BOLD: u32 = 32
+pub const ITALIC: u32 = 64
+/// The background is the terminal's own, so it needn't be drawn.
+pub const CLEAR: u32 = 1 << 24
+/// Numbers per cell: glyph, text colour, background, lines, colour of the underline.
+pub const CELL_NUMBERS: u64 = 5
+
+/// How a cell looks, with every colour worked out.
+@derive(Copy, Eq)
+pub struct Look { fg: u32, bg: u32, lines: u32, line: u32 }
+
+/// The cell at row `y`, counted from the oldest kept. Outside the screen it is empty.
+pub fn Term.cell(s: Term, y: u64, x: u64) -> vt.Cell {
+    let sc = s.screen()
+    if y >= kept_rows(sc) || x >= sc.cols { return vt.Cell.empty() }
+    let at = row_at(sc, y)
+    let p = page_of(sc, at)
+    cell_in(p, at, x)
+}
+
+priv fn mix(a: u32, b: u32) -> u32 {
+    let out: u32 = 0
+    for i in 0..3 {
+        let by = i.to_u32() * 8
+        out |= ((((a >> by) & 0xff) * 3 + ((b >> by) & 0xff) * 2) / 5) << by
+    }
+    out
+}
+
+priv fn color(c: vt.PackedColor, p: vt.Palette, other: u32) -> u32 {
+    match c.to_color() {
+        .Default => other,
+        .Indexed(i) => number(p.get(.Palette(i))),
+        .Rgb { r, g, b } => (r.to_u32() << 16) | (g.to_u32() << 8) | b.to_u32(),
+    }
+}
+
+/// What text and background are where a program chose none, and the contrast asked for.
+@derive(Copy, Eq)
+priv struct Ground { ink: u32, base: u32, contrast: u32 }
+
+priv fn Term.ground(s: Term) -> Ground {
+    let ink = number(s.t.palette.get(.Foreground))
+    let base = number(s.t.palette.get(.Background))
+    if s.reversed { Ground { ink: base, base: ink, contrast: s.contrast } } else { Ground { ink, base, contrast: s.contrast } }
+}
+
+/// How bright a colour is, from 0 to 1, as the rules for readable pages count it.
+priv fn light(c: u32) -> f32 {
+    linear(c >> 16) * 0.2126 + linear(c >> 8) * 0.7152 + linear(c) * 0.0722
+}
+
+/// Within half a percent of the exact curve, which needs a power.
+priv fn linear(v: u32) -> f32 {
+    let x = (v & 0xff).to_f32() / 255.0
+    x * (x * (x * 0.305306011 + 0.682171111) + 0.012522878)
+}
+
+pub fn contrast(a: u32, b: u32) -> f32 {
+    let x = light(a)
+    let y = light(b)
+    if x > y { (x + 0.05) / (y + 0.05) } else { (y + 0.05) / (x + 0.05) }
+}
+
+/// `fg` moved towards white or black until it can be read on `bg`.
+priv fn readable(fg: u32, bg: u32, tenths: u32) -> u32 {
+    let least = tenths.to_f32() / 10.0
+    if tenths <= 10 || contrast(fg, bg) >= least { return fg }
+    let to: u32 = if contrast(0xffffff, bg) > contrast(0, bg) { 0xff } else { 0 }
+    let out = fg
+    for step in 1..11 {
+        let k = step.to_u32()
+        out = 0
+        for i in 0..3 {
+            let by = i.to_u32() * 8
+            out |= ((((fg >> by) & 0xff) * (10 - k) + to * k) / 10) << by
+        }
+        if contrast(out, bg) >= least { break }
+    }
+    out
+}
+
+priv fn look(st: vt.Style, link: bool, p: vt.Palette, g: Ground) -> Look {
+    let ink = g.ink
+    let base = g.base
+    let fg = color(st.fg, p, ink)
+    let bg = color(st.bg, p, base)
+    let clear = st.bg.is_default()
+    if st.has_attr(vt.ATTR_REVERSE) {
+        let was = fg
+        fg = bg
+        bg = was
+        clear = false
+    }
+    fg = readable(fg, bg, g.contrast)
+    if st.has_attr(vt.ATTR_DIM) { fg = mix(fg, bg) }
+    if st.has_attr(vt.ATTR_HIDDEN) { fg = bg }
+    let kind: u32 = match st.underline { .None => if link { 5 } else { 0 }, .Double => 2, .Curly => 3, .Dotted => 4, .Dashed => 5, _ => 1 }
+    let lines = kind
+    if st.has_attr(vt.ATTR_STRIKE) { lines |= LINE_STRIKE }
+    if st.has_attr(vt.ATTR_OVERLINE) { lines |= LINE_OVER }
+    if st.has_attr(vt.ATTR_BOLD) { lines |= BOLD }
+    if st.has_attr(vt.ATTR_ITALIC) { lines |= ITALIC }
+    Look { fg, bg: if clear { bg | CLEAR } else { bg }, lines, line: color(st.underline_color, p, fg) }
+}
+
+/// Whether a cell is empty and has its background written in it, not in its style.
+priv fn is_color_only(c: vt.Cell) -> bool { c.tag_bits() == vt.TAG_BG_PALETTE || c.tag_bits() == vt.TAG_BG_RGB }
+
+/// Works out how the cells of a row look. Neighbours mostly look the same, so the last one is kept.
+priv struct Looks { style: Option<u16>, link: bool, last: Look }
+
+priv fn Looks.new() -> Looks { Looks { style: .None, link: false, last: Look { fg: 0, bg: 0, lines: 0, line: 0 } } }
+
+priv fn Looks.of(mut k: Looks, p: vt.Page, c: vt.Cell, palette: vt.Palette, ground: Ground) -> Look {
+    let own = is_color_only(c)
+    if own || k.style != .Some(c.style_id()) || k.link != c.has_hyperlink() {
+        k.last = look(style_in(p, c), c.has_hyperlink(), palette, ground)
+        k.style = if own { .None } else { .Some(c.style_id()) }
+        k.link = c.has_hyperlink()
+    }
+    k.last
+}
+
+/// Characters the page may write one after another without placing each, because the page's font
+/// gives them one cell. Which groups those are is measured by the page: 1 accented Latin, 2 lines,
+/// 4 blocks.
+priv fn is_plain(cp: u32, even: u32) -> bool {
+    if cp < 0x7f { return true }
+    if cp >= 0xa1 && cp < 0x250 && cp != 0xad { return even & 1 != 0 }
+    if cp >= 0x2500 && cp < 0x2580 { return even & 2 != 0 }
+    if cp >= 0x2580 && cp < 0x25a0 { return even & 4 != 0 }
+    false
+}
+
+/// Writes row `place` as runs. Each is seven u32 (text colour, background, lines, colour of the
+/// underline, first column, columns, bytes of text), then the text, filled up to four bytes.
+pub fn Term.push_runs(s: Term, place: u64, mut o: std.bytes.Bytes) {
+    let sc = s.screen()
+    let gone = s.dropped()
+    if place < gone || place - gone >= kept_rows(sc) { return }
+    let at = row_at(sc, place - gone)
+    let p = page_of(sc, at)
+    let text = std.bytes.Bytes.new()
+    let now: Option<Look> = .None
+    let from: u64 = 0
+    let looks = Looks.new()
+    let blanks: u64 = 0
+    let ground = s.ground()
+    let x: u64 = 0
+    while x < sc.cols {
+        let c = cell_in(p, at, x)
+        let wide = c.width_bits() == vt.WIDE_PRIMARY
+        let last = looks.of(p, c, s.t.palette, ground)
+        let empty = c.tag_bits() != vt.TAG_GRAPHEME && (is_color_only(c) || c.codepoint() == 0 || c.codepoint() == ' ' || c.codepoint() == PLACEHOLDER)
+        let plain = empty || (c.tag_bits() == vt.TAG_CODEPOINT && !wide && is_plain(c.codepoint(), s.even))
+        let joins = plain && now is .Some(n) && n == last
+        if !joins {
+            if now is .Some(n) { push_run(mut o, n, from, x, mut text, 0) }
+            now = .Some(last)
+            from = x
+            blanks = 0
+        }
+        if empty {
+            text.push_byte(' ')
+            blanks += 1
+        } else {
+            push_cell_text(p, c, mut text)
+            blanks = 0
+        }
+        x += if wide { 2 } else { 1 }
+        if !plain {
+            push_run(mut o, last, from, x, mut text, 0)
+            now = .None
+        }
+    }
+    if now is .Some(n) { push_run(mut o, n, from, sc.cols, mut text, blanks) }
+}
+
+priv fn push_run(mut o: std.bytes.Bytes, l: Look, from: u64, to: u64, mut text: std.bytes.Bytes, blanks: u64) {
+    // Spaces at the row's end that nobody can see.
+    let end = to
+    if l.bg & CLEAR != 0 && l.lines & ANY_LINE == 0 {
+        end -= blanks
+        text.truncate(text.len() - blanks)
+    }
+    if end > from {
+        for n in [l.fg, l.bg, l.lines, l.line, from.to_u32(), (end - from).to_u32(), text.len().to_u32()] { push_u32(mut o, n) }
+        o.push_bytes(text.view_of())
+        while o.len() % 4 != 0 { o.push_byte(0) }
+    }
+    text.clear()
+}
+
+/// Writes what identifies each of `count` rows from `place` on: two u32 that change whenever the
+/// row does.
+pub fn Term.keys(s: Term, place: u64, mut o: [u32]) {
+    let sc = s.screen()
+    let gone = s.dropped()
+    for i in 0..o.len() / 2 {
+        let y = place + i
+        let ok = y >= gone && y - gone < kept_rows(sc)
+        let m = if ok { sc.row_meta(y - gone) } else { vt.RowMeta.empty(0) }
+        o[i * 2] = if ok { (m.id & 0xffffffff).to_u32() } else { 0 }
+        o[i * 2 + 1] = m.gen
+    }
+}
+
+/// Brings `count` rows from `place` on up to date in `grid`, which has room for `slots` rows and
+/// keeps row `place` at `place % slots`. Lists the slots it wrote in `changed`, and returns how many.
+pub fn Term.paint(mut s: Term, place: u64, count: u64, mut grid: [u32], mut changed: [u32]) -> u64 {
+    let cols = s.t.cols()
+    let room = changed.len()
+    if room == 0 || grid.len() < room * cols * CELL_NUMBERS { return 0 }
+    if s.slots.len() != room || s.slot_cols != cols {
+        s.slots.clear()
+        s.slot_cols = cols
+        for _ in 0..room { s.slots.push(vt.RowKey.new(vt.RowId.new(0), vt.RowGen.new(0))) }
+    }
+    let gone = s.dropped()
+    let total = kept_rows(s.screen())
+    let n: u64 = 0
+    let ground = s.ground()
+    for y in place..place + std.num.min(count, room) {
+        let slot = y % room
+        let ok = y >= gone && y - gone < total
+        // An empty row gets an id that no row has, so that it is drawn once.
+        let key = if ok { s.screen().row_meta(y - gone).key() } else { vt.RowKey.new(vt.RowId.new(std.u64.MAX), vt.RowGen.new(0)) }
+        if s.slots[slot] == key { continue }
+        s.slots[slot] = key
+        let at = slot * cols * CELL_NUMBERS
+        if !ok {
+            put_empty(mut grid[at..at + cols * CELL_NUMBERS])
+        } else if s.t.modes.screen is .Alternate {
+            put_cells(s.t.alt, s.t.palette, ground, mut s.glyphs, y - gone, mut grid[at..at + cols * CELL_NUMBERS])
+        } else {
+            put_cells(s.t.primary, s.t.palette, ground, mut s.glyphs, y - gone, mut grid[at..at + cols * CELL_NUMBERS])
+        }
+        changed[n] = slot.to_u32()
+        n += 1
+    }
+    n
+}
+
+priv fn put_empty(mut o: [u32]) {
+    for i in 0..o.len() { o[i] = if i % CELL_NUMBERS == 2 { CLEAR } else { 0 } }
+}
+
+/// Takes the parts it needs one by one. With the whole terminal as `mut`, every call would copy the
+/// engine's page of cells, 256 KB.
+priv fn put_cells(sc: vt.Screen, palette: vt.Palette, ground: Ground, mut glyphs: Glyphs, y: u64, mut o: [u32]) {
+    let cols = sc.cols
+    let text = std.bytes.Bytes.new()
+    let looks = Looks.new()
+    let before: u32 = 0
+    let at = row_at(sc, y)
+    let p = page_of(sc, at)
+    for x in 0..cols {
+        let c = cell_in(p, at, x)
+        let tag = c.tag_bits()
+        let last = looks.of(p, c, palette, ground)
+        let face = (last.lines >> 5) & 3
+        let wide = c.width_bits() == vt.WIDE_PRIMARY
+        let glyph: u32 = if c.width_bits() == vt.WIDE_TAIL {
+            // The second half of a wide glyph lies right after its first.
+            if before == 0 { 0 } else { before + 1 }
+        } else if tag == vt.TAG_CODEPOINT {
+            glyphs.of(c.codepoint(), face, wide)
+        } else if tag == vt.TAG_GRAPHEME {
+            text.clear()
+            push_cell_text(p, c, mut text)
+            glyphs.of_text(text.view_of(), face, wide)
+        } else { 0 }
+        before = if wide { glyph } else { 0 }
+        let i = x * CELL_NUMBERS
+        o[i] = glyph
+        o[i + 1] = last.fg
+        o[i + 2] = last.bg
+        o[i + 3] = last.lines
+        o[i + 4] = last.line
+    }
+}
+
+/// Appends row `place` as plain text, without the spaces at its end.
+pub fn Term.push_line(s: Term, place: u64, mut o: std.bytes.Bytes) {
+    let gone = s.dropped()
+    let sc = s.screen()
+    if place < gone || place - gone >= kept_rows(sc) { return }
+    let at = row_at(sc, place - gone)
+    let p = page_of(sc, at)
+    let end = o.len()
+    for x in 0..sc.cols {
+        let c = cell_in(p, at, x)
+        if c.width_bits() == vt.WIDE_TAIL { continue }
+        let n = o.len()
+        push_cell_text(p, c, mut o)
+        if o.len() == n { o.push_byte(' ') } else if !(o.len() == n + 1 && o.byte(n) == ' ') { end = o.len() }
+    }
+    o.truncate(end)
+}

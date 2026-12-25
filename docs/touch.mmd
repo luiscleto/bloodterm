@@ -1,0 +1,11 @@
+stateDiagram-v2
+  [*] --> Down: finger down
+  Down --> Scroll: it moves
+  Down --> Tap: it lifts soon
+  Down --> Select: it stays
+  Scroll --> Glide: it lifts
+  Glide --> [*]: comes to rest
+  Tap --> Link: on a link
+  Tap --> Keyboard: elsewhere
+  Select --> Adjust: drag a drop
+  Adjust --> Copy: Copy

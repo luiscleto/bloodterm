@@ -1,0 +1,207 @@
+namespace bloodterm
+
+priv fn runs(s: Term, place: u64) -> Vec<str> {
+    let b = std.bytes.Bytes.new()
+    s.push_runs(place, mut b)
+    let v = Vec.new<str>()
+    let at: u64 = 0
+    while at < b.len() {
+        let n: [u64; 7] = [0; 7]
+        for k in 0..7 { for i in 0..4 { n[k] |= b.byte(at + k * 4 + i).to_u64() << (i * 8) } }
+        let text = std.text.from_utf8_lossy(b.view_of()[at + 28..at + 28 + n[6]])
+        v.push("${n[4]}+${n[5]} $text")
+        at += 28 + (n[6] + 3) / 4 * 4
+    }
+    v
+}
+
+priv fn typed(mut s: Term) -> str {
+    let t = std.text.from_utf8_lossy(s.said.view_of())
+    s.said.clear()
+    t
+}
+
+priv fn line(s: Term, place: u64) -> str {
+    let b = std.bytes.Bytes.new()
+    s.push_line(place, mut b)
+    std.text.from_utf8_lossy(b.view_of())
+}
+
+test "a row is as few runs as its looks and wide characters allow" {
+    let s = Term.new(20, 4, 100)
+    s.write("plain \x1b[31mred\x1b[0m \u{65e5}\u{672c}x\r\n")
+    let r = runs(s, 0)
+    assert(r == ["0+6 plain ", "6+3 red", "9+1  ", "10+2 \u{65e5}", "12+2 \u{672c}", "14+1 x"])
+    assert(runs(s, 1).len() == 0)
+}
+
+test "a background goes to the row's end, and spaces nobody sees don't" {
+    let s = Term.new(10, 4, 100)
+    s.write("ab   \r\n\x1b[44mab\x1b[K")
+    assert(runs(s, 0) == ["0+2 ab"])
+    assert(runs(s, 1) == ["0+10 ab        "])
+}
+
+test "a row keeps its place while output arrives and old rows go" {
+    let s = Term.new(20, 4, 100)
+    for i in 0..60 { s.write("row $i\r\n") }
+    s.pick_word(Spot { place: 50, col: 1 })
+    assert(line(s, 50) == "row 50")
+    for i in 60..20000 { s.write("row $i\r\n") }
+    assert(s.dropped() > 0)
+    assert(line(s, 19990) == "row 19990")
+    // What was selected is gone, so nothing is.
+    assert(s.picked().is_none())
+    s.pick_word(Spot { place: 19990, col: 5 })
+    for i in 20000..20050 { s.write("row $i\r\n") }
+    assert(s.t.selected_text() == "19990")
+}
+
+test "a word is a path or address, over the rows it wraps to, without a sentence's end" {
+    let s = Term.new(12, 6, 100)
+    s.write("see /usr/share/doc/file.txt. ok")
+    s.pick_word(Spot { place: 1, col: 2 })
+    assert(s.t.selected_text() == "/usr/share/doc/file.txt")
+    s.pick_line(Spot { place: 1, col: 2 })
+    assert(s.t.selected_text() == "see /usr/share/doc/file.txt. ok")
+}
+
+test "a handle dragged past the other one becomes the other one" {
+    let s = Term.new(20, 4, 100)
+    s.write("one two three")
+    s.pick_word(Spot { place: 0, col: 5 })
+    assert(s.t.selected_text() == "two")
+    assert(s.pick_end(.First, Spot { place: 0, col: 12 }) == .Last)
+    assert(s.t.selected_text() == "o three")
+    assert(s.pick_end(.Last, Spot { place: 0, col: 0 }) == .First)
+    assert(s.t.selected_text() == "one two")
+}
+
+test "a selection stays on its text when rows wrap anew" {
+    let s = Term.new(20, 4, 100)
+    s.write("aaaa bbbb cccc dddd\r\nnext")
+    s.pick_word(Spot { place: 0, col: 11 })
+    let _ = s.resize(7, 6, 0)
+    assert(s.t.selected_text() == "cccc")
+    let _ = s.resize(40, 6, 0)
+    assert(s.t.selected_text() == "cccc")
+}
+
+test "keys follow the program's modes" {
+    let s = Term.new(20, 4, 100)
+    let _ = s.key("ArrowUp", 0, 0)
+    s.write("\x1b[?1h")
+    let _ = s.key("ArrowUp", 0, 0)
+    let _ = s.key("ArrowUp", HELD_CTRL, 0)
+    assert(typed(mut s) == "\x1b[A\x1bOA\x1b[1;5A")
+    let _ = s.key("c", HELD_CTRL, 0)
+    let _ = s.key("b", HELD_ALT, 0)
+    let _ = s.key("Tab", HELD_SHIFT, 0)
+    assert(typed(mut s) == "\x03\x1bb\x1b[Z")
+    assert(!s.key("AudioVolumeUp", 0, 0))
+    assert(!s.key("Shift", HELD_SHIFT, 0))
+}
+
+test "a wheel is wheel turns, arrow keys or nothing, as the program asked" {
+    let s = Term.new(20, 4, 100)
+    s.wheel(2, 0, 0, 0)
+    assert(typed(mut s) == "")
+    s.write("\x1b[?1049h")
+    s.wheel(-2, 0, 0, 0)
+    assert(typed(mut s) == "\x1b[B\x1b[B")
+    s.write("\x1b[?1000h\x1b[?1006h")
+    s.wheel(1, 0, 2, 3)
+    assert(typed(mut s) == "\x1b[<64;4;3M")
+}
+
+test "a glide goes on after the finger, slows and ends" {
+    let f = Fling.new()
+    f.press(100.0, 0.0)
+    let n: i64 = 0
+    for i in 1..=10 { n += f.drag(100.0 + i.to_f64() * 16.0, i.to_f64() * 16.0, 16.0) }
+    assert(n == 10)
+    assert(f.release(165.0))
+    let first = f.step(181.0, 16.0)
+    let all = first
+    let at: f64 = 181.0
+    while f.gliding { at += 16.0; all += f.step(at, 16.0) }
+    assert(all > 10 && all < 30 && at < 2500.0)
+    // A finger that rested first doesn't throw.
+    f.press(0.0, 0.0)
+    let _ = f.drag(50.0, 16.0, 16.0)
+    assert(!f.release(200.0))
+}
+
+test "a screen reader hears new rows, not the typed one, and a flood only in short" {
+    let s = Term.new(20, 5, 100)
+    s.write("$$ ")
+    let b = std.bytes.Bytes.new()
+    s.push_news("$$n more", mut b)
+    s.write("ls")
+    s.push_news("$$n more", mut b)
+    assert(b.len() == 0)
+    s.write("\r\none\r\ntwo\r\n$$ ")
+    s.push_news("$$n more", mut b)
+    assert(std.text.from_utf8_lossy(b.view_of()) == "one\ntwo\n$$\n")
+    b.clear()
+    for i in 0..50 { s.write("\r\nrow $i") }
+    s.push_news("$$n more", mut b)
+    assert(std.text.from_utf8_lossy(b.view_of()) == "47 more\nrow 47\nrow 48\nrow 49\n")
+}
+
+/// Programs' output of every kind, from a seed.
+priv fn noise(mut seed: u64) -> str {
+    seed = (seed * 48271) % 2147483647
+    let n = seed / 16
+    match n % 24 {
+        0 => "\r\n", 1 => "\x1b[${n % 7 + 1};${n % 11 + 1}H", 2 => "\x1b[3${n % 8}m", 3 => "\x1b[0m", 4 => "\x1b[K", 5 => "\x1b[J",
+        6 => "\x1b[${n % 3 + 1}L", 7 => "\x1b[${n % 3 + 1}M", 8 => "\x1b[2;5r", 9 => "\x1b[r", 10 => "\u{65e5}\u{672c}", 11 => "\x1b[4${n % 8}m",
+        12 => "\x1bM", 13 => "\x1b[${n % 3 + 1}P", 14 => "\x1b[${n % 3 + 1}@", 15 => "\x1b[${n % 4}S", 16 => "e\u{301}", 17 => "\u{1f44d}\u{1f3fd}",
+        18 => "\x1b[7m", 19 => "\x1b[1;4m", 20 => "\x1b[${n % 5}X", 21 => "\n", _ => "word ${n % 100} ",
+    }
+}
+
+test "only changed rows are painted, and the grid still equals one painted in full" {
+    let s = Term.new(12, 7, 30)
+    let seed: u64 = 11
+    let grid: Vec<u32> = Vec.new<u32>()
+    let all = Vec.new<u32>()
+    for _ in 0..1200u64 { grid.push(0); all.push(0) }
+    let slots: [u32; 20] = [0; 20]
+    let some: u64 = 0
+    for turn in 0..4000 {
+        s.write(noise(mut seed))
+        if turn % 500 == 499 { let _ = s.resize(11, 7, 0); let _ = s.resize(12, 7, 0) }
+        let top = s.dropped() + s.t.scrollback_len()
+        some += s.paint(top, 7, mut grid.slice_mut(0, grid.len()), mut slots)
+        s.slots.clear()
+        let _ = s.paint(top, 7, mut all.slice_mut(0, all.len()), mut slots)
+        for y in top..top + 7 {
+            for i in 0..60 {
+                let at = (y % 20) * 60 + i
+                assert(grid[at] == all[at])
+            }
+        }
+    }
+    assert(some > 0)
+}
+
+test "a new width keeps the text at the top of the view" {
+    let s = Term.new(20, 4, 1000)
+    for i in 0..100 { s.write("row $i with some more text\r\n") }
+    let at = s.resize(9, 4, 120)
+    let up = s.resize(20, 4, at)
+    assert(line(s, 120) == "row 60 with some mor")
+    assert(line(s, up) == "row 60 with some mor")
+    assert(s.t.selection().is_none())
+}
+
+test "a paste ends lines with Enter and can't end itself" {
+    let s = Term.new(20, 4, 100)
+    s.paste("a\r\nb\nc")
+    s.write("\x1b[?2004h")
+    s.paste("a\nb\x1b[201~c")
+    let sent = typed(mut s)
+    assert(sent.starts_with("a\rb\rc\x1b[200~a\rb"))
+    assert(sent.split("\x1b[201~").len() == 2)
+}

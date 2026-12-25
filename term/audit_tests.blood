@@ -1,0 +1,78 @@
+/// Output made to harm: what an audit found, and what must stay cheap or right because of it.
+namespace bloodterm
+
+test "a part of the output ends before the next long command" {
+    assert(part_of("plain text") == 10)
+    assert(part_of("\x1b_Ga=p\x1b\\\x1b_Ga=p\x1b\\") == 8)
+    assert(part_of("ab\x1bPq~\x1b\\") == 2)
+    assert(part_of("ab\x1b") == 3)
+    assert(part_of("") == 0)
+    assert(part_of("x".repeat(40000)) == 16384)
+}
+
+test "a link is followed only so far, however long it is" {
+    let s = Term.new(80, 24, 10000)
+    s.write("\x1b]8;;https://e.test/x\x1b\\")
+    s.write("u".repeat(80 * 400))
+    s.write("\x1b]8;;\x1b\\")
+    let place = s.dropped() + 200
+    let .Some(l) = s.link_at(Spot { place, col: 0 }) else { assert(false); return }
+    assert(l.uri == "https://e.test/x")
+    assert(place - l.from.place < 60 && l.to.place - place < 110)
+}
+
+test "links and words go on past a wide character that moved to the next row" {
+    let s = Term.new(10, 4, 100)
+    // The last cell of the first row stays empty: the character needs two.
+    s.write("http://a\u{4f8b}\u{3048}.jp/x")
+    let .Some(l) = s.link_at(Spot { place: 0, col: 2 }) else { assert(false); return }
+    assert(l.uri == "http://a\u{4f8b}\u{3048}.jp/x")
+    s = Term.new(10, 4, 100)
+    s.write("http://ab\u{4f8b}.jp/x")
+    let .Some(m) = s.link_at(Spot { place: 1, col: 3 }) else { assert(false); return }
+    assert(m.uri == "http://ab\u{4f8b}.jp/x")
+    s.pick_word(Spot { place: 0, col: 0 })
+    assert(s.t.selected_text() == "http://ab\u{4f8b}.jp/x")
+}
+
+test "only the uppermost pictures are shown when a program places thousands" {
+    let s = Term.new(80, 24, 100)
+    s.cell_size(10, 20)
+    s.write("\x1b_Ga=t,f=24,s=1,v=1,i=1,q=2;AAAA\x1b\\")
+    for i in 1..601 { s.write("\x1b_Ga=p,i=1,p=$i,q=2,C=1\x1b\\") }
+    let b = std.bytes.Bytes.new()
+    s.push_pictures(s.dropped(), 24, mut b)
+    assert(b.len() == MOST_PICTURES * PICTURE_NUMBERS * 4)
+}
+
+test "the text in view stays there when the width changes with something selected" {
+    let s = Term.new(80, 24, 5000)
+    for i in 0..1500 { s.write("line $i ${"word ".repeat(i % 40)}\r\n") }
+    let at = s.dropped() + 700
+    while s.line_start(at - s.dropped()) != at - s.dropped() { at += 1 }
+    let b = std.bytes.Bytes.new()
+    s.push_line(at, mut b)
+    let name = std.text.from_utf8_lossy(b.view_of()[0..9])
+    s.pick_from(Spot { place: at + 500, col: 0 })
+    s.pick_to(Spot { place: at + 501, col: 5 })
+    for cols in [40u64, 33, 120, 80] {
+        at = s.resize(cols, 24, at)
+        b.clear()
+        s.push_line(at, mut b)
+        assert(std.text.from_utf8_lossy(b.view_of()[0..9]) == name)
+    }
+}
+
+test "places go on after 32 bits" {
+    let s = Term.new(80, 24, 100)
+    for i in 0..200 { s.write("row $i\r\n") }
+    let more: u64 = (1 << 32) - s.dropped() - 10
+    s.t.primary.evicted_rows += more
+    // The kept rows now lie on both sides of the limit.
+    let gone = s.dropped()
+    assert(s.full_place(low(gone)) == gone)
+    assert(s.full_place(low(gone + 50)) == gone + 50 && gone + 50 > 1 << 32)
+    assert(s.full_place(low(gone - 5)) == gone - 5)
+    let few = Term.new(80, 24, 100)
+    assert(few.full_place(low(0)) == 0 && few.full_place(0xffffffff) == 0)
+}

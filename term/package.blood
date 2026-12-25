@@ -1,0 +1,8 @@
+/// The terminal without its page: a program's output, sizes, keys and touches go in; rows to draw,
+/// typed bytes and events come out.
+Package {
+    name: "bloodterm"
+    version: "0.1.0"
+    caps: []
+    deps: [Dep { name: "vt", source: .Blood, caps: [] }]
+}

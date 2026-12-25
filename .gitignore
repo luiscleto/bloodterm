@@ -1,0 +1,4 @@
+/.blood/
+/node_modules/
+/test/out/
+__pycache__/

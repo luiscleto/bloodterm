@@ -1,0 +1,8 @@
+/// The core as a WebAssembly module: what the page can call. Blood programs use `term` itself.
+Package {
+    name: "bloodterm.exports"
+    version: "0.1.0"
+    caps: []
+    deps: [Dep { name: "bloodterm", caps: [] }]
+    ffi: Ffi { symbols: ["bt_*"] }
+}

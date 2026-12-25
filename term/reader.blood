@@ -1,0 +1,30 @@
+/// What a screen reader is told when output arrives.
+namespace bloodterm
+
+/// More new rows than this are only counted, and the last few read.
+priv const MOST: u64 = 20
+priv const TAIL: u64 = 3
+
+/// Appends the rows that are new since the last call. Rows a person types on aren't repeated:
+/// their keyboard or screen reader says those. `more` is how the host says "$n more rows".
+pub fn Term.push_news(mut s: Term, more: str, mut o: std.bytes.Bytes) {
+    if s.t.is_alt_screen() { return }
+    let now = s.cursor_place()
+    if now <= s.told {
+        // The screen was cleared.
+        s.told = now
+        return
+    }
+    let from = std.num.max(s.told + 1, s.dropped())
+    s.told = now
+    if now + 1 - from > MOST {
+        o.push_str(more.replace("$$n", "${now + 1 - from - TAIL}"))
+        o.push_byte('\n')
+        from = now + 1 - TAIL
+    }
+    for y in from..=now {
+        let n = o.len()
+        s.push_line(y, mut o)
+        if o.len() > n { o.push_byte('\n') }
+    }
+}

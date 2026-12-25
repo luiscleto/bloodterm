@@ -1,0 +1,26 @@
+{
+  "name": "bloodterm",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A web terminal in Blood that works properly by touch",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/luiscleto/bloodterm.git"
+  },
+  "type": "module",
+  "files": [
+    "web",
+    "NOTICE.md",
+    "CHANGELOG.md"
+  ],
+  "exports": {
+    ".": { "types": "./web/terminal.d.ts", "default": "./web/terminal.js" },
+    "./theme.js": { "types": "./web/theme.d.ts", "default": "./web/theme.js" },
+    "./themes.js": { "types": "./web/themes.d.ts", "default": "./web/themes.js" },
+    "./terminal.css": "./web/terminal.css",
+    "./fonts.css": "./web/fonts.css",
+    "./bloodterm.wasm": "./web/bloodterm.wasm",
+    "./package.json": "./package.json"
+  }
+}

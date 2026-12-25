@@ -1,0 +1,102 @@
+// What a host relies on: options, events, limits on what programs may do, several terminals, closing.
+// node test/api.mjs URL gpu|rows
+import { browse, sleep } from './browser.mjs'
+const [, , base, draw = 'gpu'] = process.argv
+let bad = 0
+const ok = (what, yes, more = '') => { console.log(`${yes ? 'ok ' : 'BAD'} ${draw} ${what}${yes ? '' : `  ${JSON.stringify(more)}`}`); if (!yes) bad++ }
+const module = await import('../web/terminal.js').catch((e) => e)
+ok('it can be imported where there is no page', typeof module.openTerminal === 'function', module.message)
+const b = await browse(new URL('../test/page.html', base).href, { width: 800, height: 600, gpu: true }), { run, until, key, mouse } = b
+const is = async (what, code, want) => { const got = await run(code); ok(what, JSON.stringify(got) === JSON.stringify(want), got) }
+const throws = (code) => run(`try { ${code}; return '' } catch (e) { return e.constructor.name }`)
+try {
+  await until('window.ready')
+  // A mouse over it while the font still loads.
+  const opening = run(`window.t = await open_('a', { painter: '${draw}', cursorStyle: 'bar', words: { copy: 'Kopieren' } }); return true`)
+  for (let i = 0; i < 6; i++) { await b.hover(50 + i, 50); await sleep(15) }
+  await opening; await sleep(200)
+  ok('moving the mouse while it opens does no harm', !b.logs.some((l) => /THROWN/.test(l)), b.logs)
+  await is('it uses the painter asked for', 'return t.painter', draw)
+  await is('and the cursor asked for', 'return t.debug.state().cursorShape', 2)
+  await is('words can be changed one by one', `return [...document.querySelectorAll('.bt-bar button')].map((b) => b.textContent).slice(0, 2)`, ['Kopieren', 'Select all'])
+
+  ok('an unknown option is refused', await throws(`await open_('b', { colour: 1 })`) === 'TypeError' && await throws(`t.setOptions({ padding: 3 })`) === 'TypeError')
+  ok('so is one that is fixed, and an unknown painter', await throws(`t.setOptions({ history: 3 })`) === 'TypeError' && await throws(`await t.usePainter('webgl')`) === 'TypeError')
+  await is('a refused terminal leaves nothing in the page', `return document.querySelectorAll('#b *').length`, 0)
+  await is('nor does one whose painter is refused', `try { await open_('b', { painter: 'x' }) } catch {} return document.querySelectorAll('#b *').length`, 0)
+  await is('a missing module is reported and leaves nothing', `let e; try { await open_('b', { wasm: '/web/none.wasm' }) } catch (x) { e = 1 } return [e, document.querySelectorAll('#b *').length]`, [1, 0])
+
+  const cols = await run('return t.size.cols')
+  await run('t.setOptions({ fontSize: 20 })'); await sleep(100)
+  ok('a larger font leaves fewer columns, and tells', await run('return t.size.cols') < cols && await run(`return t.heard('Size').at(-1).cols === t.size.cols`))
+  await run('t.setOptions({ fontSize: 14, paddingX: 40 })'); await sleep(100)
+  ok('so does more padding', await run('return t.size.cols') < cols)
+  const draws = await run('t.setOptions({ paddingX: 12 }); await new Promise((r) => setTimeout(r, 300)); return t.debug.stats.draws')
+  await is('a change that needs no new size draws once', `t.setOptions({ bell: false }); await new Promise((r) => setTimeout(r, 200)); return t.debug.stats.draws - ${draws}`, 1)
+  await is('columns can be set by hand', `t.setOptions({ autofit: false }); t.resize(33, 7); return t.size`, { cols: 33, rows: 7 })
+  await run(`t.write('text'); t.resize(300, 7); await t.debug.drawNow(); t.selectAll()`)
+  const bar = await run(`const p = t.debug.pane, r = p.getBoundingClientRect(); return p.offsetHeight > p.clientHeight ? [r.x + 60, r.bottom - 4] : null`)
+  if (bar) { await mouse('mousePressed', ...bar); await mouse('mouseReleased', ...bar); await is('the scroll bar below is not the text', `return t.selection().includes('text')`, true) }
+  await run(`t.clearSelection(); window.fits = []; t.setOptions({ onFit: (f) => fits.push(f) }); t.element.style.display = 'none'; await new Promise((r) => setTimeout(r, 200))`)
+  await is('hiding it tells no size', 'return fits', [])
+  await run(`t.element.style.display = ''; t.setOptions({ autofit: true, onFit: null }); t.write('\\x1bc')`)
+
+  // Typing
+  await run('t.focus()'); await key('a', 'KeyA', 65, 0, 'a'); await run(`t.type('é'); t.paste('x\\ny'); t.key('ArrowUp')`)
+  await is('typed, pasted and pressed', `return t.heard('Data')`, ['a', 'é', 'x\ry', '\x1b[A'])
+  await is('a held Ctrl counts once', `t.holdModifiers(4); t.type('c'); t.type('c'); return [t.heard('Data').slice(-2), t.heard('Modifiers'), t.modifiers]`, [['\x03', 'c'], [4, 0], 0])
+  await run(`t.write('\\x1b[>8u'); t.holdModifiers(4)`); await key('a', 'KeyA', 65, 0, 'a')
+  await is('also for a program that wants every key as a key', `const s = t.heard('Data').pop(); t.write('\\x1b[<u'); return [s, t.modifiers]`, ['\x1b[97;5u', 0])
+  await run('t.setOptions({ readOnly: true })'); await key('b', 'KeyB', 66, 0, 'b'); await run(`t.type('no'); t.paste('no'); t.key('Enter')`)
+  await is('read only sends nothing', `return t.heard('Data').length`, 7)
+  await run(`t.setOptions({ readOnly: false, onKey: (e) => e.key !== 'Escape' })`); await key('Escape', 'Escape', 27)
+  await is('the host can keep a key', `return t.heard('Data').length`, 7)
+
+  // Programs
+  await run(`window.copied = []; navigator.clipboard.writeText = async (x) => { copied.push(x) }`)
+  await run(`t.write('\\x1b]52;c;aGk=\\x07\\x1b]52;c;!!\\x07\\x1b]52;c;?\\x07')`); await sleep(50)
+  await is('a program may copy, but not read', `return [copied, t.heard('Copy'), t.heard('Data').length]`, [['hi'], ['hi'], 7])
+  await run(`t.setOptions({ programCopies: false, readClipboard: async () => 'geheim é' }); t.write('\\x1b]52;c;aGk=\\x07\\x1b]52;c;?\\x07')`); await sleep(50)
+  await is('unless the host decides otherwise', `const s = t.heard('Data').at(-1); return [copied.length, s.slice(0, 7), new TextDecoder().decode(Uint8Array.from(atob(s.slice(7, -2)), (c) => c.charCodeAt(0)))]`, [1, '\x1b]52;c;', 'geheim é'])
+  await run(`t.write('\\x1b]7;file://h/tmp\\x07\\x1b]2;name\\x07\\x07\\x1b]133;A\\x07$ \\x1b]133;C\\x07out\\r\\n\\x1b]133;D;3\\x07')`)
+  await is('folder, title, bell and marks are told', `return [t.heard('Folder').length, t.heard('Title').at(-1), t.heard('Bell').length, t.heard('Mark').map((m) => m.kind + (m.code ?? ''))]`, [1, 'name', 1, ['prompt', 'output', 'end3']])
+
+  // Links
+  await run(`window.went = []; t.setOptions({ linkClick: 'ctrl', onLink: (u) => went.push(u) }); t.write('\\x1bchttps://a.example/x')`); await sleep(100)
+  const c = await run(`const r = document.querySelector('.bt-pane').getBoundingClientRect(); return [r.x + 40, r.y + 8]`)
+  await mouse('mousePressed', ...c); await mouse('mouseReleased', ...c)
+  await is('a plain click opens nothing if Ctrl is asked for', 'return went', [])
+  await mouse('mousePressed', ...c, { modifiers: 2 }); await mouse('mouseReleased', ...c, { modifiers: 2 })
+  await is('and Ctrl with a click does', 'return went', ['https://a.example/x'])
+
+  // Moving
+  await run(`t.write('\\x1bc\\x1b[3J' + Array.from({ length: 200 }, (_, i) => 'row ' + i).join('\\r\\n')); await t.debug.drawNow(); t.scrollPages(-2)`); await sleep(100)
+  const top = () => run('return Number(t.debug.rowText(0).slice(4))'), at = await top()
+  await run('t.scrollLines(-3)'); await sleep(50)
+  ok('scrolls by pages and lines', !await run('return t.following') && await top() === at - 3, [at, await top()])
+  await is('tells once that the view left the newest output', `return t.heard('Following')`, [false])
+  await run('t.selectAll(); await t.debug.drawNow()')
+  await is('selects everything, as text and as a page', `return [t.selection().split('\\n').length, t.selectionHtml().includes('row 199')]`, [200, true])
+  await run('t.clearSelection(); await t.debug.drawNow()')
+  await is('and tells when a selection starts and ends', `return t.heard('Selection').slice(-2)`, [true, false])
+  await is('focus is told too', `t.focus(); document.activeElement.blur(); return t.heard('Focus').slice(-2)`, [true, false])
+  const other = draw === 'gpu' ? 'rows' : 'gpu'
+  await run(`await t.usePainter('${other}'); await t.debug.drawNow()`)
+  await is('and tells', `return t.heard('Painter')`, [other])
+  ok('changing the painter keeps the place', await run('return t.painter') === other && await top() === at - 3 && await run(`return document.querySelectorAll('#a .bt-canvas').length + document.querySelectorAll('#a .bt-rows').length`) === 1, await top())
+
+  // Screen readers
+  await run(`t.write('\\x1bc'); await new Promise((r) => setTimeout(r, 700)); for (let i = 0; i < 9; i++) t.write('\\r\\n' + String.fromCharCode(97 + i).repeat(t.size.cols - 1))`); await sleep(500)
+  ok('a lot of new output is heard whole', await run(`const s = document.querySelector('.bt-said').textContent; return s.includes('aaaa') && s.includes('iiii')`), await run(`return document.querySelector('.bt-said').textContent.length`))
+
+  // Two, and the end
+  await run(`window.u = await open_('b', { painter: '${draw}' }); t.write('\\x1bcfirst'); u.write('second')`); await sleep(400)
+  await is('two terminals keep apart', `return [t.debug.rowText(0).trim(), u.debug.rowText(0).trim()]`, ['first', 'second'])
+  await run(`t.write('\\x1b[?1000h'); t.close(); t.close(); t.write('x'); t.closed_ = 1`)
+  for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await mouse(type, 60, 60)
+  await run(`dispatchEvent(new Event('resize'))`); await sleep(400)
+  await is('closing one takes it away and leaves the other', `u.write('!'); return [document.querySelectorAll('#a *').length, u.debug.rowText(0).trim()]`, [0, 'second!'])
+  ok('nothing went wrong on the page', !b.logs.some((l) => /THROWN|error/i.test(l) && !/404|wasm/.test(l)), b.logs)
+} catch (e) { ok(String(e).slice(0, 600), false, b.logs.slice(0, 4)) } finally { await b.close() }
+console.log(bad ? `${bad} BAD` : `all right with ${draw}`)
+process.exit(bad ? 1 : 0)

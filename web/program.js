@@ -1,0 +1,52 @@
+// What a program tells the terminal and its host: bell, title, clipboard, progress and so on.
+import { make } from './dom.js'
+
+const PROGRESS = ['none', 'normal', 'error', 'unknown', 'paused'], MARKS = ['prompt', 'command', 'output', 'end']
+const encoder = new TextEncoder(), decoder = new TextDecoder()
+const fromBase64 = (s) => decoder.decode(Uint8Array.from(atob(s), (c) => c.charCodeAt(0)))
+const toBase64 = (text) => btoa(Array.from(encoder.encode(text), (b) => String.fromCharCode(b)).join(''))
+
+export function program(t) {
+  const { o } = t, { frame, pane } = t.el
+  const glow = make('div', 'bt-bell', frame, { 'aria-hidden': 'true' })
+  const bar = make('div', 'bt-progress', frame, { role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100' })
+  let waiting = ''
+  const ask = t.button(frame, o.words.sent, () => { ask.hidden = true; void t.select.copyText(waiting) }, { name: 'bt-panel bt-pill bt-ask' })
+  bar.hidden = ask.hidden = true
+
+  const showProgress = (state, percent) => {
+    bar.hidden = !o.progress || state === 'none'
+    bar.className = `bt-progress ${percent === null && state !== 'paused' ? 'unknown' : state}`
+    bar.style.setProperty('--at', `${percent ?? 100}%`)
+    if (percent === null) bar.removeAttribute('aria-valuenow'); else bar.setAttribute('aria-valuenow', percent)
+  }
+  // The browser only allows this shortly after a key or a click. If it refuses, a button asks.
+  const copy = async (text) => {
+    if (!text) return
+    try { await navigator.clipboard.writeText(text); o.onCopy?.(text) } catch { waiting = text; ask.hidden = false }
+  }
+  const answer = async (which) => {
+    const text = await o.readClipboard(which)
+    if (!t.closed && typeof text === 'string') o.onData?.(encoder.encode(`\x1b]52;${which || 'c'};${toBase64(text)}\x1b\\`))
+  }
+  const hear = {
+    bell() {
+      // Starts the animation again.
+      if (o.bell) { glow.classList.remove('rung'); void glow.offsetWidth; glow.classList.add('rung') }
+      o.onBell?.()
+    },
+    title: (b) => o.onTitle?.(decoder.decode(b)),
+    folder: (b) => o.onFolder?.(decoder.decode(b)),
+    copy(b) { if (o.programCopies) { try { void copy(fromBase64(decoder.decode(b).split('\0')[1] ?? '')) } catch { /* not base64 */ } } },
+    ask(b) { if (o.readClipboard) answer(decoder.decode(b)).catch(() => {}) },
+    note(b) { const [title, body = ''] = decoder.decode(b).split('\0'); o.onNotify?.({ title, body }) },
+    progress(b) {
+      const state = PROGRESS[b[0]], percent = b[1] === 255 ? null : b[1]
+      showProgress(state, percent)
+      o.onProgress?.({ state, percent })
+    },
+    mark: (b) => o.onMark?.({ kind: MARKS[b[0]], code: b.length > 1 ? new DataView(b.buffer, b.byteOffset).getInt32(1, true) : null }),
+    pointer(b) { const name = decoder.decode(b); pane.style.cursor = name !== 'none' && CSS.supports('cursor', name) ? name : '' },
+  }
+  return { hear: ({ name, bytes }) => hear[name]?.(bytes) }
+}

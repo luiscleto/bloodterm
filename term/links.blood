@@ -1,0 +1,152 @@
+/// Links: those a program marked (OSC 8), and addresses written out as text.
+namespace bloodterm
+
+pub struct Link { from: Spot, to: Spot, uri: str }
+
+/// How far a link is followed from the cell pointed at. Programs can make endless ones.
+priv const BACK: u64 = 4096
+priv const FORTH: u64 = 8192
+
+priv fn Term.marked(s: Term, p: vt.AbsPoint) -> Option<vt.Hyperlink> {
+    if !s.cell(p.abs_row, p.col).has_hyperlink() { return .None }
+    let sc = s.screen()
+    let at = row_at(sc, p.abs_row)
+    let page = page_of(sc, at)
+    link_in(page, at, p.col)
+}
+
+/// Whether two cells have the same link. Within a page its number tells; only between pages the
+/// addresses, which can be long, are compared.
+priv fn Term.same_link(s: Term, a: vt.AbsPoint, b: vt.AbsPoint) -> bool {
+    if !s.cell(a.abs_row, a.col).has_hyperlink() || !s.cell(b.abs_row, b.col).has_hyperlink() { return false }
+    let sc = s.screen()
+    let at = row_at(sc, a.abs_row)
+    let to = row_at(sc, b.abs_row)
+    let p = page_of(sc, at)
+    let q = page_of(sc, to)
+    let m = link_number(p, at, a.col)
+    let n = link_number(q, to, b.col)
+    if m == 0 || n == 0 || at.page == to.page { return m == n && m != 0 }
+    same_target(p, m, q, n)
+}
+
+/// The link at a cell, over all the rows it wraps to.
+pub fn Term.link_at(s: Term, p: Spot) -> Option<Link> {
+    let gone = s.dropped()
+    if p.place < gone || p.place - gone >= s.t.total_rows() || p.col >= s.t.cols() { return .None }
+    let at = s.fit(p)
+    let a = at
+    let b = at
+    if s.marked(at) is .Some(link) {
+        for _ in 0..BACK { if s.before(a) is .Some(q) && s.same_link(a, q) { a = q } else { break } }
+        for _ in 0..FORTH { if s.after(b) is .Some(q) && s.same_link(b, q) { b = q } else { break } }
+        return .Some(Link { from: Spot { place: a.abs_row + gone, col: a.col }, to: Spot { place: b.abs_row + gone, col: b.col }, uri: link.uri })
+    }
+    if !s.in_uri(at) { return .None }
+    for _ in 0..BACK { if s.before(a) is .Some(q) && s.in_uri(q) { a = q } else { break } }
+    // The text from there on, with the cell of every byte.
+    let text = std.bytes.Bytes.new()
+    let cells = Vec.new<vt.AbsPoint>()
+    let now: Option<vt.AbsPoint> = .Some(a)
+    let sc = s.screen()
+    while now is .Some(q) && s.in_uri(q) && cells.len() < FORTH {
+        let c = s.cell(q.abs_row, q.col)
+        if c.width_bits() != vt.WIDE_TAIL {
+            let page = page_of(sc, row_at(sc, q.abs_row))
+            push_cell_text(page, c, mut text)
+            while cells.len() < text.len() { cells.push(q) }
+        }
+        now = s.after(q)
+    }
+    let t = text.view_of()
+    let from: u64 = 0
+    while from < t.len() {
+        if !(starts(t, from) && (from == 0 || !letter(t[from - 1]))) { from += 1; continue }
+        let end = uri_end(t, from)
+        if !earlier(at, cells[from]) && !earlier(cells[end - 1], at) {
+            let last = cells[end - 1]
+            return .Some(Link { from: Spot { place: cells[from].abs_row + gone, col: cells[from].col }, to: Spot { place: last.abs_row + gone, col: last.col }, uri: std.text.from_utf8_lossy(t[from..end]) })
+        }
+        from = end
+    }
+    .None
+}
+
+priv fn earlier(a: vt.AbsPoint, b: vt.AbsPoint) -> bool { a.abs_row < b.abs_row || (a.abs_row == b.abs_row && a.col < b.col) }
+
+priv fn letter(b: u8) -> bool { (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') }
+
+priv fn starts(t: [u8], at: u64) -> bool {
+    for head in ["https://", "http://", "mailto:"] {
+        let h: [u8] = head
+        // Something has to follow it.
+        if at + h.len() >= t.len() || !(letter(t[at + h.len()]) || t[at + h.len()] == '[' || t[at + h.len()] > 127) { continue }
+        let same = true
+        for i in 0..h.len() { if (t[at + i] | 32) != (h[i] | 32) { same = false } }
+        if same { return true }
+    }
+    false
+}
+
+/// Without the punctuation of the sentence around it. A closing bracket belongs to the address if it
+/// was opened inside.
+priv fn uri_end(t: [u8], from: u64) -> u64 {
+    let end = t.len()
+    while end > from + 1 {
+        let b = t[end - 1]
+        let drop = b == '.' || b == ',' || b == ';' || b == ':' || b == '!' || b == '?' || b == '\'' || b == '*'
+        if b == ')' || b == ']' {
+            let open: u8 = if b == ')' { '(' } else { '[' }
+            let depth: i64 = 0
+            for i in from..end { if t[i] == open { depth += 1 } else if t[i] == b { depth -= 1 } }
+            drop = depth < 0
+        }
+        if !drop { break }
+        end -= 1
+    }
+    end
+}
+
+/// Whether an address can hold this cell's character.
+priv fn Term.in_uri(s: Term, p: vt.AbsPoint) -> bool {
+    let c = s.cell(p.abs_row, p.col)
+    if c.width_bits() == vt.WIDE_TAIL || c.tag_bits() == vt.TAG_GRAPHEME { return true }
+    if c.tag_bits() != vt.TAG_CODEPOINT { return false }
+    let n = c.codepoint()
+    if n <= ' ' || (n >= 0x2500 && n < 0x25a0) || n == 0x3000 { return false }
+    !(n == '"' || n == '<' || n == '>' || n == '`' || n == '{' || n == '}' || n == '|' || n == '\\' || n == '^')
+}
+
+/// The whole line that row `place` is part of, for a host that finds links of its own: the number of
+/// characters, then each one's place and column, all as u32, then the text.
+pub fn Term.push_around(s: Term, place: u64, mut o: std.bytes.Bytes) {
+    let gone = s.dropped()
+    if place < gone || place - gone >= s.t.total_rows() { return }
+    let y = place - gone
+    let last = y
+    while y > 0 && last - y < 200 && s.screen().row_meta(y - 1).is_wrapped() { y -= 1 }
+    while last + 1 < s.t.total_rows() && last - y < 200 && s.screen().row_meta(last).is_wrapped() { last += 1 }
+    let text = std.bytes.Bytes.new()
+    let spots = std.bytes.Bytes.new()
+    let count: u32 = 0
+    let sc = s.screen()
+    for row in y..last + 1 {
+        let page = page_of(sc, row_at(sc, row))
+        for x in 0..sc.cols {
+            let c = s.cell(row, x)
+            if c.width_bits() == vt.WIDE_TAIL || s.is_gap(row, x) { continue }
+            let was = text.len()
+            push_cell_text(page, c, mut text)
+            if text.len() == was { text.push_byte(' ') }
+            for i in was..text.len() {
+                if text.byte(i) & 0xc0 == 0x80 { continue }
+                push_u32(mut spots, low(row + gone))
+                push_u32(mut spots, x.to_u32())
+                count += 1
+            }
+        }
+    }
+    push_u32(mut o, count)
+    o.push_bytes(spots.view_of())
+    o.push_bytes(text.view_of())
+}

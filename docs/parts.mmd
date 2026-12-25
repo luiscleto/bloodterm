@@ -1,0 +1,19 @@
+flowchart LR
+  program(["Program<br/>shell, SSH, log"])
+  subgraph page["Your page"]
+    host["Your code"]
+    subgraph bt["bloodterm"]
+      js["terminal.js<br/>touch, mouse, keys,<br/>scrolling, selection"]
+      core[["Core in Blood<br/>text, history, search,<br/>links, key codes"]]
+      gpu["gpu.js<br/>WebGPU"]
+      rows["rows.js<br/>page text"]
+    end
+  end
+  program -- "output" --> host
+  host -- "write(bytes)" --> js
+  js -- "bytes, touches" --> core
+  core -- "what changed" --> js
+  js --> gpu
+  js -. "or" .-> rows
+  js -- "onData(bytes)" --> host
+  host -- "input" --> program

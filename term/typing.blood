@@ -1,0 +1,105 @@
+/// What keys, typed text, pastes and the mouse say to the program.
+namespace bloodterm
+
+pub const HELD_SHIFT: u32 = 1
+pub const HELD_ALT: u32 = 2
+pub const HELD_CTRL: u32 = 4
+
+priv fn mods(held: u32) -> vt.KeyMods {
+    vt.KeyMods { shift: held & HELD_SHIFT != 0, alt: held & HELD_ALT != 0, ctrl: held & HELD_CTRL != 0, super_key: false }
+}
+
+/// The key a browser calls `name`, if a terminal has it.
+priv fn named(name: str) -> Option<vt.Key> {
+    match name {
+        "Enter" => .Some(.Enter), "Tab" => .Some(.Tab), "Backspace" => .Some(.Backspace), "Escape" => .Some(.Escape),
+        "Insert" => .Some(.Insert), "Delete" => .Some(.Delete),
+        "ArrowLeft" => .Some(.Left), "ArrowRight" => .Some(.Right), "ArrowUp" => .Some(.Up), "ArrowDown" => .Some(.Down),
+        "Home" => .Some(.Home), "End" => .Some(.End), "PageUp" => .Some(.PageUp), "PageDown" => .Some(.PageDown),
+        _ => {
+            let b: [u8] = name
+            if b.len() >= 2 && b.len() <= 3 && b[0] == 'F' && b[1] >= '1' && b[1] <= '9' {
+                let n: u8 = b[1] - '0'
+                if b.len() == 3 {
+                    if b[2] < '0' || b[2] > '9' { return .None }
+                    n = n * 10 + (b[2] - '0')
+                }
+                return if n <= 35 { .Some(.F(n)) } else { .None }
+            }
+            let only: Option<u32> = .None
+            let count: u64 = 0
+            for c in name.chars() { only = .Some(c); count += 1 }
+            if count == 1 && only is .Some(c) { .Some(.Char(c)) } else { .None }
+        },
+    }
+}
+
+pub const KEY_PRESS: u32 = 0
+pub const KEY_REPEAT: u32 = 1
+pub const KEY_RELEASE: u32 = 2
+
+/// A key. Returns false if the terminal has no use for it, so that the browser may.
+pub fn Term.key(mut s: Term, name: str, held: u32, action: u32) -> bool {
+    let .Some(key) = named(name) else { return false }
+    let n = s.said.len()
+    let m = mods(held)
+    // Shifted letters arrive as capitals; the engine wants the key and Shift.
+    let shifted: Option<u32> = .None
+    if key is .Char(c) && c >= 'A' && c <= 'Z' && m.shift {
+        shifted = .Some(c)
+        key = .Char(c + 32)
+    }
+    let plain = held & (HELD_ALT | HELD_CTRL) == 0
+    vt.encode_key_into(vt.KeyEvent {
+        key, mods: m, text: if plain && key is .Char(_) { name.clone() } else { "" }, shifted_key: shifted
+        action: match action { KEY_REPEAT => .Repeat, KEY_RELEASE => .Release, _ => .Press }
+    }, vt.KeyEncodeConfig { modes: s.t.modes, kitty: s.t.kitty_flags(), option_as_alt: .Both }, mut s.said)
+    s.said.len() > n
+}
+
+/// Finished text, from a keyboard, an input method or a phone.
+pub fn Term.typed(mut s: Term, text: str) {
+    s.said.push_str(text)
+}
+
+/// A line's end is sent as Enter, also when the program told pastes apart: that is what programs
+/// get from other terminals.
+pub fn Term.paste(mut s: Term, text: str) {
+    vt.encode_paste_into(text.replace("\r\n", "\r").replace("\n", "\r"), s.t.modes.bracketed_paste, mut s.said)
+}
+
+pub fn Term.focused(mut s: Term, on: bool) {
+    vt.encode_focus_into(on, s.t.modes, mut s.said)
+}
+
+pub const MOUSE_PRESS: u32 = 0
+pub const MOUSE_RELEASE: u32 = 1
+/// Any other number is a movement; the page sends 2.
+pub const MOUSE_MOVE: u32 = 2
+
+/// The mouse at a cell of the screen. Buttons are the browser's: 0 left, 1 middle, 2 right, and 3
+/// for none. Returns whether the program wants it.
+pub fn Term.mouse(mut s: Term, button: u32, action: u32, held: u32, row: u64, col: u64) -> bool {
+    if s.t.modes.mouse_tracking is .None { return false }
+    vt.encode_mouse_into(vt.MouseEvent {
+        button: match button { 0 => .Left, 1 => .Middle, 2 => .Right, _ => .None }
+        action: match action { MOUSE_PRESS => .Press, MOUSE_RELEASE => .Release, _ => .Move }
+        mods: mods(held), col, row
+    }, s.t.modes, mut s.said)
+    true
+}
+
+/// Scrolls inside the program: wheel turns if it wants the mouse, else arrow keys, one a line.
+/// Above 0 is towards older text.
+pub fn Term.wheel(mut s: Term, lines: i64, held: u32, row: u64, col: u64) {
+    let up = lines > 0
+    let arrows = s.t.modes.mouse_tracking is .None
+    if arrows && !(s.t.is_alt_screen() && s.t.modes.alt_scroll) { return }
+    for _ in 0..std.num.min(if up { lines } else { 0 - lines }, 200).to_u64() {
+        if arrows {
+            let _ = s.key(if up { "ArrowUp" } else { "ArrowDown" }, 0, KEY_PRESS)
+        } else {
+            vt.encode_mouse_into(vt.MouseEvent { button: if up { .WheelUp } else { .WheelDown }, mods: mods(held), col, row }, s.t.modes, mut s.said)
+        }
+    }
+}

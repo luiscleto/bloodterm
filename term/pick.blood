@@ -1,0 +1,146 @@
+/// Selecting, by mouse, by long press or with handles. The engine keeps the selection on its text
+/// when rows are dropped or wrapped anew.
+namespace bloodterm
+
+/// A cell: its row's place, and its column.
+@derive(Copy, Eq, Show)
+pub struct Spot { place: u64, col: u64 }
+
+/// First and last selected cell, both included.
+@derive(Copy, Eq, Show)
+pub struct Picked { from: Spot, to: Spot }
+
+@derive(Copy, Eq)
+pub enum End { First, Last }
+
+pub fn Term.picked(s: Term) -> Option<Picked> {
+    let .Some(sel) = s.t.selection() else { return .None }
+    let (a, b) = sel.ordered()
+    let gone = s.dropped()
+    .Some(Picked { from: Spot { place: a.abs_row + gone, col: a.col }, to: Spot { place: b.abs_row + gone, col: b.col } })
+}
+
+/// The nearest cell that exists, and the first half of a wide character.
+fn Term.fit(s: Term, p: Spot) -> vt.AbsPoint {
+    let gone = s.dropped()
+    let y = std.num.min(if p.place > gone { p.place - gone } else { 0 }, s.t.total_rows() - 1)
+    let x = std.num.min(p.col, s.t.cols() - 1)
+    if x > 0 && s.cell(y, x).width_bits() == vt.WIDE_TAIL { x -= 1 }
+    vt.AbsPoint.new(y, x)
+}
+
+fn Term.set(mut s: Term, anchor: vt.AbsPoint, focus: vt.AbsPoint) {
+    s.t.set_selection(vt.Selection { anchor, focus, kind: .Char })
+}
+
+/// Makes the selection a rectangle, until the next one starts.
+pub fn Term.pick_block(mut s: Term) {
+    let .Some(sel) = s.t.selection() else { return }
+    s.t.set_selection(vt.Selection { anchor: sel.anchor, focus: sel.focus, kind: .Block })
+}
+
+pub fn Term.unpick(mut s: Term) { s.t.clear_selection() }
+
+pub fn Term.pick_from(mut s: Term, p: Spot) {
+    let a = s.fit(p)
+    s.set(a, a)
+}
+
+/// Moves the loose end, as dragging a mouse does.
+pub fn Term.pick_to(mut s: Term, p: Spot) {
+    let .Some(sel) = s.t.selection() else { return }
+    s.t.set_selection(vt.Selection { anchor: sel.anchor, focus: s.fit(p), kind: if sel.kind is .Block { .Block } else { .Char } })
+}
+
+/// Moves one end and holds the other. Returns which end the caller now holds: dragging one past
+/// the other swaps them.
+pub fn Term.pick_end(mut s: Term, end: End, p: Spot) -> End {
+    let .Some(sel) = s.t.selection() else { return end }
+    let (a, b) = sel.ordered()
+    let to = s.fit(p)
+    let still = if end is .First { b } else { a }
+    s.set(still, to)
+    if to.abs_row < still.abs_row || (to.abs_row == still.abs_row && to.col < still.col) { .First }
+    else if to == still { end } else { .Last }
+}
+
+pub fn Term.pick_all(mut s: Term) {
+    let y = s.t.total_rows()
+    // Not the empty rows under the last text.
+    while y > 1 && s.blank(y - 1) { y -= 1 }
+    s.set(vt.AbsPoint.new(0, 0), vt.AbsPoint.new(y - 1, s.t.cols() - 1))
+}
+
+priv fn Term.blank(s: Term, y: u64) -> bool {
+    for x in 0..s.t.cols() { if !(s.kind(y, x) is .Blank) { return false } }
+    true
+}
+
+/// What a cell counts as when a word is picked. `Word` is what words, paths and addresses are made of.
+@derive(Copy, Eq)
+priv enum Kind { Blank, Word, Other }
+
+priv fn Term.kind(s: Term, y: u64, x: u64) -> Kind {
+    let c = s.cell(y, x)
+    if c.width_bits() == vt.WIDE_TAIL { return .Word }
+    if c.tag_bits() == vt.TAG_GRAPHEME { return .Word }
+    if c.tag_bits() != vt.TAG_CODEPOINT { return .Blank }
+    let p = c.codepoint()
+    if p <= ' ' { return .Blank }
+    // Lines and blocks separate words.
+    if p > 127 { return if p >= 0x2500 && p < 0x25a0 { .Other } else { .Word } }
+    let b = p.to_u8()
+    if (b >= '0' && b <= '9') || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') { return .Word }
+    let more: [u8] = "-_./~:@%+#?&="
+    for w in more { if w == b { return .Word } }
+    .Other
+}
+
+/// Selects the word, path or address at `p`, also where it goes on in the next row. On a blank it
+/// selects that one cell.
+pub fn Term.pick_word(mut s: Term, p: Spot) {
+    let at = s.fit(p)
+    let a = at
+    let b = at
+    if s.kind(at.abs_row, at.col) is .Word {
+        while s.before(a) is .Some(q) && s.kind(q.abs_row, q.col) is .Word { a = q }
+        while s.after(b) is .Some(q) && s.kind(q.abs_row, q.col) is .Word { b = q }
+        // A sentence's end isn't part of its last word.
+        while b != a && b.col > 0 && s.is_end(b) { b.col -= 1 }
+    }
+    s.set(a, b)
+}
+
+priv fn Term.is_end(s: Term, p: vt.AbsPoint) -> bool {
+    let c = s.cell(p.abs_row, p.col)
+    if c.tag_bits() != vt.TAG_CODEPOINT { return false }
+    let n = c.codepoint()
+    n == '.' || n == ':' || n == '?'
+}
+
+/// Selects the whole line, over all the rows it wraps to.
+pub fn Term.pick_line(mut s: Term, p: Spot) {
+    let y = s.fit(p).abs_row
+    let first = s.line_start(y)
+    let last = y
+    while last + 1 < s.t.total_rows() && s.screen().row_meta(last).is_wrapped() { last += 1 }
+    s.set(vt.AbsPoint.new(first, 0), vt.AbsPoint.new(last, s.t.cols() - 1))
+}
+
+/// Whether a cell is only there because a wide character didn't fit at the row's end.
+pub fn Term.is_gap(s: Term, y: u64, x: u64) -> bool { x + 1 == s.t.cols() && s.cell(y, x).width_bits() == vt.WIDE_HEAD }
+
+/// The cell before this one in its line, or none.
+fn Term.before(s: Term, p: vt.AbsPoint) -> Option<vt.AbsPoint> {
+    if p.col > 0 { return .Some(vt.AbsPoint.new(p.abs_row, p.col - 1)) }
+    if p.abs_row == 0 || !s.screen().row_meta(p.abs_row - 1).is_wrapped() { return .None }
+    let last = s.t.cols() - 1
+    .Some(vt.AbsPoint.new(p.abs_row - 1, if s.is_gap(p.abs_row - 1, last) { last - 1 } else { last }))
+}
+
+/// The cell after this one in its line, or none.
+fn Term.after(s: Term, p: vt.AbsPoint) -> Option<vt.AbsPoint> {
+    if p.col + 1 < s.t.cols() && !s.is_gap(p.abs_row, p.col + 1) { return .Some(vt.AbsPoint.new(p.abs_row, p.col + 1)) }
+    if p.abs_row + 1 >= s.t.total_rows() || !s.screen().row_meta(p.abs_row).is_wrapped() { return .None }
+    .Some(vt.AbsPoint.new(p.abs_row + 1, 0))
+}

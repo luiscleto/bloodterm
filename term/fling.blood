@@ -1,0 +1,70 @@
+/// Scrolling inside a program by touch. The page's history scrolls by itself; a full-screen program
+/// only understands lines, so the finger's way, and the glide after it, are counted out as lines.
+namespace bloodterm
+
+/// Time for a glide to lose 63% of its speed, in milliseconds. About what phones use.
+priv const SLOWING: f64 = 325.0
+/// Slower than this, in pixels a millisecond, a glide is over.
+priv const STILL: f64 = 0.04
+
+pub struct Fling {
+    y: f64
+    at: f64
+    /// Pixels a millisecond. Above 0 the finger goes down, towards older text.
+    speed: f64
+    gliding: bool
+    /// Pixels not yet counted out as lines.
+    rest: f64
+}
+
+pub fn Fling.new() -> Fling { Fling { y: 0.0, at: 0.0, speed: 0.0, gliding: false, rest: 0.0 } }
+
+pub fn Fling.press(mut f: Fling, y: f64, at: f64) {
+    f.y = y
+    f.at = at
+    f.speed = 0.0
+    f.gliding = false
+    f.rest = 0.0
+}
+
+priv fn Fling.lines(mut f: Fling, cell: f64) -> i64 {
+    if cell <= 0.0 { return 0 }
+    let n = (f.rest / cell).to_i64()
+    f.rest -= n.to_f64() * cell
+    n
+}
+
+/// The finger moved. Returns lines to scroll, above 0 for older text.
+pub fn Fling.drag(mut f: Fling, y: f64, at: f64, cell: f64) -> i64 {
+    let dy = y - f.y
+    let dt = std.f64.max(at - f.at, 1.0)
+    // Several samples count, and older ones less.
+    let part = std.f64.min(dt / 40.0, 1.0)
+    f.speed += (dy / dt - f.speed) * part
+    f.y = y
+    f.at = at
+    f.rest += dy
+    f.lines(cell)
+}
+
+/// The finger left. Returns whether it goes on by itself.
+pub fn Fling.release(mut f: Fling, at: f64) -> bool {
+    // A finger that rested before it left meant to stop.
+    if at - f.at > 60.0 { f.speed = 0.0 }
+    f.speed = std.f64.clamp(f.speed, -6.0, 6.0)
+    f.at = at
+    f.gliding = std.f64.abs(f.speed) > STILL * 4.0
+    f.gliding
+}
+
+/// One frame of the glide.
+pub fn Fling.step(mut f: Fling, at: f64, cell: f64) -> i64 {
+    if !f.gliding { return 0 }
+    let dt = std.f64.clamp(at - f.at, 0.0, 100.0)
+    f.at = at
+    let kept = std.f64.exp(0.0 - dt / SLOWING)
+    f.rest += f.speed * SLOWING * (1.0 - kept)
+    f.speed *= kept
+    if std.f64.abs(f.speed) < STILL { f.gliding = false }
+    f.lines(cell)
+}

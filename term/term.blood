@@ -1,0 +1,339 @@
+namespace bloodterm
+
+pub const SHAPE_BLOCK: u32 = 0
+pub const SHAPE_UNDERLINE: u32 = 1
+pub const SHAPE_BAR: u32 = 2
+
+/// Bits of Kitty's keyboard protocol: the program wants releases too, and every key as a key.
+priv const KITTY_RELEASES: u32 = 2
+priv const KITTY_EVERY_KEY: u32 = 8
+
+pub struct Term {
+    t: vt.Terminal
+    /// Bytes for the program: typed text, keys, mouse reports and answers.
+    said: std.bytes.Bytes
+    /// Events for the host. Each is a kind, a length as u32, and text.
+    events: std.bytes.Bytes
+    /// New rows for a screen reader, until the page has them.
+    news: std.bytes.Bytes
+    glyphs: Glyphs
+    /// Which row each slot of the graphics card's grid holds.
+    slots: Vec<vt.RowKey>
+    slot_cols: u64
+    fling: Fling
+    /// The last row a screen reader was told about, counted as `place` counts.
+    told: u64
+    /// Character groups whose width in the page's font is exactly one cell. See `is_plain`.
+    even: u32
+    queue: Vec<vt.Event>
+    /// Goes up whenever colours change, so that everything is drawn again.
+    looks: u32
+    reversed: bool
+    /// The least contrast of text with its background, in tenths. 10 leaves colours alone.
+    contrast: u32
+    found: Vec<Found>
+    /// A notification that arrives in parts.
+    note_title: str
+    note_body: str
+    /// A cell's size in the screen's dots, so that programs can size pictures.
+    cell_w: u32
+    cell_h: u32
+    /// Rows to keep above the screen.
+    lines: u64
+}
+
+pub fn Term.new(cols: u64, rows: u64, lines: u64) -> Term {
+    let t = vt.Terminal.with_config(vt.Config {
+        size: vt.GridSize.new(std.num.clamp(rows, 1, 1000), std.num.clamp(cols, 2, 1000))
+        scrollback: if lines == 0 { .Disabled } else { .Lines(lines) }
+        color_scheme: .Dark
+    })
+    t.modes.grapheme_cluster = true
+    Term {
+        t, said: std.bytes.Bytes.new(), events: std.bytes.Bytes.new(), news: std.bytes.Bytes.new(), glyphs: Glyphs.new()
+        slots: Vec.new<vt.RowKey>(), slot_cols: 0, fling: Fling.new(), told: 0, even: 0, queue: Vec.new<vt.Event>()
+        looks: 0, reversed: false, contrast: 10, found: Vec.new<Found>(), note_title: "", note_body: "", cell_w: 0, cell_h: 0, lines
+    }
+}
+
+pub fn Term.screen(s: Term) -> view vt.Screen {
+    if s.t.modes.screen is .Alternate { s.t.alt } else { s.t.primary }
+}
+
+/// Rows that existed once and are gone. A row's place from the oldest kept, plus this, is its
+/// `place`: a number that stays with the row while output arrives.
+pub fn Term.dropped(s: Term) -> u64 {
+    if s.t.modes.screen is .Alternate { 0 } else { s.evicted() }
+}
+
+/// The page counts places in 32 bits, which some days of busy output use up. A place it names is
+/// always near those that are kept, so the rest of the number is known.
+pub fn Term.full_place(s: Term, low: u32) -> u64 {
+    let gone = s.dropped()
+    let ahead = low.wrapping_sub((gone & 0xffffffff).to_u32())
+    if ahead < 1 << 31 { return gone + ahead.to_u64() }
+    let behind = (1 << 32) - ahead.to_u64()
+    if behind > gone { 0 } else { gone - behind }
+}
+
+/// The part of a place that the page gets.
+pub fn low(place: u64) -> u32 { (place & 0xffffffff).to_u32() }
+
+/// The cursor's row, as a place.
+pub fn Term.cursor_place(s: Term) -> u64 {
+    s.dropped() + s.t.scrollback_len() + s.t.cursor().row
+}
+
+priv const PART: u64 = 16384
+
+/// How much of `b` to write at once, so that the page gets a turn when there is a lot. A part ends
+/// before a command that carries data (APC and DCS): those can take longer than text.
+pub fn part_of(b: [u8]) -> u64 {
+    let most = std.num.min(b.len(), PART)
+    let i: u64 = 1
+    while i + 1 < most {
+        if b[i] == 0x1b && (b[i + 1] == '_' || b[i + 1] == 'P') { return i }
+        i += 1
+    }
+    most
+}
+
+/// Takes a program's output.
+pub fn Term.write(mut s: Term, b: [u8]) {
+    s.t.feed(b)
+    if s.t.modes.reverse_video != s.reversed { s.reversed = s.t.modes.reverse_video; s.look_again() }
+    s.collect()
+}
+
+/// Gives the terminal a new size. Rows that no longer fit wrap anew, so the row at `place` may move:
+/// returns where its text is now. The engine moves a selection with its text, so that finds it. If
+/// something is selected already, the lines between that and `place` are counted instead.
+pub fn Term.resize(mut s: Term, cols: u64, rows: u64, place: u64) -> u64 {
+    let lent = s.t.selection() is .None
+    let into: u64 = 0
+    let lines: i64 = 0
+    if lent {
+        s.pick_from(Spot { place, col: 0 })
+    } else if s.picked() is .Some(p) {
+        let y = s.fit(Spot { place, col: 0 }).abs_row
+        let line = s.line_start(y)
+        // How many cells of its line lie before the row.
+        into = (y - line) * s.t.cols()
+        lines = s.lines_between(s.line_start(p.from.place - s.dropped()), line)
+    }
+    s.found.clear()
+    s.fit_grid(std.num.clamp(rows, 1, 1000), std.num.clamp(cols, 2, 1000))
+    let now = place
+    if s.picked() is .Some(p) {
+        if lent {
+            now = p.from.place
+        } else {
+            let base = s.line_start(p.from.place - s.dropped())
+            let row = s.lines_on(base, lines) + into / s.t.cols()
+            now = s.dropped() + std.num.min(row, s.t.total_rows() - 1)
+        }
+    }
+    if lent { s.unpick() }
+    s.told = s.cursor_place()
+    s.collect()
+    now
+}
+
+/// The first row of the line that row `y` is part of.
+pub fn Term.line_start(s: Term, y: u64) -> u64 {
+    let first = y
+    while first > 0 && s.screen().row_meta(first - 1).is_wrapped() { first -= 1 }
+    first
+}
+
+/// How many lines further down the line at row `to` is than that at row `from`.
+priv fn Term.lines_between(s: Term, from: u64, to: u64) -> i64 {
+    let n: i64 = 0
+    for y in std.num.min(from, to)..std.num.max(from, to) { if !s.screen().row_meta(y).is_wrapped() { n += 1 } }
+    if to < from { -n } else { n }
+}
+
+/// The first row of the line `lines` further down than that at row `y`.
+priv fn Term.lines_on(s: Term, y: u64, lines: i64) -> u64 {
+    let at = y
+    let left = lines
+    while left < 0 && at > 0 { at = s.line_start(at - 1); left += 1 }
+    while left > 0 && at + 1 < s.t.total_rows() {
+        if !s.screen().row_meta(at).is_wrapped() { left -= 1 }
+        at += 1
+    }
+    at
+}
+
+pub fn Term.cell_size(mut s: Term, w: u32, h: u32) {
+    s.cell_w = std.num.min(w, 1000)
+    s.cell_h = std.num.min(h, 1000)
+    s.fit_grid(s.t.rows(), s.t.cols())
+    s.collect()
+}
+
+/// Everything has to be drawn again.
+pub fn Term.look_again(mut s: Term) {
+    s.looks = s.looks.wrapping_add(1)
+    s.slots.clear()
+}
+
+pub const EVENT_BELL: u8 = 1
+pub const EVENT_TITLE: u8 = 2
+pub const EVENT_FOLDER: u8 = 3
+/// Text for the clipboard: which one, a zero byte, and the text as base64.
+pub const EVENT_COPY: u8 = 4
+/// The program asks for the clipboard named.
+pub const EVENT_ASK: u8 = 5
+/// A title, a zero byte, and a text.
+pub const EVENT_NOTE: u8 = 6
+/// 0 none, 1 some, 2 failed, 3 unknown, 4 paused; then percent, or 255.
+pub const EVENT_PROGRESS: u8 = 7
+/// 0 a prompt, 1 a command, 2 its output, 3 its end; then its exit code as i32, if it has one.
+pub const EVENT_MARK: u8 = 8
+/// The mouse pointer's shape by its CSS name, or nothing.
+pub const EVENT_POINTER: u8 = 9
+
+priv fn Term.event(mut s: Term, kind: u8, text: [u8]) {
+    s.events.push_byte(kind)
+    push_u32(mut s.events, text.len().to_u32())
+    s.events.push_bytes(text)
+}
+
+pub fn push_u32(mut to: std.bytes.Bytes, n: u32) {
+    for i in 0..4 { to.push_byte(((n >> (i.to_u32() * 8)) & 0xff).to_u8()) }
+}
+
+/// Sorts what the engine reported into answers for the program and events for the host.
+priv fn Term.collect(mut s: Term) {
+    if !s.has_events() { return }
+    let queue = std.mem.replace(mut s.queue, Vec.new<vt.Event>())
+    s.t.drain_events(mut queue)
+    for e in queue {
+        match e {
+            .Reply(b) => s.said.push_bytes(b.view_of()),
+            .Bell => s.event(EVENT_BELL, ""),
+            .Title(t) => s.event(EVENT_TITLE, t),
+            .Cwd(t) => s.event(EVENT_FOLDER, t),
+            .PaletteChanged { target: _, color: _ } => s.look_again(),
+            .PromptMark(m) => match m {
+                .PromptStart => { let b: [u8; 1] = [0]; s.event(EVENT_MARK, b) },
+                .CommandStart => { let b: [u8; 1] = [1]; s.event(EVENT_MARK, b) },
+                .CommandExecuted => { let b: [u8; 1] = [2]; s.event(EVENT_MARK, b) },
+                .CommandEnd { exit_code } => {
+                    let b = std.bytes.Bytes.new()
+                    b.push_byte(3)
+                    if exit_code is .Some(n) { push_u32(mut b, (n.to_i64() & 0xffffffff).to_u32()) }
+                    s.event(EVENT_MARK, b.view_of())
+                },
+            },
+            .OscExt(x) => s.extra(x),
+            // Nothing a host could use.
+            _ => {},
+        }
+    }
+    s.queue = move queue
+}
+
+priv fn Term.note(mut s: Term, title: str, body: str) { s.event(EVENT_NOTE, "$title\0$body") }
+
+priv fn Term.extra(mut s: Term, x: vt.OscExtEvent) {
+    match x {
+        .Clipboard { selection, data, term: _ } => if data is .Some(d) {
+            let b = std.bytes.Bytes.new()
+            b.push_str(selection)
+            b.push_byte(0)
+            b.push_bytes(d.view_of())
+            s.event(EVENT_COPY, b.view_of())
+        } else { s.event(EVENT_ASK, selection) },
+        .Iterm2(.Copy(t)) => s.event(EVENT_COPY, "c\0$t"),
+        .Iterm2(.CurrentDir(t)) => s.event(EVENT_FOLDER, t),
+        .Notification { title, body } => s.note(title, body),
+        .KittyNotification { notification: n, term: _ } => {
+            let text = if n.encoding_base64 {
+                let raw = std.enc.base64_decode_vec(n.payload, .Standard) catch { _ => Vec.new<u8>() }
+                std.text.from_utf8_lossy(raw[..])
+            } else {
+                n.payload
+            }
+            if n.payload_type == "title" { s.note_title.push(text) } else if n.payload_type == "body" { s.note_body.push(text) }
+            if n.done && s.note_title.len() + s.note_body.len() > 0 {
+                let title = std.mem.replace(mut s.note_title, "")
+                let body = std.mem.replace(mut s.note_body, "")
+                s.note(title, body)
+            } else if s.note_title.len() + s.note_body.len() > 65536 { s.note_title = ""; s.note_body = "" }
+        },
+        .Progress { state, progress } => {
+            let kind: u8 = match state { .Hidden => 0, .Normal => 1, .Error => 2, .Indeterminate => 3, .Paused => 4 }
+            let b: [u8; 2] = [kind, progress ?? 255]
+            s.event(EVENT_PROGRESS, b)
+        },
+        .PointerShape(name) => s.event(EVENT_POINTER, name ?? ""),
+        _ => {},
+    }
+}
+
+pub fn Term.theme(mut s: Term, c: [u32]) {
+    // Text, background and cursor, then the sixteen colours of programs.
+    if c.len() < 19 { return }
+    let p = vt.Palette.default_dark()
+    p.base_fg = rgb(c[0])
+    p.base_bg = rgb(c[1])
+    p.base_cursor = rgb(c[2])
+    for i in 0..16 { p.base_ansi[i] = rgb(c[3 + i]) }
+    s.t.set_palette(move p)
+    s.look_again()
+}
+
+pub fn rgb(n: u32) -> vt.Rgb {
+    vt.Rgb.new(((n >> 16) & 0xff).to_u8(), ((n >> 8) & 0xff).to_u8(), (n & 0xff).to_u8())
+}
+
+pub fn number(c: vt.Rgb) -> u32 { (c.r.to_u32() << 16) | (c.g.to_u32() << 8) | c.b.to_u32() }
+
+/// How many numbers `state` writes.
+pub const STATE_NUMBERS: u64 = 31
+
+/// Everything the page needs to know before it draws, in the order of `STATE` in web/core.js.
+/// Returns how many numbers that was, or 0 if they didn't fit.
+pub fn Term.state(s: Term, mut o: [u32]) -> u64 {
+    if o.len() < STATE_NUMBERS { return 0 }
+    let c = s.t.cursor()
+    let m = s.t.modes
+    let alt = m.screen is .Alternate
+    let wants_mouse = !(m.mouse_tracking is .None)
+    let kitty = s.t.kitty_flags().bits().to_u32()
+    let none = Spot { place: 0, col: 0 }
+    let picked = s.picked()
+    let pick = picked ?? Picked { from: none, to: none }
+    let list: [u32; 31] = [
+        // The grid
+        s.t.cols().to_u32(), s.t.rows().to_u32(), s.t.total_rows().to_u32(), low(s.dropped()), bit(alt)
+        // The cursor
+        low(s.cursor_place()), std.num.min(c.col, s.t.cols() - 1).to_u32()
+        match c.shape { .Block => SHAPE_BLOCK, .Underline => SHAPE_UNDERLINE, _ => SHAPE_BAR }
+        bit(m.cursor_visible), bit(m.cursor_blink), s.cursor_width()
+        // What the program wants
+        bit(wants_mouse), bit(m.sync_output), bit(alt || wants_mouse), bit(kitty & KITTY_EVERY_KEY != 0), bit(kitty & KITTY_RELEASES != 0)
+        // The selection
+        bit(picked is .Some(_)), bit(s.t.selection() is .Some(p) && p.kind is .Block)
+        low(pick.from.place), pick.from.col.to_u32(), low(pick.to.place), pick.to.col.to_u32()
+        // What waits to be fetched
+        s.said.len().to_u32(), s.events.len().to_u32()
+        // Colours, and how often they changed
+        number(s.t.palette_color(if s.reversed { .Background } else { .Foreground })), number(s.t.palette_color(if s.reversed { .Foreground } else { .Background })), number(s.t.palette_color(.Cursor)), s.looks
+        // Characters in the texture, and pictures
+        s.glyphs.next, s.t.kitty_placement_count().to_u32()
+        // The upper 32 bits of `dropped`
+        (s.dropped() >> 32).to_u32()
+    ]
+    for i in 0..list.len() { o[i] = list[i] }
+    STATE_NUMBERS
+}
+
+pub fn bit(b: bool) -> u32 { if b { 1 } else { 0 } }
+
+priv fn Term.cursor_width(s: Term) -> u32 {
+    let c = s.t.cursor()
+    if s.cell(s.t.scrollback_len() + c.row, std.num.min(c.col, s.t.cols() - 1)).width_bits() == vt.WIDE_PRIMARY { 2 } else { 1 }
+}

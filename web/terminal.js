@@ -1,0 +1,268 @@
+// A terminal in an element. Output, sizes and options go in; typed bytes and events come out.
+//
+//   const term = await openTerminal(element, { onData(bytes) {}, onSize({ cols, rows }) {} })
+//   term.write(bytes)
+//
+// terminal.d.ts describes the interface, options.js the options. This file puts the parts together
+// and draws. A part is a function that gets `t`, what all share, and returns what the others may
+// use. It owns its state and elements. Parts find each other in `t` when something happens, not
+// while they are being made.
+import { openCore } from './core.js'
+import { lifetime, make } from './dom.js'
+import { finder } from './find.js'
+import { layout } from './layout.js'
+import { links } from './links.js'
+import { mouse } from './mouse.js'
+import { FIXED, checkOptions, withDefaults } from './options.js'
+import { overlay } from './overlay.js'
+import { pictures } from './pictures.js'
+import { program } from './program.js'
+import { reader } from './reader.js'
+import { rowsPainter } from './rows.js'
+import { select } from './select.js'
+import { applyTheme, css, themeOf } from './theme.js'
+import { touch } from './touch.js'
+import { typing } from './typing.js'
+
+const encoder = new TextEncoder()
+const PAINTERS = ['auto', 'gpu', 'rows']
+// Options that change the size of a cell or of the text's area.
+const MEASURED = ['fontFamily', 'fontSize', 'fontWeight', 'fontWeightBold', 'lineHeight', 'letterSpacing', 'paddingX', 'paddingY']
+// What DECSCUSR calls the cursor's shapes when they don't blink; one less when they do.
+const CURSORS = { block: 2, underline: 4, bar: 6 }
+// Output is worked through for this long at a time, in ms. Then the page gets a turn.
+const WORK_MOST = 50
+// A program that marks its updates (mode 2026) is drawn when one is complete, but never later than this, in ms.
+const HELD_MOST = 1000, HELD_AGAIN = 50
+
+export async function openTerminal(host, options = {}) {
+  const o = withDefaults(options), core = await openCore(o), life = lifetime()
+  const frame = make('div', 'bt', host, { role: 'group', 'aria-label': o.words.terminal }), stage = make('div', 'bt-stage', frame)
+  const pane = make('div', 'bt-pane', stage), content = make('div', 'bt-content', pane), over = make('div', 'bt-over', content)
+  const t = {
+    o, core, listen: life.listen, timer: life.timer, button: life.button, get closed() { return life.closed },
+    // The pane scrolls the content. Over the text lie elements that belong to cells; on the stage,
+    // around the pane, those that stay where they are; on the frame, those of the whole terminal.
+    el: { frame, stage, pane, content, over },
+    painter: null, draw: () => draw(), schedule: () => schedule(), flush: () => flush(), toPrompt: (below) => toPrompt(below),
+  }
+  t.layout = layout(t)
+  t.reader = reader(t)
+  t.typing = typing(t)
+  t.overlay = overlay(t)
+  t.links = links(t)
+  t.select = select(t)
+  t.finder = finder(t)
+  t.program = program(t)
+  t.touch = touch(t)
+  t.mouse = mouse(t)
+  t.pictures = pictures(t)
+  over.prepend(t.pictures.above)
+  const latest = t.button(frame, o.words.latest, () => t.layout.toLatest(), { name: 'bt-panel bt-pill bt-latest' })
+  latest.hidden = true
+
+  // ---- Drawing: once for each of the screen's pictures, and only when something changed.
+  const stats = { draws: 0, drawMs: 0, worstMs: 0 }, holding = t.timer()
+  let asked = false, looks = -1, backdrop = null, heldSince = 0, theme, dark
+  const schedule = () => { if (!asked && !life.closed) { asked = true; requestAnimationFrame(() => { asked = false; draw() }) } }
+  // Whether to wait for the rest of a program's update.
+  const waits = (s, now) => {
+    if (!s.holdsOutput || !stats.draws) { heldSince = 0; return false }
+    heldSince ||= now
+    if (now - heldSince >= HELD_MOST) return false
+    holding.set(schedule, HELD_AGAIN)
+    return true
+  }
+  const drawColors = (s) => {
+    if (s.looks !== looks) {
+      looks = s.looks
+      t.painter.recolour()
+      // A program can change these too.
+      for (const [name, c] of Object.entries({ ink: s.inkColor, base: s.baseColor, cursor: s.cursorColor })) frame.style.setProperty(`--bt-${name}`, css(c))
+    }
+    // What is behind the text shows through, unless a program chose a background of its own.
+    const image = s.baseColor === theme.base ? theme.backdrop ?? '' : ''
+    if (image !== backdrop) frame.style.backgroundImage = backdrop = image
+  }
+  // Tells the host what changed since the last draw, so at most once for each picture.
+  let picked = '', following = true
+  const tell = (s) => {
+    const now = s.hasPick ? [s.fromPlace, s.fromCol, s.toPlace, s.toCol, s.pickIsBlock].join() : ''
+    if (now !== picked) { picked = now; o.onSelection?.(!!now) }
+    if (t.layout.follow !== following) { following = t.layout.follow; o.onFollowing?.(following) }
+  }
+  const draw = () => {
+    if (life.closed || !t.painter || !t.layout.seen.height) return
+    const now = performance.now(), s = core.state()
+    if (waits(s, now)) return
+    drawColors(s)
+    pane.classList.toggle('program', !!s.scrollsItself)
+    pane.classList.toggle('mouse', !!s.wantsMouse)
+    t.layout.place(s)
+    // Read before anything else is written: afterwards the browser would have to lay out for it.
+    const x = pane.scrollLeft, y = Math.max(0, pane.scrollTop), range = t.layout.range(y)
+    const below = t.pictures.draw(s, range), { pick, pickStrength } = theme
+    const pickColor = [(pick >> 16) / 255, (pick >> 8 & 255) / 255, (pick & 255) / 255, pickStrength]
+    t.painter.draw(s, range, { left: o.paddingX - x, pick: pickColor, through: below || !!backdrop })
+    // Over a canvas these have to move with what it shows.
+    if (!t.painter.scrolls) over.style.transform = t.pictures.under.style.transform = `translate(${-x}px, ${-y}px)`
+    t.overlay.draw(s, x, y, range)
+    t.links.draw(s)
+    t.finder.draw(s, range)
+    t.select.draw(s, x, y)
+    latest.hidden = t.layout.follow || !!s.alt
+    t.reader.drawn()
+    tell(s)
+    const ms = performance.now() - now
+    stats.draws++; stats.drawMs += ms; stats.worstMs = Math.max(stats.worstMs, ms)
+  }
+  // Works through the output that waits.
+  const queue = [], pausing = t.timer()
+  let waiting = 0, done = 0
+  const work = () => {
+    const from = performance.now()
+    while (queue.length) {
+      const n = core.write(queue[0], done)
+      waiting -= n; done += n
+      if (done >= queue[0].length) { queue.shift(); done = 0 }
+      if (queue.length && performance.now() - from > WORK_MOST) { pausing.set(work, 0); break }
+    }
+    t.links.wrote(); t.finder.changed(); flush(); t.reader.wrote()
+  }
+  // Hands on what the core has to say. Every call that can change something is followed by this.
+  const flush = () => {
+    const s = core.state(), { saidBytes, eventBytes } = s
+    if (saidBytes) o.onData?.(core.said())
+    if (eventBytes) core.events().forEach(t.program.hear)
+    schedule()
+  }
+
+  // ---- Painters
+  const usePainter = async (which) => {
+    if (!PAINTERS.includes(which)) throw new TypeError(`painter is one of ${PAINTERS.join(', ')}`)
+    let next = null
+    if (which !== 'rows' && navigator.gpu) {
+      // Page text always works, so anything that goes wrong here leads there.
+      try {
+        const { gpuPainter } = await import('./gpu.js')
+        next = await gpuPainter(t, () => usePainter('auto'))
+      } catch (e) {
+        console.warn('bloodterm: no WebGPU, using page text.', e)
+      }
+    }
+    if (life.closed) { next?.close(); return }
+    const was = t.painter?.name
+    t.painter?.close()
+    t.painter = next ?? rowsPainter(t)
+    t.painter.remeasure()
+    // Beside page text these lie in the content and scroll with it.
+    if (t.painter.scrolls) {
+      content.prepend(t.pictures.under)
+      content.append(over)
+      over.style.transform = t.pictures.under.style.transform = ''
+    } else {
+      pane.after(over)
+      stage.prepend(t.pictures.under)
+    }
+    t.layout.measurePane()
+    schedule()
+    if (was && was !== t.painter.name) o.onPainter?.(t.painter.name)
+    return t.painter.name
+  }
+
+  // ---- Options that can change
+  const setTheme = (next) => {
+    theme = themeOf(o.theme = next, dark.matches)
+    core.theme([theme.ink, theme.base, theme.cursor, ...theme.ansi])
+    applyTheme(frame, theme)
+    schedule()
+  }
+  const setCursor = () => {
+    if (o.cursorStyle && !CURSORS[o.cursorStyle]) throw new TypeError(`cursorStyle is one of ${Object.keys(CURSORS).join(', ')}`)
+    if (o.cursorStyle || o.cursorBlink !== undefined) {
+      const shape = CURSORS[o.cursorStyle ?? 'block'] - (o.cursorBlink ? 1 : 0)
+      core.write(encoder.encode(`\x1b[${shape} q`))
+    }
+  }
+  const remeasure = () => { t.layout.measure(); t.painter?.remeasure(); t.layout.refit() }
+  const setOptions = (more) => {
+    checkOptions(more)
+    for (const k of FIXED) if (k in more) throw new TypeError(`${k} can't change once the terminal is open`)
+    const { theme: next, ...rest } = more, has = (...names) => names.some((k) => k in more)
+    Object.assign(o, rest)
+    if ('theme' in more) setTheme(next)
+    if (has('minimumContrast')) core.contrast(o.minimumContrast)
+    if (has('cursorStyle', 'cursorBlink')) setCursor()
+    if (has(...MEASURED)) remeasure(); else if (has('autofit')) t.layout.refit(); else schedule()
+  }
+
+  const toPrompt = (below) => { const place = core.prompt(t.layout.topPlace(), below); if (place === null) return false; t.layout.goTo(place); return true }
+  const { layout: l, typing: keys, select: picks, finder: found } = t
+  const term = {
+    write(b) {
+      const bytes = typeof b === 'string' ? encoder.encode(b) : b
+      if (life.closed || !bytes.length) return
+      queue.push(bytes); waiting += bytes.length
+      if (!pausing.running) work()
+    },
+    get waiting() { return waiting },
+    element: frame,
+    get size() { const { cols, rows } = core.state(); return { cols, rows } },
+    get fits() { return l.fits },
+    resize: l.resize, refit: l.refit,
+
+    focus: keys.focus,
+    key(name, held = 0) { keys.press(name, held | keys.modifiers); keys.hold(0) },
+    type: keys.send, paste: keys.paste,
+    holdModifiers: keys.hold, get modifiers() { return keys.modifiers },
+
+    selection: core.picked, selectionHtml: core.pickedHtml,
+    selectAll: picks.all, clearSelection: picks.clear, copy: picks.copy,
+    selectOutput(place = l.topPlace()) { const ok = core.pick.output(place); if (ok) picks.byTouch = false; schedule(); return ok },
+
+    find: found.find, findNext: (by = 1) => found.step(by), clearFind: found.clear, openFind: found.open, closeFind: found.close,
+
+    get following() { return l.follow }, toLatest: l.toLatest,
+    scrollLines: (n) => l.goTo(l.topPlace() + n), scrollPages: (n) => l.goTo(l.topPlace() + n * Math.max(1, l.whole() - 1)),
+    toPrompt: (by) => toPrompt(by > 0),
+
+    text: core.text, output: core.output, html: core.html,
+
+    setOptions, setTheme, get theme() { return theme },
+    usePainter, get painter() { return t.painter?.name },
+    close() {
+      if (life.closed) return
+      life.end(); sizes?.disconnect(); picks.endEdge(); t.pictures.close(); t.painter?.close(); core.close(); frame.remove()
+    },
+    // For tests and measuring; not part of the interface.
+    debug: {
+      stats, pane, state: () => ({ ...core.state() }), memory: core.memory,
+      rowText: (i) => core.line(l.range().top + i),
+      async drawNow() { draw(); await t.painter.done() },
+    },
+  }
+  let sizes
+  try {
+    dark = matchMedia('(prefers-color-scheme: dark)')
+    t.listen(dark, 'change', () => setTheme(o.theme))
+    setTheme(o.theme)
+    core.contrast(o.minimumContrast)
+    setCursor()
+    // With whatever font there is. Listeners need sizes from the start.
+    l.measure()
+    await Promise.all([[0, 0], [1, 0], [0, 1]].map(([bold, italic]) => document.fonts.load(l.font(1, bold, italic)))).catch(() => {})
+    if (life.closed) return term
+    l.measure()
+    // A part of the font that comes later, for characters that weren't there at the start.
+    t.listen(document.fonts, 'loadingdone', remeasure)
+    await usePainter(o.painter)
+    if (life.closed) return term
+    sizes = new ResizeObserver(l.refit)
+    sizes.observe(frame)
+    // When the page is zoomed, or moves to another screen.
+    const watchDots = () => t.listen(matchMedia(`(resolution: ${devicePixelRatio}dppx)`), 'change', () => { remeasure(); watchDots() }, { once: true })
+    watchDots()
+    l.refit()
+  } catch (e) { term.close(); throw e }
+  return term
+}

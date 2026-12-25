@@ -1,0 +1,17 @@
+sequenceDiagram
+  participant P as Program
+  participant T as terminal.js
+  participant C as Core
+  participant D as Painter
+  participant B as Browser
+  P->>T: output, in pieces
+  T->>C: write(bytes)
+  Note over C: keeps text and history,<br/>nothing is drawn yet
+  T->>B: ask for the next picture
+  B->>T: now
+  T->>C: which rows in view changed?
+  C-->>T: only those
+  T->>D: draw them
+  Note over B: A finger scrolls.<br/>The browser moves the text itself.
+  B->>T: scrolled
+  T->>D: draw the rows coming into view

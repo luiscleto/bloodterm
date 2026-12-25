@@ -1,0 +1,76 @@
+/// The engine's own storage: rows of cells, their styles, characters and links, and pictures. Only
+/// this file knows how these lie in memory, so a new engine has one place to break.
+///
+/// Cells are read just as they lie. That is right only while old rows are never compressed, so
+/// nothing here may call `vt.Terminal.compress_cold_scrollback`.
+namespace bloodterm
+
+/// Where a row lies: its page, and the page's cell that is the row's first.
+@derive(Copy)
+pub struct RowAt { page: u64, first: u64 }
+
+pub fn kept_rows(sc: vt.Screen) -> u64 { sc.pages.total_rows }
+
+/// Row `y`, counted from the oldest kept.
+pub fn row_at(sc: vt.Screen, y: u64) -> RowAt {
+    let at = sc.pages.locate(y)
+    RowAt { page: at.page_id.to_u64(), first: at.cell_off }
+}
+
+/// Give the page a name before reading from it. Straight through this call, Blood 0.0.23 copies all
+/// its cells for each one read (anomalyco/blood#6355).
+pub fn page_of(sc: vt.Screen, at: RowAt) -> view vt.Page { sc.pages.pages[at.page] }
+
+pub fn cell_in(p: vt.Page, at: RowAt, x: u64) -> vt.Cell {
+    vt.Cell.from_raw(std.buf.get<u64>(p.cells, at.first + x))
+}
+
+pub fn style_in(p: vt.Page, c: vt.Cell) -> vt.Style { vt.resolve_cell_style(c, p.styles.get(c.style_id())) }
+
+/// The characters of a cell that holds several.
+pub fn characters(p: vt.Page, c: vt.Cell) -> [u32] { p.graphemes.get(c.grapheme_index()) }
+
+/// Appends a cell's text: nothing for an empty one, a space for a piece of a picture.
+pub fn push_cell_text(p: vt.Page, c: vt.Cell, mut out: std.bytes.Bytes) {
+    let tag = c.tag_bits()
+    if tag == vt.TAG_GRAPHEME {
+        if characters(p, c)[0] == PLACEHOLDER { out.push_byte(' '); return }
+        for cp in characters(p, c) { let _ = out.push_scalar(cp) }
+    } else if tag == vt.TAG_CODEPOINT && c.codepoint() != 0 {
+        let _ = out.push_scalar(if c.codepoint() == PLACEHOLDER { ' ' } else { c.codepoint() })
+    }
+}
+
+pub fn link_in(p: vt.Page, at: RowAt, x: u64) -> Option<vt.Hyperlink> { p.links.get_for_cell((at.first + x).to_u32()) }
+
+/// Which of its page's links a cell has; 0 for none.
+pub fn link_number(p: vt.Page, at: RowAt, x: u64) -> u64 {
+    let n = p.links.get_id_for_cell((at.first + x).to_u32()).to_u64()
+    if n < p.links.links.len() { n } else { 0 }
+}
+
+/// Whether link `m` of one page is link `n` of another. Nothing is copied: addresses can be long.
+pub fn same_target(p: vt.Page, m: u64, q: vt.Page, n: u64) -> bool {
+    p.links.links[m].id == q.links.links[n].id && p.links.links[m].uri == q.links.links[n].uri
+}
+
+/// Images by the numbers of `image_at`, and where they are placed.
+pub fn Term.pictures(s: Term) -> view vt.KittyGraphicsStore { s.t.sink.kitty }
+pub fn Term.image_at(s: Term, id: u32) -> Option<u64> { s.t.sink.kitty.get_image(id) }
+
+/// Rows of the main screen that are gone for good.
+pub fn Term.evicted(s: Term) -> u64 { s.t.primary.evicted_rows }
+
+pub fn Term.has_events(s: Term) -> bool { s.t.sink.events.len() > 0 }
+
+pub fn Term.fit_grid(mut s: Term, rows: u64, cols: u64) {
+    // The engine sets its room for old rows by the first width only: a wider terminal would keep fewer.
+    // Room is never taken back, so that turning a phone and turning it back loses nothing.
+    if s.lines > 0 {
+        s.t.primary.max_bytes = std.num.max(s.t.primary.max_bytes, vt.default_scrollback_bytes(rows, cols, s.lines))
+        // For the screen that a program's reset makes.
+        s.t.scrollback_bytes = s.t.primary.max_bytes
+    }
+    let px: Option<vt.PixelSize> = if s.cell_w == 0 || s.cell_h == 0 { .None } else { .Some(vt.PixelSize { width: s.cell_w * cols.to_u32(), height: s.cell_h * rows.to_u32() }) }
+    s.t.resize_with_pixels(vt.GridSize.new(rows, cols), px)
+}

@@ -1,0 +1,326 @@
+/// What the page calls. web/core.js is the only file that calls these, and mirrors their numbers.
+///
+/// Every buffer is the page's own. A call that writes bytes returns how many there are; if they
+/// didn't fit, nothing was written or taken, and the page calls again with more room. Calls that
+/// write a list of numbers fill what fits and return how many entries that was.
+///
+/// A place is given by its lowest 32 bits, both ways. `Term.full_place` finds the rest.
+///
+/// Each call borrows the terminal from its box with `on`. If one traps, the box stays empty:
+/// `bt_state` then returns 0, which tells the page that this terminal has ended.
+namespace bloodterm.exports
+
+/// Goes up with every change to these calls or to what their numbers mean. The page refuses a
+/// module with another number: the two are loaded apart, and a cache can mix versions.
+pub const INTERFACE: u32 = 1
+
+@export("bt_interface")
+pub fn bt_interface() -> u32 { INTERFACE }
+
+/// Runs `f` on a terminal. Returns `gone` if there is none.
+priv fn on<R>(h: u64, move gone: R, f: |mut bloodterm.Term| -> R from { f }) -> R { std.hot.try_with_box_mut<bloodterm.Term, R>(h, f) ?? move gone }
+
+/// Runs `f`, which writes bytes, and hands those to the page.
+priv fn bytes(h: u64, mut o: [u8], f: |mut bloodterm.Term, mut std.bytes.Bytes| -> () from { f }) -> u32 {
+    let b = std.bytes.Bytes.new()
+    on(h, (), { s => f(mut s, mut b) })
+    give(b, mut o)
+}
+
+priv fn give(b: std.bytes.Bytes, mut o: [u8]) -> u32 {
+    let n = b.len()
+    if n <= o.len() {
+        let from = b.view_of()
+        for i in 0..n { o[i] = from[i] }
+    }
+    n.to_u32()
+}
+
+/// Hands over bytes that wait in the terminal, which then forgets them.
+priv fn hand_over(mut b: std.bytes.Bytes, mut o: [u8]) -> u32 {
+    let n = give(b, mut o)
+    if n.to_u64() <= o.len() { b.clear() }
+    n
+}
+
+@export("bt_open")
+pub fn bt_open(cols: u32, rows: u32, lines: u32) -> u64 {
+    std.hot.box_new<bloodterm.Term>(bloodterm.Term.new(cols.to_u64(), rows.to_u64(), lines.to_u64()))
+}
+
+@export("bt_close")
+pub fn bt_close(h: u64) { let _ = std.hot.try_box_take<bloodterm.Term>(h) }
+
+@export("bt_theme")
+pub fn bt_theme(h: u64, colors: [u32]) {
+    on(h, (), { s => s.theme(colors) })
+}
+
+@export("bt_even")
+pub fn bt_even(h: u64, groups: u32) {
+    on(h, (), { s => s.even = groups })
+}
+
+/// Takes a part of the program's output and returns how many bytes that was. See `part_of`.
+@export("bt_write")
+pub fn bt_write(h: u64, b: [u8]) -> u32 {
+    let n = bloodterm.part_of(b)
+    on(h, b.len().to_u32(), { s => s.write(b[0..n]); n.to_u32() })
+}
+
+@export("bt_resize")
+pub fn bt_resize(h: u64, cols: u32, rows: u32, place: u32) -> u32 {
+    on(h, place, { s => bloodterm.low(s.resize(cols.to_u64(), rows.to_u64(), s.full_place(place))) })
+}
+
+@export("bt_state")
+pub fn bt_state(h: u64, mut o: [u32]) -> u32 {
+    on(h, 0, { s => s.state(mut o).to_u32() })
+}
+
+@export("bt_keys")
+pub fn bt_keys(h: u64, place: u32, mut o: [u32]) {
+    on(h, (), { s => s.keys(s.full_place(place), mut o) })
+}
+
+@export("bt_runs")
+pub fn bt_runs(h: u64, place: u32, mut o: [u8]) -> u32 {
+    bytes(h, mut o, { s, b => s.push_runs(s.full_place(place), mut b) })
+}
+
+@export("bt_line")
+pub fn bt_line(h: u64, place: u32, mut o: [u8]) -> u32 {
+    bytes(h, mut o, { s, b => s.push_line(s.full_place(place), mut b) })
+}
+
+@export("bt_paint")
+pub fn bt_paint(h: u64, place: u32, count: u32, mut grid: [u32], mut changed: [u32]) -> u32 {
+    on(h, 0, { s => s.paint(s.full_place(place), count.to_u64(), mut grid, mut changed).to_u32() })
+}
+
+/// Hands over the characters to draw into the texture.
+@export("bt_glyphs")
+pub fn bt_glyphs(h: u64, mut o: [u8]) -> u32 {
+    on(h, 0, { s => hand_over(mut s.glyphs.fresh, mut o) })
+}
+
+/// The page starts a new, empty texture: all numbers are free again.
+@export("bt_forget")
+pub fn bt_forget(h: u64) {
+    on(h, (), { s =>
+        s.glyphs = bloodterm.Glyphs.new()
+        s.slots.clear()
+    })
+}
+
+/// Hands over the bytes for the program.
+@export("bt_said")
+pub fn bt_said(h: u64, mut o: [u8]) -> u32 {
+    on(h, 0, { s => hand_over(mut s.said, mut o) })
+}
+
+@export("bt_events")
+pub fn bt_events(h: u64, mut o: [u8]) -> u32 {
+    on(h, 0, { s => hand_over(mut s.events, mut o) })
+}
+
+@export("bt_key")
+pub fn bt_key(h: u64, name: [u8], held: u32, action: u32) -> u32 {
+    on(h, 0, { s => bloodterm.bit(s.key(std.text.from_utf8_lossy(name), held, action)) })
+}
+
+@export("bt_typed")
+pub fn bt_typed(h: u64, text: [u8], pasted: u32) {
+    let t = std.text.from_utf8_lossy(text)
+    on(h, (), { s => if pasted == 1 { s.paste(t) } else { s.typed(t) } })
+}
+
+@export("bt_focused")
+pub fn bt_focused(h: u64, focused: u32) {
+    on(h, (), { s => s.focused(focused == 1) })
+}
+
+@export("bt_mouse")
+pub fn bt_mouse(h: u64, button: u32, action: u32, held: u32, row: u32, col: u32) -> u32 {
+    on(h, 0, { s => bloodterm.bit(s.mouse(button, action, held, row.to_u64(), col.to_u64())) })
+}
+
+@export("bt_wheel")
+pub fn bt_wheel(h: u64, lines: i32, held: u32, row: u32, col: u32) {
+    on(h, (), { s => s.wheel(lines.to_i64(), held, row.to_u64(), col.to_u64()) })
+}
+
+pub const PICK_NONE: u32 = 0
+/// Starts at a cell. `PICK_TO` then moves the loose end.
+pub const PICK_FROM: u32 = 1
+pub const PICK_WORD: u32 = 2
+pub const PICK_LINE: u32 = 3
+pub const PICK_TO: u32 = 4
+/// Move one end. They return which end the caller now holds, as one of these two.
+pub const PICK_FIRST: u32 = 5
+pub const PICK_LAST: u32 = 6
+pub const PICK_ALL: u32 = 7
+/// Turns the selection into a rectangle.
+pub const PICK_BLOCK: u32 = 8
+/// What the command at a row printed. Returns 1 if there is any.
+pub const PICK_OUTPUT: u32 = 9
+
+@export("bt_pick")
+pub fn bt_pick(h: u64, how: u32, place: u32, col: u32) -> u32 {
+    on(h, how, { s =>
+        let p = bloodterm.Spot { place: s.full_place(place), col: col.to_u64() }
+        let r = how
+        match how {
+            PICK_NONE => s.unpick(),
+            PICK_FROM => s.pick_from(p),
+            PICK_WORD => s.pick_word(p),
+            PICK_LINE => s.pick_line(p),
+            PICK_TO => s.pick_to(p),
+            PICK_FIRST | PICK_LAST => { r = if s.pick_end(if how == PICK_FIRST { .First } else { .Last }, p) is .First { PICK_FIRST } else { PICK_LAST } },
+            PICK_ALL => s.pick_all(),
+            PICK_BLOCK => s.pick_block(),
+            PICK_OUTPUT => { r = bloodterm.bit(s.pick_output(p.place)) },
+            _ => {},
+        }
+        r
+    })
+}
+
+@export("bt_picked")
+pub fn bt_picked(h: u64, mut o: [u8]) -> u32 {
+    bytes(h, mut o, { s, b => b.push_str(s.t.selected_text()) })
+}
+
+/// A finger inside a program: 0 down, 1 moved, 2 left (returns 1 if it glides on), 3 a frame.
+@export("bt_finger")
+pub fn bt_finger(h: u64, what: u32, y: f64, at: f64, cell: f64) -> i32 {
+    on(h, 0, { s =>
+        let r: i64 = match what {
+            0 => { s.fling.press(y, at); 0 },
+            1 => s.fling.drag(y, at, cell),
+            2 => if s.fling.release(at) { 1 } else { 0 },
+            _ => s.fling.step(at, cell),
+        }
+        r.to_i32()
+    })
+}
+
+@export("bt_gliding")
+pub fn bt_gliding(h: u64) -> u32 {
+    on(h, 0, { s => bloodterm.bit(s.fling.gliding) })
+}
+
+@export("bt_news")
+pub fn bt_news(h: u64, more: [u8], mut o: [u8]) -> u32 {
+    on(h, 0, { s =>
+        // Kept until it was handed over: asking again wouldn't find the same rows new.
+        if s.news.len() == 0 {
+            let b = std.bytes.Bytes.new()
+            s.push_news(std.text.from_utf8_lossy(more), mut b)
+            s.news = move b
+        }
+        hand_over(mut s.news, mut o)
+    })
+}
+
+@export("bt_contrast")
+pub fn bt_contrast(h: u64, tenths: u32) {
+    on(h, (), { s => if s.contrast != tenths { s.contrast = tenths; s.look_again() } })
+}
+
+@export("bt_cell")
+pub fn bt_cell(h: u64, w: u32, tall: u32) {
+    on(h, (), { s => s.cell_size(w, tall) })
+}
+
+/// Finds text: 1 for the same capitals, 2 for whole words. Returns how many there are.
+@export("bt_find")
+pub fn bt_find(h: u64, text: [u8], how: u32) -> u32 {
+    on(h, 0, { s => s.find(std.text.from_utf8_lossy(text), how).to_u32() })
+}
+
+/// Writes matches from the first at or after `place`: each one's number, place, column and cells.
+@export("bt_found")
+pub fn bt_found(h: u64, place: u32, mut o: [u32]) -> u32 {
+    on(h, 0, { s =>
+        let from = s.found_from(s.full_place(place))
+        let n = std.num.min(s.found.len() - from, o.len() / 4)
+        for i in 0..n {
+            let m = s.found[from + i]
+            o[i * 4] = (from + i).to_u32()
+            o[i * 4 + 1] = bloodterm.low(m.at.place)
+            o[i * 4 + 2] = m.at.col.to_u32()
+            o[i * 4 + 3] = m.cells.to_u32()
+        }
+        n.to_u32()
+    })
+}
+
+/// Match number `i`: its place, column and cells.
+@export("bt_match")
+pub fn bt_match(h: u64, i: u32, mut o: [u32]) -> u32 {
+    on(h, 0, { s =>
+        let ok = i.to_u64() < s.found.len() && o.len() >= 3
+        if ok {
+            let m = s.found[i.to_u64()]
+            o[0] = bloodterm.low(m.at.place)
+            o[1] = m.at.col.to_u32()
+            o[2] = m.cells.to_u32()
+        }
+        bloodterm.bit(ok)
+    })
+}
+
+/// The prompt before (0) or after (1) `place`; -1 if there is none.
+@export("bt_prompt")
+pub fn bt_prompt(h: u64, place: u32, later: u32) -> f64 {
+    on(h, -1.0, { s => if s.prompt(s.full_place(place), later == 1) is .Some(n) { bloodterm.low(n).to_f64() } else { -1.0 } })
+}
+
+/// The link at a cell: its first and last place and column as u32, then its address.
+@export("bt_link")
+pub fn bt_link(h: u64, place: u32, col: u32, mut o: [u8]) -> u32 {
+    bytes(h, mut o, { s, b =>
+        if s.link_at(bloodterm.Spot { place: s.full_place(place), col: col.to_u64() }) is .Some(l) {
+            for n in [l.from.place, l.from.col, l.to.place, l.to.col] { bloodterm.push_u32(mut b, bloodterm.low(n)) }
+            b.push_str(l.uri)
+        }
+    })
+}
+
+@export("bt_around")
+pub fn bt_around(h: u64, place: u32, mut o: [u8]) -> u32 {
+    bytes(h, mut o, { s, b => s.push_around(s.full_place(place), mut b) })
+}
+
+/// Everything that is kept, or the last `lines` rows above the screen and the screen: 0 as text, 1 as
+/// output that draws it again, 2 as a page; 3 the selection as a page.
+@export("bt_export")
+pub fn bt_export(h: u64, how: u32, lines: u32, mut o: [u8]) -> u32 {
+    let rows = lines.to_u64()
+    bytes(h, mut o, { s, b =>
+        b.push_str(match how {
+            0 => s.t.format_plain(rows),
+            1 => s.t.format_vt(rows),
+            2 => s.t.format_html(rows),
+            _ => s.t.selected_html(),
+        })
+    })
+}
+
+@export("bt_pictures")
+pub fn bt_pictures(h: u64, place: u32, count: u32, mut o: [u8]) -> u32 {
+    bytes(h, mut o, { s, b => s.push_pictures(s.full_place(place), count.to_u64(), mut b) })
+}
+
+/// Image `id`: picture 0 is the image itself, those from 1 on are the others of one that moves.
+@export("bt_image")
+pub fn bt_image(h: u64, id: u32, frame: u32, mut o: [u8]) -> u32 {
+    bytes(h, mut o, { s, b => if frame == 0 { s.push_image(id, mut b) } else { s.push_frame(id, frame.to_u64() - 1, mut b) } })
+}
+
+/// The prompts in a part of the rows, two numbers each. See `Term.prompts`.
+@export("bt_prompts")
+pub fn bt_prompts(h: u64, place: u32, count: u32, mut o: [u32]) -> u32 {
+    on(h, 0, { s => s.prompts(s.full_place(place), count.to_u64(), mut o).to_u32() })
+}

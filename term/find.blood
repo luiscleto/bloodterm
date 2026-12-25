@@ -1,0 +1,107 @@
+/// Finding text in everything that is kept, and jumping between a shell's prompts.
+namespace bloodterm
+
+/// A match: its first cell, and its cells. It can go on in the next row.
+@derive(Copy, Eq, Show)
+pub struct Found { at: Spot, cells: u64 }
+
+pub const FIND_CASE: u32 = 1
+pub const FIND_WORD: u32 = 2
+
+/// No more matches than this are kept, the newest. One letter can match a million times.
+pub const MOST_FOUND: u64 = 100000
+
+/// Finds `needle` and returns how many matches there are. The places stay right while output arrives;
+/// after a new size, or to see new output, the page finds again.
+pub fn Term.find(mut s: Term, needle: str, how: u32) -> u64 {
+    s.found.clear()
+    if needle.len() == 0 { return 0 }
+    let list = if how & FIND_CASE != 0 { vt.search_find_all(s.screen(), needle) } else { vt.search_find_all_icase(s.screen(), needle) }
+    let gone = s.dropped()
+    let skip = if list.len() > MOST_FOUND { list.len() - MOST_FOUND } else { 0 }
+    for m in list[skip..] {
+        let cells = m.end_col - m.start_col
+        if how & FIND_WORD != 0 && !s.whole(m.abs_row, m.start_col, cells) { continue }
+        s.found.push(Found { at: Spot { place: m.abs_row + gone, col: m.start_col }, cells })
+    }
+    s.found.len()
+}
+
+priv fn Term.whole(s: Term, y: u64, x: u64, cells: u64) -> bool {
+    let from = vt.AbsPoint.new(y, x)
+    let end = x + cells - 1
+    let to = vt.AbsPoint.new(y + end / s.t.cols(), end % s.t.cols())
+    if s.before(from) is .Some(p) && s.in_word(p) && s.in_word(from) { return false }
+    if s.after(to) is .Some(p) && s.in_word(p) && s.in_word(to) { return false }
+    true
+}
+
+priv fn Term.in_word(s: Term, p: vt.AbsPoint) -> bool {
+    let c = s.cell(p.abs_row, p.col)
+    if c.tag_bits() != vt.TAG_CODEPOINT { return c.tag_bits() == vt.TAG_GRAPHEME }
+    let n = c.codepoint()
+    n == '_' || (n >= '0' && n <= '9') || (n >= 'a' && n <= 'z') || (n >= 'A' && n <= 'Z') || (n >= 0xc0 && n < 0x2000) || n >= 0x3000
+}
+
+/// The first match at or after `place`, as its number. All matches are before it: how many there are.
+pub fn Term.found_from(s: Term, place: u64) -> u64 {
+    let lo: u64 = 0
+    let hi = s.found.len()
+    while lo < hi {
+        let mid = (lo + hi) / 2
+        if s.found[mid].at.place < place { lo = mid + 1 } else { hi = mid }
+    }
+    lo
+}
+
+/// The prompt before or after `place`, if the shell marks its prompts (OSC 133).
+pub fn Term.prompt(s: Term, place: u64, later: bool) -> Option<u64> {
+    let gone = s.dropped()
+    let y = if place > gone { place - gone } else { 0 }
+    let r = if later { s.t.next_prompt_row(y) } else { s.t.prev_prompt_row(y) }
+    match r { .Some(n) => .Some(n + gone), .None => .None }
+}
+
+/// Lists the prompts in `count` rows from `place` on: each one's place, and how its command ended: 0
+/// not known, 1 well, 2 not.
+pub fn Term.prompts(s: Term, place: u64, count: u64, mut o: [u32]) -> u64 {
+    let gone = s.dropped()
+    let n: u64 = 0
+    let all = s.t.prompt_marks_len()
+    // The marks are in order, and there can be thousands.
+    let lo: u64 = 0
+    let hi = all
+    while lo < hi {
+        let mid = (lo + hi) / 2
+        if s.t.prompt_mark_at(mid) is .Some(m) && m.abs_row + gone < place { lo = mid + 1 } else { hi = mid }
+    }
+    for i in lo..all {
+        let .Some(m) = s.t.prompt_mark_at(i) else { break }
+        if m.abs_row + gone >= place + count || n * 2 + 1 >= o.len() { break }
+        if !(m.phase is .Prompt) { continue }
+        let code = s.t.prompt_marks().exit_code_at(i)
+        o[n * 2] = low(m.abs_row + gone)
+        o[n * 2 + 1] = if code is .Some(c) { if c == 0 { 1 } else { 2 } } else { 0 }
+        n += 1
+    }
+    n
+}
+
+/// Selects what the command at `place` printed, from its mark "output starts" to the next prompt.
+pub fn Term.pick_output(mut s: Term, place: u64) -> bool {
+    let gone = s.dropped()
+    let y = if place > gone { place - gone } else { 0 }
+    let from: Option<vt.AbsPoint> = .None
+    let to = vt.AbsPoint.new(s.cursor_place() - gone, 0)
+    for i in 0..s.t.prompt_marks_len() {
+        let .Some(m) = s.t.prompt_mark_at(i) else { continue }
+        if m.phase is .Prompt {
+            if m.abs_row > y { if from is .Some(_) { to = vt.AbsPoint.new(m.abs_row, 0) }; break }
+            from = .None
+        } else if m.phase is .Output { exit_code: _ } && from is .None { from = .Some(vt.AbsPoint.new(m.abs_row, m.col)) }
+    }
+    let .Some(a) = from else { return false }
+    if to.abs_row <= a.abs_row { return false }
+    s.set(a, vt.AbsPoint.new(to.abs_row - 1, s.t.cols() - 1))
+    true
+}

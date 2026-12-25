@@ -1,0 +1,220 @@
+namespace bloodterm
+
+priv fn all(s: Term) -> str {
+    let out = ""
+    for f in s.found { out.push("${f.at.place}:${f.at.col}+${f.cells} ") }
+    out
+}
+
+/// Events as "kind text", with zero bytes as "|".
+priv fn heard(mut s: Term) -> Vec<str> {
+    let v = Vec.new<str>()
+    let b = s.events.view_of()
+    let at: u64 = 0
+    while at < b.len() {
+        let n = b[at + 1].to_u64() | (b[at + 2].to_u64() << 8)
+        v.push("${b[at]} ${std.text.from_utf8_lossy(b[at + 5..at + 5 + n]).replace("\0", "|")}")
+        at += 5 + n
+    }
+    s.events.clear()
+    v
+}
+
+priv fn uri(s: Term, place: u64, col: u64) -> str {
+    if s.link_at(Spot { place, col }) is .Some(l) { "${l.from.place}:${l.from.col}-${l.to.place}:${l.to.col} ${l.uri}" } else { "" }
+}
+
+test "finds text over wrapped rows, by case and by word" {
+    let s = Term.new(10, 4, 100)
+    s.write("one two onetwo\r\nTwo two\r\n")
+    assert(s.find("two", 0) == 4)
+    assert(all(s) == "0:4+3 1:1+3 2:0+3 2:4+3 ")
+    assert(s.find("two", FIND_CASE) == 3)
+    assert(s.find("two", FIND_CASE | FIND_WORD) == 2)
+    assert(s.find("onetwo", 0) == 1)
+    assert(all(s) == "0:8+6 ")
+    assert(s.found_from(1) == 1 && s.found_from(0) == 0)
+    assert(s.find("", 0) == 0)
+}
+
+test "matches keep their place when old rows are dropped" {
+    let s = Term.new(10, 2, 100)
+    for i in 0..5000 { s.write("row $i\r\n") }
+    assert(s.find("row 4999", 0) == 1)
+    let was = s.found[0].at.place
+    let before = s.dropped()
+    for _ in 0..20000 { if s.dropped() == before { s.write("x\r\n") } }
+    assert(s.dropped() > before && s.dropped() < was)
+    let b = std.bytes.Bytes.new()
+    s.push_line(was, mut b)
+    assert(std.text.from_utf8_lossy(b.view_of()) == "row 4999")
+}
+
+test "links a program marked, and written addresses without the sentence around them" {
+    let s = Term.new(20, 6, 100)
+    s.write("\x1b]8;;https://a.example/x\x1b\\here\x1b]8;;\x1b\\ no\r\n")
+    assert(uri(s, 0, 2) == "0:0-0:3 https://a.example/x")
+    assert(uri(s, 0, 5) == "")
+    s.write("(see https://b.example/long(1)?q=2). x\r\n")
+    assert(uri(s, 1, 10) == "1:5-2:13 https://b.example/long(1)?q=2")
+    assert(uri(s, 2, 3) == "1:5-2:13 https://b.example/long(1)?q=2")
+    assert(uri(s, 1, 1) == "" && uri(s, 2, 14) == "" && uri(s, 2, 17) == "")
+    s.write("xhttp://no http:// javascript:alert(1)\r\n")
+    for x in 0..20 { assert(uri(s, 3, x) == "" && uri(s, 4, x) == "") }
+    assert(uri(s, 99, 0) == "" && uri(s, 0, 99) == "")
+}
+
+test "a line's text comes with the cell of each character" {
+    let s = Term.new(4, 4, 100)
+    s.write("a\u{65e5}bcd")
+    let b = std.bytes.Bytes.new()
+    s.push_around(1, mut b)
+    assert(b.byte(0) == 7)
+    // The d is the second character of the second row.
+    assert(b.byte(4 + 4 * 8) == 1 && b.byte(4 + 4 * 8 + 4) == 1)
+    assert(std.text.from_utf8_lossy(b.view_of()[4 + 7 * 8..b.len()]) == "a\u{65e5}bcd  ")
+}
+
+test "tells the host what programs ask for" {
+    let s = Term.new(20, 4, 100)
+    s.write("\x1b]52;c;aGk=\x07\x1b]52;c;?\x07\x1b]9;done\x07\x1b]777;notify;a;b\x07\x1b]9;4;1;40\x07\x1b]22;pointer\x07")
+    let h = heard(mut s)
+    assert(h[0] == "4 c|aGk=")
+    assert(h[1] == "5 c")
+    assert(h[2] == "6 |done")
+    assert(h[3] == "6 a|b")
+    assert(h[4] == "7 \x01(")
+    assert(h[5] == "9 pointer")
+    s.write("\x1b]99;i=1:d=0;Hel\x1b\\\x1b]99;i=1:d=0;lo\x1b\\\x1b]99;i=1:d=1:p=body:e=1;aGk=\x1b\\")
+    assert(heard(mut s) == ["6 Hello|hi"])
+}
+
+test "prompts can be jumped to and a command's output selected" {
+    let s = Term.new(20, 4, 100)
+    for i in 0..3 {
+        s.write("\x1b]133;A\x07$ \x1b]133;B\x07cmd$i\r\n\x1b]133;C\x07out$i a\r\nout$i b\r\n\x1b]133;D;$i\x07")
+    }
+    s.write("\x1b]133;A\x07$ ")
+    assert(s.prompt(5, false) == .Some(3))
+    assert(s.prompt(3, true) == .Some(6))
+    assert(s.prompt(0, false) == .None)
+    for y in 3..6 {
+        assert(s.pick_output(y))
+        assert(s.t.selected_text().trim() == "out1 a\nout1 b")
+    }
+    assert(!s.pick_output(9))
+    let o: [u32; 8] = [0; 8]
+    // The first command ended with 0, the second with 1.
+    assert(s.prompts(0, 5, mut o) == 2)
+    assert(o[0] == 0 && o[1] == 1 && o[2] == 3 && o[3] == 2)
+    assert(s.prompts(4, 20, mut o) == 2)
+    assert(o[0] == 6 && o[1] == 2 && o[2] == 9 && o[3] == 0)
+    let h = heard(mut s)
+    assert(h[0] == "8 |")
+    assert(h.len() == 13)
+}
+
+test "colours a program changes, and a reversed screen, draw everything again" {
+    let s = Term.new(4, 2, 10)
+    s.write("a")
+    let o: [u32; 31] = [0; 31]
+    s.state(mut o)
+    let was = o[27]
+    let ink = o[24]
+    s.write("\x1b]4;1;#123456\x07")
+    s.state(mut o)
+    assert(o[27] > was)
+    was = o[27]
+    s.write("\x1b[?5h")
+    s.state(mut o)
+    assert(o[27] > was && o[25] == ink)
+}
+
+test "text that can't be read is made readable, and only that" {
+    let s = Term.new(4, 2, 10)
+    s.write("\x1b[38;2;30;30;30;48;2;20;20;20mx\x1b[38;2;250;250;250my")
+    let grid = Vec.new<u32>()
+    for _ in 0..80 { grid.push(0) }
+    let changed: [u32; 4] = [0; 4]
+    s.contrast = 45
+    let _ = s.paint(0, 2, mut grid[..], mut changed)
+    assert(contrast(grid[1], grid[2] & 0xffffff) >= 4.5)
+    assert(grid[6] == 0xfafafa)
+}
+
+test "a rectangle selects only its columns" {
+    let s = Term.new(10, 4, 100)
+    s.write("abcdef\r\nghijkl\r\nmnopqr")
+    s.pick_from(Spot { place: 0, col: 1 })
+    s.pick_block()
+    s.pick_to(Spot { place: 2, col: 2 })
+    assert(s.t.selected_text() == "bc\nhi\nno")
+}
+
+test "programs that ask hear releases and repeats" {
+    let s = Term.new(10, 4, 100)
+    assert(!s.key("a", 0, 2))
+    s.write("\x1b[>11u")
+    let _ = s.key("a", 0, 0)
+    let _ = s.key("a", 0, 1)
+    assert(s.key("a", 0, 2))
+    assert(std.text.from_utf8_lossy(s.said.view_of()) == "\x1b[97u\x1b[97;1:2u\x1b[97;1:3u")
+}
+
+priv fn pictures(s: Term, place: u64, count: u64) -> Vec<str> {
+    let b = std.bytes.Bytes.new()
+    s.push_pictures(place, count, mut b)
+    let v = Vec.new<str>()
+    for i in 0..b.len() / (PICTURE_NUMBERS * 4) {
+        let n: [u64; 17] = [0; 17]
+        for k in 0..17 { for j in 0..4 { n[k] |= b.byte(i * 68 + k * 4 + j).to_u64() << (j * 8) } }
+        v.push("${n[0]} at ${n[2]}:${n[3]} ${n[8]}x${n[9]} in ${n[10]}x${n[11]} piece ${n[15]} ${n[4]},${n[5]}+${n[16]}")
+    }
+    v
+}
+
+test "a picture has a place, and keeps it when text moves on" {
+    let s = Term.new(20, 4, 100)
+    s.cell_size(10, 20)
+    // Two by one dots, red and green, shown in four by two cells.
+    s.write("ab\x1b_Ga=T,f=24,s=2,v=1,i=7,c=4,r=2;/wAAAP8A\x1b\\")
+    assert(pictures(s, 0, 4) == ["7 at 0:2 2x1 in 4x2 piece 0 0,0+0"])
+    s.write("\r\n1\r\n2\r\n3\r\n4\r\n5")
+    assert(pictures(s, 0, 4).len() == 1 && pictures(s, 2, 4).len() == 0)
+    let b = std.bytes.Bytes.new()
+    s.push_image(7, mut b)
+    assert(b.len() == 24 + 6 && b.byte(0) == 1 && b.byte(24) == 255)
+    s.write("\x1b_Ga=d,d=I,i=7\x1b\\")
+    assert(pictures(s, 0, 4).len() == 0)
+}
+
+test "a sixel picture is a picture like any other" {
+    let s = Term.new(20, 4, 100)
+    s.cell_size(10, 20)
+    s.write("\x1bPq#0;2;100;0;0#0!30~-!30~\x1b\\")
+    let p = pictures(s, 0, 4)
+    assert(p.len() == 1)
+    assert(p[0].contains("30x12 in 3x1"))
+}
+
+test "placeholders stand for pieces of a picture, and are not text" {
+    let s = Term.new(20, 4, 100)
+    s.cell_size(10, 20)
+    s.write("\x1b_Ga=T,U=1,f=24,s=2,v=1,i=7,c=4,r=2;/wAAAP8A\x1b\\")
+    s.write("x\x1b[38;5;7m\u{10eeee}\u{305}\u{305}\u{10eeee}\u{10eeee}\u{10eeee}\x1b[0my\r\n\x1b[38;5;7m\u{10eeee}\u{30d}\u{30e}\x1b[0m")
+    assert(pictures(s, 0, 4) == ["7 at 0:1 2x1 in 4x2 piece 1 0,0+4", "7 at 1:0 2x1 in 4x2 piece 1 2,1+1"])
+    let b = std.bytes.Bytes.new()
+    s.push_line(0, mut b)
+    assert(std.text.from_utf8_lossy(b.view_of()) == "x    y")
+}
+
+test "a terminal that gets wider still keeps the lines asked for" {
+    let s = Term.new(80, 24, 5000)
+    let _ = s.resize(200, 24, 0)
+    s.write("\x1bc")
+    for i in 0..5200 { s.write("row $i\r\n") }
+    assert(s.t.scrollback_len() >= 5000)
+    let _ = s.resize(40, 24, 0)
+    let _ = s.resize(200, 24, 0)
+    assert(s.t.scrollback_len() >= 5000)
+}

@@ -1,0 +1,61 @@
+/// Numbers for the pictures of characters. The page draws each new one into its texture once; the
+/// graphics card then only needs the number.
+namespace bloodterm
+
+pub struct Glyphs {
+    /// Numbers of single characters below 128, for each of the four faces.
+    ascii: Vec<u32>
+    single: Map<u64, u32>
+    many: Map<str, u32>
+    /// The next free number. 0 is the empty picture, and a wide character takes two.
+    next: u32
+    /// Characters the page hasn't drawn yet. Each is its number, face, cells and length as u32,
+    /// then the text, filled up to four bytes.
+    fresh: std.bytes.Bytes
+}
+
+pub fn Glyphs.new() -> Glyphs {
+    Glyphs { ascii: Vec.filled(512, 0), single: Map.new<u64, u32>(), many: Map.new<str, u32>(), next: 1, fresh: std.bytes.Bytes.new() }
+}
+
+priv fn Glyphs.add(mut g: Glyphs, text: [u8], face: u32, wide: bool) -> u32 {
+    let n = g.next
+    let cells: u32 = if wide { 2 } else { 1 }
+    g.next += cells
+    for x in [n, face, cells, text.len().to_u32()] { push_u32(mut g.fresh, x) }
+    g.fresh.push_bytes(text)
+    while g.fresh.len() % 4 != 0 { g.fresh.push_byte(0) }
+    n
+}
+
+/// The number of character `cp`. Face is 1 for bold plus 2 for italic.
+pub fn Glyphs.of(mut g: Glyphs, cp: u32, face: u32, wide: bool) -> u32 {
+    if cp <= ' ' || cp == PLACEHOLDER { return 0 }
+    if cp < 128 {
+        let i = (face * 128 + cp).to_u64()
+        if g.ascii[i] == 0 {
+            let b: [u8; 1] = [cp.to_u8()]
+            g.ascii[i] = g.add(b, face, false)
+        }
+        return g.ascii[i]
+    }
+    let key = (cp.to_u64() << 3) | (face.to_u64() << 1) | bit(wide).to_u64()
+    let known = g.single.get(key) ?? 0
+    if known != 0 { return known }
+    let text = std.bytes.Bytes.new()
+    let _ = text.push_scalar(cp)
+    let n = g.add(text.view_of(), face, wide)
+    g.single.insert(key, n)
+    n
+}
+
+/// The number of several characters drawn as one.
+pub fn Glyphs.of_text(mut g: Glyphs, text: [u8], face: u32, wide: bool) -> u32 {
+    if text.len() == 1 && text[0] == ' ' { return 0 }
+    let key = "$face${if wide { "w" } else { "n" }}${std.text.from_utf8_lossy(text)}"
+    let known = g.many.get(key) ?? 0
+    if known != 0 { return known }
+    let n = g.add(text, face, wide)
+    g.many.insert(move key, n)
+    n
+}
