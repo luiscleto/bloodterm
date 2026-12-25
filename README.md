@@ -36,7 +36,7 @@ This is an early version. It was tried on one Android phone, and not yet in Safa
 The core has no page in it: output in, text, colours, links and selection out. Needs Blood 0.0.23.
 
 ```sh
-blood pkg add github:luiscleto/bloodterm@v0.1.0 --path term
+blood pkg add github:luiscleto/bloodterm@v0.1.0 --path term --name bloodterm
 ```
 
 ```blood
