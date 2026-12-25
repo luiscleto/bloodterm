@@ -9,10 +9,10 @@ A web terminal in [Blood](https://github.com/anomalyco/blood) that works properl
 ## Use it in a page
 
 ```sh
-npm install github:luiscleto/bloodterm#v0.1.1
+npm install github:luiscleto/bloodterm#v0.2.0
 ```
 
-Without npm, take `bloodterm-0.1.1.tgz` from the [release](https://github.com/luiscleto/bloodterm/releases) and serve its `web/` folder. Nothing has to be built.
+Without npm, take `bloodterm-0.2.0.tgz` from the [release](https://github.com/luiscleto/bloodterm/releases) and serve its `web/` folder. Nothing has to be built.
 
 ```js
 import { openTerminal } from 'bloodterm'      // or './web/terminal.js'
@@ -38,7 +38,7 @@ This is an early version. It was tried on one Android phone, and not yet in Safa
 The core has no page in it: output in, text, colours, links and selection out. Needs Blood 0.0.23.
 
 ```sh
-blood pkg add github:luiscleto/bloodterm@v0.1.1 --path term --name bloodterm
+blood pkg add github:luiscleto/bloodterm@v0.2.0 --path term --name bloodterm
 ```
 
 ```blood
@@ -61,7 +61,8 @@ node demo/serve.mjs --shell    # also bash in a new, empty folder, for this comp
 
 - Touch: swipes glide as everywhere else on the device. A long press selects, with handles and a Copy button. A tapped link shows its address before it opens.
 - Typing: phone keyboards, input methods, dead keys, pastes, and Kitty's keyboard protocol.
-- Reading: search, links, pictures (Kitty and Sixel), emoji, jumping between prompts, and output read aloud by screen readers.
+- Two fingers change the text's size, and lines wrap anew.
+- Reading: search, also with regular expressions, links, pictures (Kitty and Sixel), emoji, jumping between prompts, and output read aloud by screen readers.
 - Staying put: text you are reading doesn't move while output arrives.
 - Looks: Blood's colours by default, 42 more themes, and Ghostty's theme files.
 
@@ -104,7 +105,7 @@ Every row has a place, counted from the first row there ever was. It stays the s
 | Wiring, draw loop, output queue | `web/terminal.js` |
 | Options and defaults | `web/options.js`, `web/terminal.d.ts` |
 | What a key, paste or click sends | `term/typing.blood` |
-| Fingers, mouse, keyboard | `web/touch.js`, `mouse.js`, `typing.js`, `term/fling.blood` |
+| Fingers, mouse, keyboard | `web/touch.js`, `pinch.js`, `mouse.js`, `typing.js`, `term/fling.blood` |
 | Scrolling, sizes | `web/layout.js`, `term/term.blood` |
 | How text is drawn | `web/gpu.js`, `rows.js`, `term/cells.blood`, `glyphs.blood` |
 | Cursor, trail, prompt marks | `web/overlay.js`, `trail.js` |
@@ -157,7 +158,7 @@ Headless Chromium on a laptop (i9-13950HX, RTX 4080), at 390 by 760 and scale 3,
 
 With page text, very quick swipes can show an empty band for a moment, because rows are made just before they come into view. With the processor slowed four times that was between 6 and 57 of about 90 pictures. With WebGPU it doesn't happen.
 
-To download, compressed (gzip): 308 KB for the module, 49 KB for scripts and styles, 4 KB for the extra themes. The font is 105 KB for Latin (regular, bold and italic), and more only when a character needs it.
+To download, compressed (gzip): 312 KB for the module, 51 KB for scripts and styles, 4 KB for the extra themes. The font is 105 KB for Latin (regular, bold and italic), and more only when a character needs it.
 
 ## Others
 
@@ -173,9 +174,11 @@ What each says about itself, as of December 2026:
 
 ## Not there yet
 
-- Ligatures, and joined letters in Arabic and Indic scripts.
-- iTerm2's pictures, regular expressions in search, and xterm.js's interface.
-- With WebGPU, pinching to zoom magnifies the picture instead of drawing it anew.
+- Safari, Firefox and a real screen reader have not been tried.
+- iTerm2's pictures. xterm.js's interface.
+- Arabic and Hebrew: words are drawn whole and from right to left, but follow each other from left to right, as in kitty. Selecting a part of such a word selects other letters than those under the finger. `joinLetters: false` is for programs that order the letters themselves.
+
+Ligatures of programming fonts, such as an arrow for `=>`, are left out on purpose: every character stays in its cell.
 
 ## Licence
 

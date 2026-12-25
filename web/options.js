@@ -5,7 +5,7 @@ const WORDS = {
   terminal: 'Terminal', output: 'Output', input: 'Terminal input',
   actions: 'Selection', copy: 'Copy', all: 'Select all', paste: 'Paste', openLink: 'Open link',
   link: 'Link', open: 'Open', latest: 'Latest ↓', sent: 'Copy what the program sent', more: '$n more rows',
-  find: 'Find', matchCase: 'Match capitals', wholeWord: 'Whole words', above: 'Previous match', below: 'Next match', close: 'Close', none: 'none',
+  find: 'Find', matchCase: 'Match capitals', wholeWord: 'Whole words', pattern: 'Regular expression', above: 'Previous match', below: 'Next match', close: 'Close', none: 'none', noPattern: 'incomplete',
 }
 
 const DEFAULTS = {
@@ -26,6 +26,7 @@ const DEFAULTS = {
   paddingY: 8, // pixels above and below it
 
   theme: undefined, // see theme.js
+  joinLetters: true, // words in Arabic, Hindi and the like are drawn whole, right to left where they are
   minimumContrast: 1, // 4.5 makes any text a program colours readable
   cursorStyle: undefined, // 'block', 'underline' or 'bar', until a program sets or resets it
   cursorBlink: undefined, // the same
@@ -35,6 +36,7 @@ const DEFAULTS = {
   progress: true, // a line at the top (OSC 9;4)
 
   readOnly: false,
+  pinchText: true, // two fingers change the text's size; false zooms the page as elsewhere
   touchKeyboard: true, // a tap opens the phone's keyboard; false for programs that are only tapped
   linkClick: 'plain', // 'ctrl': only with Ctrl or Command
   schemes: ['http', 'https', 'mailto'], // what a program's own links may lead to. In plain text only these three are found
@@ -43,6 +45,7 @@ const DEFAULTS = {
 
   onData: undefined, // (bytes): for the program
   onSize: undefined, // ({ cols, rows })
+  onFontSize: undefined, // (pixels): after fingers changed it
   onFit: undefined, // ({ cols, rows }): what would fit, when `autofit` is off
   onTitle: undefined, // (text)
   onFolder: undefined, // (address): the program's current folder

@@ -40,7 +40,7 @@ export const colours = () => {
   s += '┌──────────┬─────┐\r\n│ \x1b[32mlines\x1b[0m    │  ok │\r\n├──────────┼─────┤\r\n│ ╔══╗ ╭─╮ │ ░▒▓ │\r\n│ ╚══╝ ╰─╯ │ ▖▚▟ │\r\n└──────────┴─────┘\r\n'
   return s
 }
-export const emoji = () => `日本語の端末 と 半角ｶﾅ\r\n中文終端機：你好，世界！\r\n한국어 터미널 안녕하세요\r\n|12345678901234567890|\r\n|漢字漢字漢字漢字漢字|  ← same width\r\n\r\nEmoji: 👍 👍🏽 🎉 ❤️ 🇵🇹 👩‍💻 👨‍👩‍👧 1️⃣\r\n|👍👍👍👍👍👍👍👍👍👍|  ← same width\r\n\r\nAccents: é (one) é (two) ñ ü ç ő ł ß\r\nαβγδε жзийк עברית العربية हिन्दी ไทย\r\nSymbols: → ⇒ ✓ ✗ ● ★ … “quotes” €£¥\r\n\r\n${'混ぜた text と emoji 🎈 wraps at the edge 折り返し '.repeat(4)}\r\n`
+export const emoji = () => `日本語の端末 と 半角ｶﾅ\r\n中文終端機：你好，世界！\r\n한국어 터미널 안녕하세요\r\n|12345678901234567890|\r\n|漢字漢字漢字漢字漢字|  ← same width\r\n\r\nEmoji: 👍 👍🏽 🎉 ❤️ 🇵🇹 👩‍💻 👨‍👩‍👧 1️⃣\r\n|👍👍👍👍👍👍👍👍👍👍|  ← same width\r\n\r\nAccents: é (one) é (two) ñ ü ç ő ł ß\r\nαβγδε жзийк ไทย\r\nשלום עולם مرحبا بالعالم\r\nनमस्ते दुनिया, हिन्दी বাংলা தமிழ்\r\nSymbols: → ⇒ ✓ ✗ ● ★ … “quotes” €£¥\r\n\r\n${'混ぜた text と emoji 🎈 wraps at the edge 折り返し '.repeat(4)}\r\n`
 
 // A pager: it has the whole screen, and scrolls by arrow keys, as `less` and many others do.
 export const pager = (term, make, end) => {

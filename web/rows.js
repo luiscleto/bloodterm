@@ -1,6 +1,6 @@
 // Draws with page text: one element per row, with a span for every run. The page scrolls the rows
 // itself, so rows beside the visible ones have to be ready before they come into view.
-import { BOLD, ITALIC, OVERLINED, OWN_GROUND, STRUCK, UNDERLINE } from './core.js'
+import { BOLD, ITALIC, JOINING, OVERLINED, OWN_GROUND, RIGHT_TO_LEFT, STRUCK, UNDERLINE } from './core.js'
 import { css } from './theme.js'
 import { make } from './dom.js'
 
@@ -24,6 +24,8 @@ export function rowsPainter(t) {
   const shown = new Map() // place -> { el, id, gen, runs: [{ span, look, text }] }
   let origin = 0, boxTop = '', lastTop = 0, lastAt = 0
 
+  const ruler = new OffscreenCanvas(1, 1).getContext('2d')
+  const widthOf = (text, lines) => { ruler.font = layout.font(1, lines & BOLD, lines & ITALIC); return ruler.measureText(text).width }
   // How a run looks, as CSS. Blocks are areas of colour: as characters they would have thin gaps
   // between them.
   const lookOf = ({ ink, ground, lines, line, cols, text }) => {
@@ -42,6 +44,13 @@ export function rowsPainter(t) {
     if (lines & ITALIC) style.push('font-style:italic')
     // Characters whose width the font decides differently get exactly their cells.
     if (/[^\x20-\x7e]/.test(text)) style.push('overflow:hidden', `width:${cols * layout.cell.w}px`)
+    if (JOINING.test(text)) {
+      // Drawn as a whole, and smaller if it needs more room than its cells.
+      const room = cols * layout.cell.w, needs = widthOf(text, lines)
+      style.push('letter-spacing:0', 'font-variant-ligatures:normal')
+      if (RIGHT_TO_LEFT.test(text)) style.push('text-align:right')
+      if (needs > room) style.push(`font-size:${100 * room / needs}%`)
+    }
     return style.join(';')
   }
   // Elements are used again, and only touched where something changed.

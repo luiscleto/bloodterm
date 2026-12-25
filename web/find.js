@@ -15,9 +15,10 @@ export function finder(t) {
   const ruler = make('canvas', 'bt-ruler', frame, { 'aria-hidden': 'true' })
   ruler.hidden = true
   // `ruled` says what the ruler shows; null draws it again.
-  let text = '', how = {}, count = 0, index = -1, current = null, ruled = null
+  let text = '', how = {}, count = 0, wrong = false, index = -1, current = null, ruled = null
 
-  const result = () => ({ count, index })
+  const result = () => (wrong ? { count, index, wrong } : { count, index })
+  const look = () => { count = core.find(text, how); wrong = count < 0; if (wrong) count = 0 }
   const settle = () => { current = index < 0 ? null : core.match(index); ruled = null; bar.tell(result()); o.onFind?.(result()) }
   // The number of the match at or after a cell.
   const from = (place, col) => {
@@ -26,7 +27,7 @@ export function finder(t) {
   }
   const again = () => {
     const was = current
-    count = core.find(text, how)
+    look()
     // The one that was current still is, if it is still there.
     if (!count) index = -1
     else index = Math.min(was ? from(was.place, was.col) : count - 1, count - 1)
@@ -73,7 +74,7 @@ export function finder(t) {
     // first below.
     find(next, more = {}) {
       text = next; how = more
-      count = core.find(text, how)
+      look()
       index = !count ? -1 : Math.max(0, from(layout.topPlace() + layout.whole(), 0) - 1)
       settle()
       if (current) layout.reveal(current.place); else t.schedule()

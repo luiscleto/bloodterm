@@ -22,7 +22,7 @@ const decoder = new TextDecoder()
 const term = await openTerminal($('term'), {
   painter: query.get('draw') ?? 'auto', fontSize: size, theme: THEMES[query.get('theme')], paddingX: narrow ? 10 : 18, paddingY: narrow ? 6 : 14,
   onData(bytes) { now.input?.(decoder.decode(bytes)); wake() },
-  onSize: (s) => now.size?.(s),
+  onSize: (s) => now.size?.(s), onFontSize: (px) => { size = px },
   onCopy: (text) => note(`Copied ${[...text].length} characters.`),
   onModifiers: (bits) => document.querySelectorAll('[data-held]').forEach((b) => b.setAttribute('aria-pressed', String(!!(bits & b.dataset.held)))),
   onNotify: ({ title, body }) => note([title, body].filter(Boolean).join(': ')),

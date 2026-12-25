@@ -1,5 +1,5 @@
 // A computer: mouse and keyboard on links, selections, search, pictures, themes and marks.
-import { ALT, CTRL, SHIFT } from './browser.mjs'
+import { ALT, CTRL, SHIFT, sleep } from './browser.mjs'
 const near = (a, c, by = 14) => c.every((v, i) => Math.abs(a[i] - v) <= by)
 export default async ({ open, ok, draw }) => {
   const p = await open(`/?theme=Blood%20Dark&draw=${draw}`, { width: 900, height: 640 }), { run, does, soon, find, click, hover, key, colour } = p
@@ -60,6 +60,24 @@ export default async ({ open, ok, draw }) => {
   const before = await run('return term.debug.pane.scrollTop')
   await p.cmd('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 300, y: 300, deltaX: 0, deltaY: -400 })
   ok('the wheel scrolls', await soon(`${before} - term.debug.pane.scrollTop > 200`))
+
+  await key('f', CTRL | SHIFT); await click(await run(`const r = document.querySelector('.bt-find [aria-label="Regular expression"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]`))
+  await run(`document.querySelector('.bt-find input').select()`); await p.type('took \\d+\\.\\d ms$')
+  ok('a pattern finds what it describes', await soon(`/^\\d+\\/\\d+$/.test(document.querySelector('.bt-find output').value)`) && await soon(`document.querySelector('.bt-match.now')?.getBoundingClientRect().width > 60`), [await told(), await run(`const e = document.querySelector('.bt-match.now'); return [e?.style.cssText, e && term.debug.rowText(Math.round((e.getBoundingClientRect().y - term.debug.pane.getBoundingClientRect().y) / e.getBoundingClientRect().height))]`)])
+  await p.type('('); ok('an unfinished one says so', await soon(`document.querySelector('.bt-find output').value === 'incomplete'`), await told())
+  await key('Escape')
+
+  // Fingers on a trackpad
+  ok('every column is in view beside the scroll bar', await run('return term.size.cols === term.fits.cols && term.debug.pane.scrollWidth <= term.debug.pane.clientWidth'), await run('return [term.size.cols, term.fits.cols, term.debug.pane.scrollWidth, term.debug.pane.clientWidth]'))
+  const wide = await run('return term.size.cols'), spread = (deltaY) => p.cmd('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 300, y: 300, deltaX: 0, deltaY, modifiers: CTRL })
+  await spread(-30); ok('a pinch on a trackpad makes the text larger', await soon(`term.size.cols < ${wide}`)); await sleep(400)
+  await spread(30); ok('and smaller', await soon(`term.size.cols === ${wide}`), await run(`return [${wide}, term.size.cols, getComputedStyle(term.element).fontSize]`)); await sleep(400)
+
+  // Scripts whose letters join
+  await does('emoji'); const greeting = await find('مرحبا'), clip = { x: greeting[0] - 40, y: greeting[1] - 10, width: 160, height: 20 }, seen = async () => (await p.drawn(), (await p.cmd('Page.captureScreenshot', { format: 'png', clip: { scale: 1, ...clip } })).data)
+  const whole = await seen(); await run('term.setOptions({ joinLetters: false })'); const single = await seen(); await run('term.setOptions({ joinLetters: true })')
+  ok('letters of a word join, unless turned off', whole !== single && whole === await seen())
+  if (draw === 'rows') ok('a word is one piece', await run(`return [...document.querySelectorAll('.bt-row span')].some((e) => e.textContent === 'مرحبا')`))
 
   // Pictures
   await does('pictures'); await run('term.scrollPages(-9)')

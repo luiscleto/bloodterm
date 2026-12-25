@@ -28,6 +28,8 @@ pub struct Term {
     told_text: std.bytes.Bytes
     /// Character groups whose width in the page's font is exactly one cell. See `is_plain`.
     even: u32
+    /// Whether words of scripts whose letters join are drawn whole. See `word_end`.
+    joins: bool
     queue: Vec<vt.Event>
     /// Goes up whenever colours change, so that everything is drawn again.
     looks: u32
@@ -54,7 +56,7 @@ pub fn Term.new(cols: u64, rows: u64, lines: u64) -> Term {
     t.modes.grapheme_cluster = true
     Term {
         t, said: std.bytes.Bytes.new(), events: std.bytes.Bytes.new(), news: std.bytes.Bytes.new(), glyphs: Glyphs.new()
-        slots: Vec.new<vt.RowKey>(), slot_cols: 0, fling: Fling.new(), told: 0, told_top: 0, told_text: std.bytes.Bytes.new(), even: 0, queue: Vec.new<vt.Event>()
+        slots: Vec.new<vt.RowKey>(), slot_cols: 0, fling: Fling.new(), told: 0, told_top: 0, told_text: std.bytes.Bytes.new(), even: 0, joins: true, queue: Vec.new<vt.Event>()
         looks: 0, reversed: false, contrast: 10, found: Vec.new<Found>(), note_title: "", note_body: "", cell_w: 0, cell_h: 0, lines
     }
 }

@@ -80,6 +80,7 @@ function person(cmd, logs) {
   // Where a text is in the view: its last appearance, or the `nth`. `by` columns further on.
   const find = async (what, by = 0) => { const all = await rows(), row = all.findLastIndex((r) => r.includes(what)); if (row < 0) throw Error(`not in view: ${what}\n${all.join('\n')}`); return cell(row, all[row].indexOf(what) + by) }
   const middle = (sel) => run(`const e = document.querySelector(${JSON.stringify(sel)}), r = e.getBoundingClientRect(); return e.hidden ? null : [r.x + r.width / 2, r.y + r.height / 2]`)
+  const pair = (type, at, apart) => cmd('Input.dispatchTouchEvent', { type, touchPoints: at ? [-1, 1].map((k) => ({ x: at[0] + k * apart / 2, y: at[1], id: k + 1 })) : [] })
   const tap = async (at) => { await finger('touchStart', at); await finger('touchEnd') }
   const type = (t) => cmd('Input.insertText', { text: t })
   const click = async (at, more) => { await mouse('mousePressed', at, more); await mouse('mouseReleased', at, more) }
@@ -117,6 +118,8 @@ function person(cmd, logs) {
     // Slowly, and at rest before it lets go. In the 300 ms after it Chromium sometimes makes no click
     // of a tap, which is sooner than a finger gets from a handle to a button.
     pull: async (from, to) => { await finger('touchStart', from); for (let i = 1; i <= 8; i++) { await finger('touchMove', [from[0] + (to[0] - from[0]) * i / 8, from[1] + (to[1] - from[1]) * i / 8]); await sleep(12) } await sleep(60); await finger('touchEnd'); await sleep(400) },
+    // Two fingers, from one distance to another.
+    async pinch(at, from, to) { await pair('touchStart', at, from); for (let i = 1; i <= 8; i++) { await pair('touchMove', at, from + (to - from) * i / 8); await sleep(16) } await pair('touchEnd'); await drawn() },
     hover: ([x, y]) => cmd('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }),
     media: (features = {}) => cmd('Emulation.setEmulatedMedia', { features: Object.entries(features).map(([name, value]) => ({ name, value })) }),
     async shot(path, clip) { const r = await cmd('Page.captureScreenshot', { format: 'png', ...(clip && { clip: { scale: 1, ...clip } }) }); mkdirSync(join(path, '..'), { recursive: true }); writeFileSync(path, Buffer.from(r.data, 'base64')) },

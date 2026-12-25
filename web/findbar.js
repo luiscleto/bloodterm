@@ -6,7 +6,7 @@ export function findBar(t, finder) {
   const { o } = t
   const bar = make('div', 'bt-panel bt-find', t.el.frame, { role: 'search', 'aria-label': o.words.find })
   const box = make('input', '', bar, { type: 'text', placeholder: o.words.find, 'aria-label': o.words.find, autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'search' })
-  const count = make('output', '', bar), how = { matchCase: false, wholeWord: false }
+  const count = make('output', '', bar), how = { matchCase: false, wholeWord: false, pattern: false }
   bar.hidden = true
 
   const again = () => { finder.find(box.value, how) }
@@ -21,9 +21,10 @@ export function findBar(t, finder) {
   }
   toggle('Aa', o.words.matchCase, 'matchCase', '')
   toggle('ab', o.words.wholeWord, 'wholeWord', 'word')
-  button('↑', o.words.above, () => finder.step(-1))
+  toggle('.*', o.words.pattern, 'pattern', '')
+  button('↑', o.words.above, () => finder.step(-1), { name: 'above' })
   button('↓', o.words.below, () => finder.step(1))
-  button('✕', o.words.close, close)
+  button('✕', o.words.close, close, { name: 'close' })
   t.listen(box, 'input', again)
   t.listen(box, 'keydown', (e) => {
     e.stopPropagation()
@@ -36,7 +37,7 @@ export function findBar(t, finder) {
     tell(r) {
       if (!box.value) count.value = ''
       else if (r.count) count.value = `${r.index + 1}/${r.count}${r.count >= MOST_FOUND ? '+' : ''}`
-      else count.value = o.words.none
+      else count.value = r.wrong ? o.words.noPattern : o.words.none
       bar.classList.toggle('none', !!box.value && !r.count)
     },
   }

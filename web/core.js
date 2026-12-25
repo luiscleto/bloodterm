@@ -24,6 +24,9 @@ export const MOUSE = { press: 0, release: 1, move: 2 }
 export const NO_BUTTON = 3
 // Only this many matches are counted, the newest.
 export const MOST_FOUND = 100000
+// Scripts whose words are drawn whole, as `is_joining` in cells.blood has them, and which of them run
+// from right to left.
+export const JOINING = /[\u0590-\u0dff\u0f00-\u109f\u1780-\u18af\u{11000}-\u{11fff}]/u, RIGHT_TO_LEFT = /[\u0590-\u08ff]/
 // A cell for the graphics card is five numbers: character, ink, ground, lines, colour of the line.
 export const CELL = 5
 // A ground with this bit is the terminal's own background, not a colour a program chose.
@@ -81,6 +84,7 @@ export async function openCore({ cols, rows, history, wasm }) {
   let dropped = 0
   const full = (low) => Math.max(0, dropped + ((low - dropped) | 0))
 
+  const findText = (text, matchCase, wholeWord) => giveText(text, (at, n) => e.bt_find(h, at, n, (matchCase ? 1 : 0) | (wholeWord ? 2 : 0))) >>> 0
   const pick = (how, place = 0, col = 0) => e.bt_pick(h, how, place, col) >>> 0
   const exported = (how) => (lines = 0xffffffff) => takeText((at, n) => e.bt_export(h, how, lines, at, n))
   const state = {}
@@ -108,6 +112,7 @@ export async function openCore({ cols, rows, history, wasm }) {
     // Which characters beside ASCII are exactly one cell wide in the page's font: 1 letters of
     // Latin and the like, 2 lines, 4 blocks.
     evenGroups: (groups) => e.bt_even(h, groups),
+    joins: (on) => e.bt_joins(h, on ? 1 : 0),
 
     // One object, filled again by each call.
     state: readState,
@@ -194,7 +199,17 @@ export async function openCore({ cols, rows, history, wasm }) {
     picked: () => takeText((at, n) => e.bt_picked(h, at, n)),
 
     // ---- Finding
-    find: (text, { matchCase = false, wholeWord = false } = {}) => giveText(text, (at, n) => e.bt_find(h, at, n, (matchCase ? 1 : 0) | (wholeWord ? 2 : 0))) >>> 0,
+    // Returns how many, or -1 if the text is no regular expression.
+    find(text, { matchCase = false, wholeWord = false, pattern = false } = {}) {
+      if (!pattern || !text) return findText(text, matchCase, wholeWord)
+      let look
+      try { look = new RegExp(wholeWord ? `(?<![\\p{L}\\p{N}_])(?:${text})(?![\\p{L}\\p{N}_])` : text, matchCase ? 'gu' : 'giu') } catch { findText('', false, false); return -1 }
+      const hits = []
+      takeText((at, n) => e.bt_lines(h, at, n)).split('\n').forEach((line, i) => { for (const m of line.matchAll(look)) if (m[0]) hits.push(i, m.index, m.index + m[0].length) })
+      const some = hits.slice(-MOST_FOUND * 3), at = inward.atLeast(some.length * 4)
+      numbers(at, some.length).set(some)
+      return e.bt_take_found(h, at, some.length) >>> 0
+    },
     // Up to `most` matches from `place` on.
     found(place, most) {
       const v = list(most * 4, (at, n) => e.bt_found(h, place, at, n) * 4), all = []

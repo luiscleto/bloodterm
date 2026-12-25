@@ -27,6 +27,8 @@ export function layout(t) {
     font: (scale, bold, italic) => `${italic ? 'italic ' : ''}${bold ? o.fontWeightBold : o.fontWeight} ${o.fontSize * scale}px ${o.fontFamily}`,
 
     measure() {
+      // How far the view is from the top, in rows: other sizes keep that.
+      const rows = pane.scrollTop / l.cell.h, had = l.cell.h
       const g = new OffscreenCanvas(1, 1).getContext('2d'), dpr = devicePixelRatio
       g.font = l.font(1)
       const w = g.measureText('0'.repeat(20)).width / 20, box = g.measureText('0')
@@ -34,6 +36,7 @@ export function layout(t) {
       const dw = Math.max(1, Math.round(w * dpr) + Math.round(o.letterSpacing * dpr)), dh = Math.max(1, Math.round(own * o.lineHeight))
       l.cell = { dpr, dw, dh, w: dw / dpr, h: dh / dpr, baseline: up + ((dh - own) >> 1), line: Math.max(1, Math.round(o.fontSize * dpr / 14)), round: Math.round(dh * 0.22) }
       core.cellSize(dw, dh)
+      if (!l.follow && l.cell.h !== had) { fill(core.state()); setTop(rows * l.cell.h) }
       const even = (text) => [...text].every((c) => Math.abs(g.measureText(c).width - w) < 0.01)
       core.evenGroups((even('éßłŐ') ? 1 : 0) | (even('─│┼╔╬') ? 2 : 0) | (even('█▄▌░') ? 4 : 0))
       frame.style.font = l.font(1)
@@ -112,17 +115,25 @@ export function layout(t) {
       t.links.close()
       t.finder.changed(true)
       t.flush()
-      o.onSize?.({ cols, rows })
+      if (held) held.size = true; else o.onSize?.({ cols, rows })
+    },
+    // In between, the host and with it the program hear of no new sizes, only of the last one.
+    hold() { held ??= {} },
+    release() {
+      const was = held
+      held = null
+      if (was?.size) { const { cols, rows } = core.state(); o.onSize?.({ cols, rows }) }
+      if (was?.fit) o.onFit?.(l.fits)
     },
     refit() {
       l.measurePane()
       // Hidden: nothing fits, and that is no size to tell anyone.
       if (!l.seen.height) return
-      if (o.autofit) l.resize(l.fits.cols, l.fits.rows); else o.onFit?.(l.fits)
+      if (o.autofit) l.resize(l.fits.cols, l.fits.rows); else if (held) held.fit = true; else o.onFit?.(l.fits)
       t.schedule()
     },
   }
-  let movedAt = -Infinity
+  let movedAt = -Infinity, held = null
   const setTop = (y) => { pane.scrollTop = y; lastTop = pane.scrollTop }
   const fill = (s) => { const height = `${(l.end(s) - l.base) * l.cell.h}px`; if (content.style.height !== height) content.style.height = height }
 

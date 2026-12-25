@@ -27,6 +27,83 @@ pub fn Term.find(mut s: Term, needle: str, how: u32) -> u64 {
     s.found.len()
 }
 
+/// Appends the line that begins at row `y`, over all the rows it wraps to, and returns the row after
+/// it. `cells` gets the cell of each of its characters, counted from the line's first; two for those
+/// that JavaScript counts as two.
+priv fn Term.push_whole(s: Term, y: u64, mut line: std.bytes.Bytes, mut cells: Vec<u32>) -> u64 {
+    let cols = s.t.cols()
+    let end = y
+    let written = line.len()
+    let filled: u64 = 0
+    loop {
+        let page = page_of(s.screen(), row_at(s.screen(), end))
+        for x in 0..cols {
+            let c = s.cell(end, x)
+            if c.width_bits() == vt.WIDE_TAIL || s.is_gap(end, x) { continue }
+            let was = line.len()
+            push_cell_text(page, c, mut line)
+            let blank = line.len() == was
+            if blank { line.push_byte(' ') } else { written = line.len() }
+            for i in was..line.len() {
+                let b = line.byte(i)
+                if b & 0xc0 == 0x80 { continue }
+                let at = ((end - y) * cols + x).to_u32()
+                cells.push(at)
+                if b >= 0xf0 { cells.push(at) }
+            }
+            if !blank { filled = cells.len() }
+        }
+        end += 1
+        if end >= s.t.total_rows() || !s.screen().row_meta(end - 1).is_wrapped() { break }
+    }
+    // Cells after the line's end that nothing was written in.
+    line.truncate(written)
+    cells.truncate(filled)
+    end
+}
+
+/// Everything that is kept, one line of text for each line, for the page to look for a pattern in.
+/// A regular expression engine here would make this module half as large again.
+pub fn Term.push_lines(s: Term, mut o: std.bytes.Bytes) {
+    let cells = Vec.new<u32>()
+    let y: u64 = 0
+    while y < s.t.total_rows() {
+        cells.clear()
+        y = s.push_whole(y, mut o, mut cells)
+        o.push_byte('\n')
+    }
+}
+
+/// Takes the page's matches in the lines of `push_lines`, in order: for each its line, and its first
+/// and last character plus one.
+pub fn Term.take_found(mut s: Term, hits: [u32]) -> u64 {
+    s.found.clear()
+    let cols = s.t.cols()
+    let gone = s.dropped()
+    let line = std.bytes.Bytes.new()
+    let cells = Vec.new<u32>()
+    let y: u64 = 0
+    let number: u32 = 0
+    let i: u64 = 0
+    while i + 2 < hits.len() && y < s.t.total_rows() {
+        line.clear()
+        cells.clear()
+        let next = s.push_whole(y, mut line, mut cells)
+        while i + 2 < hits.len() && hits[i] == number {
+            let (from, to) = (hits[i + 1].to_u64(), hits[i + 2].to_u64())
+            i += 3
+            if to <= from || to > cells.len() { continue }
+            let first = cells[from].to_u64()
+            let last = cells[to - 1].to_u64()
+            let wide: u64 = if s.cell(y + last / cols, last % cols).width_bits() == vt.WIDE_PRIMARY { 2 } else { 1 }
+            s.found.push(Found { at: Spot { place: y + gone + first / cols, col: first % cols }, cells: last + wide - first })
+        }
+        y = next
+        number += 1
+    }
+    s.found.len()
+}
+
 priv fn Term.whole(s: Term, y: u64, x: u64, cells: u64) -> bool {
     let from = vt.AbsPoint.new(y, x)
     let end = x + cells - 1

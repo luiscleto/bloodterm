@@ -61,6 +61,12 @@ pub fn bt_even(h: u64, groups: u32) {
     on(h, (), { s => s.even = groups })
 }
 
+/// Whether words of scripts whose letters join are drawn whole.
+@export("bt_joins")
+pub fn bt_joins(h: u64, on_: u32) {
+    on(h, (), { s => s.joins = on_ != 0; s.look_again() })
+}
+
 /// Takes a part of the program's output and returns how many bytes that was. See `part_of`.
 @export("bt_write")
 pub fn bt_write(h: u64, b: [u8]) -> u32 {
@@ -237,6 +243,21 @@ pub fn bt_cell(h: u64, w: u32, tall: u32) {
 @export("bt_find")
 pub fn bt_find(h: u64, text: [u8], how: u32) -> u32 {
     on(h, 0, { s => s.find(std.text.from_utf8_lossy(text), how).to_u32() })
+}
+
+/// Everything that is kept, line by line. See `take_found`.
+@export("bt_lines")
+pub fn bt_lines(h: u64, mut o: [u8]) -> u32 {
+    on(h, 0, { s =>
+        let b = std.bytes.Bytes.new()
+        s.push_lines(mut b)
+        give(b, mut o)
+    })
+}
+
+@export("bt_take_found")
+pub fn bt_take_found(h: u64, hits: [u32]) -> u32 {
+    on(h, 0, { s => s.take_found(hits).to_u32() })
 }
 
 /// Writes matches from the first at or after `place`: each one's number, place, column and cells.

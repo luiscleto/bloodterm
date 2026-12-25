@@ -37,6 +37,48 @@ test "finds text over wrapped rows, by case and by word" {
     assert(s.find("", 0) == 0)
 }
 
+test "places the page's matches over wrapped rows and wide characters" {
+    let s = Term.new(10, 4, 100)
+    s.write("ab12 cd345 ef6\r\n\u{1f388}\u{672c}7 AB\r\n")
+    let b = std.bytes.Bytes.new()
+    s.push_lines(mut b)
+    assert(std.text.from_utf8_lossy(b.view_of()) == "ab12 cd345 ef6\n\u{1f388}\u{672c}7 AB\n\n")
+    let hits: [u32; 18] = [0, 0, 4, 0, 5, 10, 0, 9, 13, 1, 0, 4, 1, 5, 7, 2, 0, 1]
+    assert(s.take_found(hits[0..18]) == 5)
+    assert(all(s) == "0:0+4 0:5+5 0:9+4 2:0+5 2:6+2 ")
+}
+
+test "words whose letters join are one run and one picture, others are not" {
+    let s = Term.new(20, 2, 0)
+    // Two words of Arabic, one of Devanagari with letters that become one, then Greek.
+    s.write("\u{633}\u{644}\u{627}\u{645} \u{643}\u{644} \u{928}\u{94d}\u{926}\u{940} \u{3b1}\u{3b2}")
+    let words = {
+        let b = std.bytes.Bytes.new()
+        s.push_runs(0, mut b)
+        let v = b.view_of()
+        let out = ""
+        let at: u64 = 0
+        while at < v.len() {
+            let size = v[at + 24].to_u64()
+            if v[at + 28] > 127 { out.push("${v[at + 16]}+${v[at + 20]} ") }
+            at += 28 + (size + 3) / 4 * 4
+        }
+        out
+    }
+    assert(words == "0+4 5+2 8+3 12+1 13+1 ")
+    let grid: Vec<u32> = Vec.filled(200, 0)
+    let changed: Vec<u32> = Vec.filled(2, 0)
+    let _ = s.paint(0, 2, mut grid[0..200], mut changed[0..2])
+    for i in 1..4 { assert(grid[i * 5] == grid[0] + i.to_u32()) }
+    assert(grid[0] != 0 && grid[4 * 5] == 0 && grid[5 * 5 + 5] == grid[5 * 5] + 1)
+    let n = s.glyphs.next
+    // Each letter alone, if asked for.
+    s.joins = false
+    s.look_again()
+    let _ = s.paint(0, 2, mut grid[0..200], mut changed[0..2])
+    assert(s.glyphs.next > n)
+}
+
 test "matches keep their place when old rows are dropped" {
     let s = Term.new(10, 2, 100)
     for i in 0..5000 { s.write("row $i\r\n") }

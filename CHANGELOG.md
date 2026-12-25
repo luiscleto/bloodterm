@@ -1,7 +1,13 @@
 # Changes
 
-## Next
+## 0.2.0
 
+- Two fingers, on a phone or a trackpad, change the text's size, so it stays sharp. `pinchText: false` leaves pinching to the page; `onFontSize` tells the new size.
+- Words in Arabic, Hebrew, Hindi, Bengali, Tamil, Khmer and other scripts whose letters join are drawn whole, right to left where they are. `joinLetters: false` turns it off.
+- Search takes regular expressions: the button `.*`, or `find(text, { pattern: true })`.
+- The search bar has two rows in a narrow terminal.
+- Beside a scroll bar that takes room, the last two columns are in view.
+- A new font size keeps the place that is being read.
 - Android keyboards that compose words send each letter at once, so programs like Vim react to it.
 
 ## 0.1.1

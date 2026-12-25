@@ -1,7 +1,7 @@
 // Draws with WebGPU: one rectangle per visible cell, in one call. A canvas lies behind the element
 // that scrolls and is redrawn at every new scroll position. Rows live in a ring on the graphics
 // card, so scrolling only sends the rows that came into view.
-import { CELL } from './core.js'
+import { CELL, JOINING, RIGHT_TO_LEFT } from './core.js'
 import { make } from './dom.js'
 
 // `lines` in the shader has the bits of core.js.
@@ -112,6 +112,7 @@ export async function gpuPainter(t, onLost) {
   let closed = false, clear = false, cells, atlas, bind, slots = 0, cols = 0, rows = 0, across = 0, down = 0, brush, cw = 0, ch = 0
   d.lost.then(() => { if (!closed) onLost() })
   const brushes = new OffscreenCanvas(1, 1)
+  const widen = (w) => { brushes.width = w; brushes.height = ch; brush = brushes.getContext('2d', { willReadFrequently: true }) }
   t.el.stage.prepend(canvas)
 
   // Has room for a view in which every cell is different.
@@ -124,8 +125,7 @@ export async function gpuPainter(t, onLost) {
     across = Math.floor(width / cw); down = Math.floor(height / ch)
     atlas?.destroy()
     atlas = d.createTexture({ size: [width, height], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST })
-    brushes.width = cw * 2; brushes.height = ch
-    brush = brushes.getContext('2d', { willReadFrequently: true })
+    widen(cw * 2)
     core.forgetGlyphs()
     bind = null
   }
@@ -172,18 +172,19 @@ export async function gpuPainter(t, onLost) {
   }
   const drawGlyph = ({ face, wide, text }) => {
     const cp = text.codePointAt(0), w = cw * wide, bold = face & 1, italic = face & 2
-    brush.clearRect(0, 0, cw * 2, ch)
+    if (brushes.width < w) widen(w); else brush.clearRect(0, 0, w, ch)
     brush.fillStyle = '#fff'
     if (isBlock(cp) && block(cp, w, ch)) return
     // Asks for the part of the font that has it. The terminal draws again when that has come.
     if (cp > 126 && !document.fonts.check(layout.font(1, bold, italic), text)) document.fonts.load(layout.font(1, bold, italic), text).catch(() => {})
     brush.font = layout.font(layout.cell.dpr, bold, italic)
     brush.textBaseline = 'alphabetic'
-    // A character clearly wider than its cells is made to fit; a narrower wide one stands in the middle.
+    // What is clearly wider than its cells is made to fit. A narrower wide character stands in the
+    // middle, and a word where it is read from.
     const natural = brush.measureText(text).width, over = natural > w * 1.05
     brush.save()
     if (over) brush.scale(w / natural, 1)
-    const x = !over && wide === 2 ? (w - natural) / 2 : 0
+    const x = over || wide < 2 ? 0 : !JOINING.test(text) ? (w - natural) / 2 : RIGHT_TO_LEFT.test(text) ? w - natural : 0
     brush.fillText(text, x, layout.cell.baseline)
     brush.restore()
   }
@@ -191,12 +192,12 @@ export async function gpuPainter(t, onLost) {
     for (const g of core.newGlyphs()) {
       drawGlyph(g)
       const picture = brush.getImageData(0, 0, cw * g.wide, ch)
-      // The two halves of a wide character can fall into two rows of the texture.
-      for (let half = 0; half < g.wide; half++) {
-        const slot = g.slot + half
+      // The cells of a wide character or a word can fall into two rows of the texture.
+      for (let part = 0; part < g.wide; part++) {
+        const slot = g.slot + part
         if (slot >= across * down) continue
         d.queue.writeTexture({ texture: atlas, origin: [(slot % across) * cw, Math.floor(slot / across) * ch] }, picture.data,
-          { offset: half * cw * 4, bytesPerRow: cw * g.wide * 4, rowsPerImage: ch }, [cw, ch])
+          { offset: part * cw * 4, bytesPerRow: cw * g.wide * 4, rowsPerImage: ch }, [cw, ch])
       }
     }
   }

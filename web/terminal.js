@@ -16,6 +16,7 @@ import { mouse } from './mouse.js'
 import { FIXED, checkOptions, withDefaults } from './options.js'
 import { overlay } from './overlay.js'
 import { pictures } from './pictures.js'
+import { pinch } from './pinch.js'
 import { program } from './program.js'
 import { reader } from './reader.js'
 import { rowsPainter } from './rows.js'
@@ -44,7 +45,7 @@ export async function openTerminal(host, options = {}) {
     // The pane scrolls the content. Over the text lie elements that belong to cells; on the stage,
     // around the pane, those that stay where they are; on the frame, those of the whole terminal.
     el: { frame, stage, pane, content, over },
-    painter: null, draw: () => draw(), schedule: () => schedule(), flush: () => flush(), toPrompt: (below) => toPrompt(below),
+    painter: null, draw: () => draw(), schedule: () => schedule(), setFontSize: (px) => { o.fontSize = px; remeasure() }, flush: () => flush(), toPrompt: (below) => toPrompt(below),
   }
   t.layout = layout(t)
   t.reader = reader(t)
@@ -55,6 +56,7 @@ export async function openTerminal(host, options = {}) {
   t.finder = finder(t)
   t.program = program(t)
   t.touch = touch(t)
+  pinch(t)
   t.mouse = mouse(t)
   t.pictures = pictures(t)
   over.prepend(t.pictures.above)
@@ -98,6 +100,7 @@ export async function openTerminal(host, options = {}) {
     drawColors(s)
     pane.classList.toggle('program', !!s.scrollsItself)
     pane.classList.toggle('mouse', !!s.wantsMouse)
+    pane.classList.toggle('pinched', o.pinchText)
     t.layout.place(s)
     // Read before anything else is written: afterwards the browser would have to lay out for it.
     const x = pane.scrollLeft, y = Math.max(0, pane.scrollTop), range = t.layout.range(y)
@@ -194,6 +197,7 @@ export async function openTerminal(host, options = {}) {
     if (has('minimumContrast')) core.contrast(o.minimumContrast)
     if (has('cursorStyle', 'cursorBlink')) setCursor()
     if (has('touchKeyboard')) t.typing.setKeyboard()
+    if (has('joinLetters')) core.joins(o.joinLetters)
     if (has(...MEASURED)) remeasure(); else if (has('autofit')) t.layout.refit(); else schedule()
   }
 
@@ -248,6 +252,7 @@ export async function openTerminal(host, options = {}) {
     t.listen(dark, 'change', () => setTheme(o.theme))
     setTheme(o.theme)
     core.contrast(o.minimumContrast)
+    core.joins(o.joinLetters)
     setCursor()
     // With whatever font there is. Listeners need sizes from the start.
     l.measure()

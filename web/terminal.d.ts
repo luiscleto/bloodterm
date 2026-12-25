@@ -35,10 +35,10 @@ export interface ThemePair { dark: Theme, light: Theme }
 
 /** Grid dimensions in columns and rows. */
 export interface Size { cols: number, rows: number }
-/** Search match count and 0-based index of the current match (-1 if none). */
-export interface Found { count: number, index: number }
-/** Case and whole-word flags for `find`. */
-export interface FindOptions { matchCase?: boolean, wholeWord?: boolean }
+/** Search match count and 0-based index of the current match (-1 if none). `wrong` if it is no regular expression. */
+export interface Found { count: number, index: number, wrong?: boolean }
+/** How `find` compares. With `pattern` the text is a regular expression, in time that grows only with the text. */
+export interface FindOptions { matchCase?: boolean, wholeWord?: boolean, pattern?: boolean }
 /** Link range in a line (UTF-16 offsets, `to` exclusive) and its target. */
 export interface HostLink { from: number, to: number, uri: string }
 /** Drawing backend: WebGPU canvas or DOM page text. */
@@ -52,6 +52,8 @@ export interface ChangingOptions {
   fontFamily?: string
   /** Font size in pixels. */
   fontSize?: number
+  /** Two fingers change the text's size. False leaves pinching to the page. */
+  pinchText?: boolean
   /** Regular text font weight. */
   fontWeight?: number
   /** Bold text font weight. */
@@ -65,6 +67,8 @@ export interface ChangingOptions {
   /** Vertical padding above and below the text, in pixels. */
   paddingY?: number
 
+  /** Draws words in Arabic, Hindi and other joining scripts whole, right to left where they are. */
+  joinLetters?: boolean
   /** Theme or dark/light pair; defaults to Blood. */
   theme?: Theme | ThemePair
   /** 1 to 21. 4.5 makes any text a program colours readable. */
@@ -99,6 +103,8 @@ export interface ChangingOptions {
   onData?: (bytes: Uint8Array) => void
   /** Called when columns or rows change. */
   onSize?: (size: Size) => void
+  /** Called after two fingers changed the text's size, in pixels. */
+  onFontSize?: (px: number) => void
   /** Called with the size that would fit when `autofit` is off. */
   onFit?: (size: Size) => void
   /** Called when the program sets the window title. */

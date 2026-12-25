@@ -32,6 +32,24 @@ export default async ({ open, ok, draw }) => {
   await tap(await middle('.bt-latest')); ok('a tap goes to the newest', await soon('term.following'))
   await button('stop')
 
+  // Two fingers change the text's size.
+  await run(`window.sizes = []; term.setOptions({ onSize: (s) => { sizes.push(s.cols); shell.size?.(s) } }); term.scrollLines(-40)`); await still()
+  const before = await run('return [term.size.cols, term.debug.rowText(1)]')
+  await p.pinch(middleOf, 100, 150)
+  const larger = await run(`return { cols: term.size.cols, px: getComputedStyle(term.element).fontSize, text: term.debug.rowText(0) + term.debug.rowText(1) + term.debug.rowText(2), sizes, page: visualViewport.scale }`)
+  ok('two fingers make the text larger, and lines wrap anew', larger.px === '21px' && larger.cols < before[0] && larger.page === 1, larger)
+  ok('the text in view stays', larger.text.replace(/\s/g, '').includes(before[1].slice(0, 12).replace(/\s/g, '')), [before, larger.text])
+  ok('the program hears only of the last size', larger.sizes.length === 1 && larger.sizes[0] === larger.cols, larger.sizes)
+  await p.pinch(middleOf, 150, 100); ok('and smaller again', await run('return term.size.cols') === before[0])
+  await run('term.toLatest()')
+
+  // Search in a narrow terminal
+  await button('Find'); await p.type('took'); await soon(`document.querySelector('.bt-find output').value`)
+  const boxes = await run(`return [...document.querySelector('.bt-find').children].map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] })`)
+  const clash = boxes.some((a, i) => boxes.some((b, j) => j > i && a[0] < b[2] - 1 && b[0] < a[2] - 1 && a[1] < b[3] - 1 && b[1] < a[3] - 1))
+  ok('nothing in the search bar overlaps, and there is room to type', !clash && boxes[0][2] - boxes[0][0] > 150 && boxes.every((r) => r[2] <= 390) && new Set(boxes.slice(2, 7).map((r) => r[1])).size === 1, boxes)
+  await button('✕')
+
   // Selecting
   await does('cat readme.txt')
   // Right after scrolling, a touch would only stop the text.

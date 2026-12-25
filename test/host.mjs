@@ -70,6 +70,7 @@ export default async ({ open, ok, draw }) => {
   await is('a press and a release are told apart', `const d = t.heard('Data').slice(-2); t.write('\\x1b[<u'); return d`, ['\x1b[97u', '\x1b[97;1:3u'])
   await is('its output draws the same again', `t.write('\\x1bc\\x1b[3J\\x1b[31mred\\x1b[0m plain'); const again = t.output(); t.write('\\x1bc'); t.write(again); return [t.debug.rowText(0), again.includes('\\x1b['), t.text().trim(), /<\\w+/.test(t.html())]`, ['red plain', true, 'red plain', true])
   await is('capitals and whole words count if asked', `t.write('\\r\\nError ERR'); return [t.find('err').count, t.find('ERR', { matchCase: true }).count, t.find('ERR', { wholeWord: true }).count, t.find('zzz').count]`, [2, 1, 1, 0])
+  await is('a pattern finds over wrapped lines, by word, and an impossible one says so', `t.write('\\x1bc\\x1b[3J' + 'x'.repeat(t.size.cols - 3) + ' ab1234 AB56 日本9\\r\\n'); const f = (s, o) => t.find(s, { pattern: true, ...o }).count; return [f('ab\\\\d+'), f('ab\\\\d+', { matchCase: true }), f('\\\\d', { wholeWord: true }), f('日.9$'), f('q*'), t.find('(', { pattern: true })]`, [2, 1, 0, 1, 0, { count: 0, index: -1, wrong: true }])
   await run('t.clearFind()')
 
   // Moving
