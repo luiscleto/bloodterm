@@ -2,30 +2,40 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'">
+<title>bloodterm: a web terminal for fingers too</title>
+<meta name="description" content="A terminal in a web page, written in Blood, that works properly by touch. Try it here: games, themes, pictures and a small shell.">
 <meta name="theme-color" content="#090909">
-<title>bloodterm</title>
-<link rel="icon" href="drop.svg">
-<link rel="stylesheet" href="../web/fonts.css">
-<link rel="stylesheet" href="../web/terminal.css">
-<link rel="stylesheet" href="demo.css">
+<meta property="og:title" content="bloodterm">
+<meta property="og:description" content="A web terminal, written in Blood, that works properly by touch. Try it in your browser.">
+<meta property="og:url" content="https://cleto.dev/bloodterm/">
+<meta property="og:image" content="https://cleto.dev/bloodterm/docs/social.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="demo/drop.svg">
+<link rel="stylesheet" href="web/fonts.css">
+<link rel="stylesheet" href="web/terminal.css">
+<link rel="stylesheet" href="demo/demo.css">
 <main>
   <header>
-    <h1><img src="drop.svg" alt="" width="14" height="20"> bloodterm</h1>
-    <select id="sample" aria-label="Show"></select>
+    <h1><img src="demo/drop.svg" alt="" width="14" height="20"> bloodterm</h1>
+    <a href="https://github.com/luiscleto/bloodterm">GitHub</a>
     <button id="search">Find</button>
     <button id="more" aria-expanded="false" aria-controls="options">Options</button>
   </header>
   <div id="options" hidden>
+    <label>Show <select id="sample"></select></label>
     <label>Theme <select id="theme"></select></label>
     <label>Draw with <select id="painter"><option value="gpu">WebGPU</option><option value="rows">Page text</option></select></label>
     <span class="size">Text <button id="smaller" aria-label="Smaller text">−</button><button id="bigger" aria-label="Larger text">+</button></span>
     <label class="check"><input type="checkbox" id="flow"> Output keeps coming</label>
   </div>
   <div id="term"></div>
+  <div id="chips" role="toolbar" aria-label="Suggestions"></div>
   <nav aria-label="Keys">
     <button data-key="Escape">esc</button><button data-key="Tab">tab</button><button data-held="4" aria-pressed="false">ctrl</button><button data-held="2" aria-pressed="false">alt</button>
     <button data-key="ArrowLeft" aria-label="Left">←</button><button data-key="ArrowDown" aria-label="Down">↓</button><button data-key="ArrowUp" aria-label="Up">↑</button><button data-key="ArrowRight" aria-label="Right">→</button>
   </nav>
   <p id="note" role="status"></p>
 </main>
-<script type="module" src="demo.js"></script>
+<noscript>This terminal needs JavaScript.</noscript>
+<script type="module" src="demo/demo.js"></script>

@@ -193,6 +193,7 @@ export async function openTerminal(host, options = {}) {
     if ('theme' in more) setTheme(next)
     if (has('minimumContrast')) core.contrast(o.minimumContrast)
     if (has('cursorStyle', 'cursorBlink')) setCursor()
+    if (has('touchKeyboard')) t.typing.setKeyboard()
     if (has(...MEASURED)) remeasure(); else if (has('autofit')) t.layout.refit(); else schedule()
   }
 

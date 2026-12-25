@@ -19,7 +19,7 @@ const screen = () => run(`const s = term.debug.state(); return Array.from({ leng
 const has = async (text, ms = 4000) => { const t = Date.now(); while (Date.now() - t < ms) { if ((await screen()).includes(text)) return true; await sleep(40) } return false }
 try {
   ok('without the key there is no shell', await ask('/shell?key=x&cols=80&rows=24') === 403 && await ask('/shell?cols=80&rows=24') === 403)
-  ok('another name for this computer gets nothing', await ask('/demo/', 'evil.example') === 403)
+  ok('another name for this computer gets nothing', await ask('/', 'evil.example') === 403)
   ok('files outside the demo stay private', await ask('/demo/../.git/config') === 404 && await ask('/build.sh') === 404 && await ask('/demo/%2e%2e/workspace.blood') === 404)
   await until('window.ready')
   ok('the shell answers', await has('demo'), await screen())

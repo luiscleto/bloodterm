@@ -2,7 +2,7 @@
 // node test/features.mjs URL gpu|rows
 import { inflateSync } from 'node:zlib'
 import { browse, sleep } from './browser.mjs'
-const [, , base = 'http://127.0.0.1:8790/demo/', draw = 'gpu'] = process.argv
+const [, , base = 'http://127.0.0.1:8790/', draw = 'gpu'] = process.argv
 let bad = 0
 const ok = (what, yes, more = '') => { console.log(`${yes ? 'ok ' : 'BAD'} ${draw} ${what}${yes ? '' : `  ${JSON.stringify(more)}`}`); if (!yes) bad++ }
 const b = await browse(`${base}?draw=${draw}&show=extras&theme=Blood%20Dark`, { width: 900, height: 640, gpu: true })

@@ -69,7 +69,7 @@ try {
 
   if (draw === 'gpu') {
     const ask = (path) => new Promise((done) => { const { port } = new URL(base); request({ host: '127.0.0.1', port, path, headers: { host: `127.0.0.1:${port}` } }, (r) => { r.resume(); done(r.statusCode) }).on('error', () => done(0)).end() })
-    const codes = [await ask('//'), await ask(`/shell?key=${'%C3%A9'.repeat(32)}`), await ask('/demo/')]
+    const codes = [await ask('//'), await ask(`/shell?key=${'%C3%A9'.repeat(32)}`), await ask('/')]
     ok('broken requests don\'t end the demo server', codes.join() === '400,403,200', codes)
   }
 } catch (e) { ok(String(e).slice(0, 600), false, b.logs.slice(0, 4)) } finally { await b.close() }

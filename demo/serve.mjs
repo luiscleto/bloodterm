@@ -49,15 +49,14 @@ const answer = async (req, res) => {
     else { const [c, r] = body.toString().split(' '); p.stdio[3].write(`${number(c, 1000)} ${number(r, 1000)}\n`) }
     return no(204)
   }
-  if (url.pathname === '/') return res.writeHead(302, { location: '/demo/' }).end()
-  const path = normalize(url.pathname.endsWith('/') ? `${url.pathname}index.html` : url.pathname)
-  if (!/^\/(demo|web|test)\//.test(path) || !types[extname(path)]) return no(404)
+  const path = url.pathname === '/' ? '/index.html' : normalize(url.pathname)
+  if (!/^\/(index\.html$|(demo|web|test)\/)/.test(path) || !types[extname(path)]) return no(404)
   let body
   try { body = readFileSync(join(root, path)) } catch { return no(404) }
   res.writeHead(200, { 'content-type': types[extname(path)], 'cache-control': 'no-store', 'content-security-policy': "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; frame-ancestors 'none'" }).end(body)
 }
 // Any page in the browser can send requests here, also broken ones.
 const server = createServer((req, res) => answer(req, res).catch(() => { if (!res.headersSent) res.writeHead(400); res.end() }))
-server.listen(port, '127.0.0.1', () => console.log(`http://127.0.0.1:${port}/demo/${withShell ? `?show=shell&key=${key}` : ''}`))
+server.listen(port, '127.0.0.1', () => console.log(`http://127.0.0.1:${port}/${withShell ? `?show=shell&key=${key}` : ''}`))
 process.on('exit', () => { for (const p of shells.values()) p.kill(); for (const f of folders) rmSync(f, { recursive: true, force: true }) })
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => process.exit())

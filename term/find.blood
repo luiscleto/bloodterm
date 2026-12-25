@@ -54,12 +54,30 @@ pub fn Term.found_from(s: Term, place: u64) -> u64 {
     lo
 }
 
-/// The prompt before or after `place`, if the shell marks its prompts (OSC 133).
+/// The marks a shell set (OSC 133), from the top down. Erasing the screen leaves the engine's marks
+/// behind. A shell writes downwards, so one that lies below a newer one is such a leftover.
+priv struct Marks { i: u64, newest: u64 }
+priv fn Marks.next(mut m: Marks, s: Term) -> Option<(u64, vt.PromptMark)> {
+    while s.t.prompt_mark_at(m.i) is .Some(mark) {
+        let at = m.i
+        let number = s.t.prompt_marks().sequence_at(at).unwrap_or(0)
+        m.i += 1
+        if number >= m.newest { m.newest = number; return .Some((at, mark)) }
+    }
+    .None
+}
+
+/// The prompt before or after `place`, if the shell marks its prompts.
 pub fn Term.prompt(s: Term, place: u64, later: bool) -> Option<u64> {
     let gone = s.dropped()
-    let y = if place > gone { place - gone } else { 0 }
-    let r = if later { s.t.next_prompt_row(y) } else { s.t.prev_prompt_row(y) }
-    match r { .Some(n) => .Some(n + gone), .None => .None }
+    let found: Option<u64> = .None
+    let marks = Marks { i: 0, newest: 0 }
+    while marks.next(s) is .Some((_, m)) {
+        if !(m.phase is .Prompt) { continue }
+        let at = m.abs_row + gone
+        if later { if at > place { return .Some(at) } } else if at < place { found = .Some(at) } else { break }
+    }
+    found
 }
 
 /// Lists the prompts in `count` rows from `place` on: each one's place, and how its command ended: 0
@@ -67,20 +85,13 @@ pub fn Term.prompt(s: Term, place: u64, later: bool) -> Option<u64> {
 pub fn Term.prompts(s: Term, place: u64, count: u64, mut o: [u32]) -> u64 {
     let gone = s.dropped()
     let n: u64 = 0
-    let all = s.t.prompt_marks_len()
-    // The marks are in order, and there can be thousands.
-    let lo: u64 = 0
-    let hi = all
-    while lo < hi {
-        let mid = (lo + hi) / 2
-        if s.t.prompt_mark_at(mid) is .Some(m) && m.abs_row + gone < place { lo = mid + 1 } else { hi = mid }
-    }
-    for i in lo..all {
-        let .Some(m) = s.t.prompt_mark_at(i) else { break }
-        if m.abs_row + gone >= place + count || n * 2 + 1 >= o.len() { break }
-        if !(m.phase is .Prompt) { continue }
+    let marks = Marks { i: 0, newest: 0 }
+    while marks.next(s) is .Some((i, m)) {
+        let at = m.abs_row + gone
+        if at >= place + count || n * 2 + 1 >= o.len() { break }
+        if at < place || !(m.phase is .Prompt) { continue }
         let code = s.t.prompt_marks().exit_code_at(i)
-        o[n * 2] = low(m.abs_row + gone)
+        o[n * 2] = low(at)
         o[n * 2 + 1] = if code is .Some(c) { if c == 0 { 1 } else { 2 } } else { 0 }
         n += 1
     }
@@ -93,8 +104,8 @@ pub fn Term.pick_output(mut s: Term, place: u64) -> bool {
     let y = if place > gone { place - gone } else { 0 }
     let from: Option<vt.AbsPoint> = .None
     let to = vt.AbsPoint.new(s.cursor_place() - gone, 0)
-    for i in 0..s.t.prompt_marks_len() {
-        let .Some(m) = s.t.prompt_mark_at(i) else { continue }
+    let marks = Marks { i: 0, newest: 0 }
+    while marks.next(s) is .Some((_, m)) {
         if m.phase is .Prompt {
             if m.abs_row > y { if from is .Some(_) { to = vt.AbsPoint.new(m.abs_row, 0) }; break }
             from = .None

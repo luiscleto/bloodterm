@@ -3,7 +3,7 @@
 cd "$(dirname "$0")/.."; bad=
 blood test term || bad="$bad core"
 for draw in gpu rows none; do
-  for t in api harm features style touch desk; do
+  for t in api harm features style touch play desk; do
     # A browser without WebGPU: only fingers are tested there.
     if [ $draw = none ] && [ $t != touch ]; then continue; fi
     echo "== $t $draw"

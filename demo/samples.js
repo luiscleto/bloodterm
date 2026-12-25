@@ -43,20 +43,24 @@ const colours = () => {
 const wide = () => `日本語の端末 と 半角ｶﾅ\r\n中文終端機：你好，世界！\r\n한국어 터미널 안녕하세요\r\n|12345678901234567890|\r\n|漢字漢字漢字漢字漢字|  ← same width\r\n\r\nEmoji: 👍 👍🏽 🎉 ❤️ 🇵🇹 👩‍💻 👨‍👩‍👧 1️⃣\r\n|👍👍👍👍👍👍👍👍👍👍|  ← same width\r\n\r\nAccents: é (one) é (two) ñ ü ç ő ł ß\r\nαβγδε жзийк עברית العربية हिन्दी ไทย\r\nSymbols: → ⇒ ✓ ✗ ● ★ … “quotes” €£¥\r\n\r\n${'混ぜた text と emoji 🎈 wraps at the edge 折り返し '.repeat(4)}\r\n`
 
 // A pager: it has the whole screen, and scrolls by arrow keys, as `less` and many others do.
-const pager = (term) => {
-  const lines = Array.from({ length: 400 }, (_, i) => `${String(i + 1).padStart(4)}  ${words[i % 20]} ${words[(i * 7) % 20]} ${words[(i * 3) % 20]}${i % 10 ? '' : `  \x1b[1;33m== part ${i / 10 + 1} ==\x1b[0m`}`)
-  let top = 0
+const PAGES = () => Array.from({ length: 400 }, (_, i) => `${String(i + 1).padStart(4)}  ${words[i % 20]} ${words[(i * 7) % 20]} ${words[(i * 3) % 20]}${i % 10 ? '' : `  \x1b[1;33m== part ${i / 10 + 1} ==\x1b[0m`}`)
+export const pager = (term, make = PAGES, end) => {
+  let top = 0, lines = make()
   const draw = () => {
     const { cols, rows } = term.size
     let s = '\x1b[?2026h\x1b[H'
     for (let y = 0; y < rows - 1; y++) s += `${lines[top + y] ?? '~'}\x1b[K\r\n`
-    term.write(`${s}\x1b[7m${` line ${top + 1} of ${lines.length}: swipe, wheel or arrow keys `.slice(0, cols)}\x1b[0m\x1b[K\x1b[?2026l`)
+    term.write(`${s}\x1b[7m${` line ${top + 1} of ${lines.length}: swipe, wheel or arrow keys${end ? ', q' : ''} `.slice(0, cols)}\x1b[0m\x1b[K\x1b[?2026l`)
   }
   term.write('\x1b[?1049h\x1b[?1007h\x1b[?25l')
   draw()
   return {
-    size: draw,
+    // Its lines can be broken differently now.
+    size() { lines = make(); top = Math.min(top, lines.length - 1); draw() },
+    hints: () => [['quit', 'q'], ['top', 'g'], ['end', 'G']],
     input(text) {
+      if (end && /q|\x1b$/.test(text)) return end()
+      if (/g/i.test(text)) { top = text.includes('G') ? Math.max(0, lines.length - term.size.rows + 1) : 0; draw() }
       const go = (text.match(/\x1b\[B|\x1bOB|j/g)?.length ?? 0) - (text.match(/\x1b\[A|\x1bOA|k/g)?.length ?? 0)
       const next = Math.max(0, Math.min(lines.length - 1, top + go))
       if (next !== top) { top = next; draw() }
@@ -135,7 +139,7 @@ const extras = (term) => {
 }
 
 // The drop of Blood's logo as half blocks: two dots a character.
-const dropArt = (ground, tall) => {
+export const dropArt = (ground, tall) => {
   const wide = Math.round(tall * 0.76), g = [ground >> 16, ground >> 8 & 255, ground & 255], rows = []
   const dot = (x, y) => {
     // In the logo's own measures: the tip is at 0, the round part's middle at 283, its radius 158.
@@ -159,31 +163,8 @@ const dropArt = (ground, tall) => {
   }
   return { rows, wide }
 }
-const PROMPT = '\x1b]133;A\x07\x1b[1;31m›\x1b[0m \x1b]133;B\x07'
-const welcome = (term, painter) => {
-  const { rows, wide } = dropArt(term.theme.base, 26), { cols } = term.size
-  const fact = (k, v) => `\x1b[90m${k.padEnd(8)}\x1b[0m${v}`
-  const swatches = (from) => Array.from({ length: 8 }, (_, i) => `\x1b[${from + i}m██\x1b[0m`).join('')
-  const facts = ['', '\x1b[1mbloodterm\x1b[0m', '\x1b[31m─────────\x1b[0m', fact('engine', 'vt, in Blood'), fact('drawing', painter === 'gpu' ? 'WebGPU' : 'page text'), fact('size', `${cols} × ${term.size.rows}`), fact('theme', term.theme.name ?? 'own'), fact('history', '10,000 rows'), '', swatches(30), swatches(90)]
-  let s = '\r\n'
-  rows.forEach((r, i) => { s += ` ${r}\x1b[${wide + 4}G${facts[i] ?? ''}\r\n` })
-  s += '\r\n'
-  const run = (cmd, out, code) => { s += `${PROMPT}${cmd}\r\n\x1b]133;C\x07${out}\x1b]133;D;${code}\x07` }
-  run('\x1b[1mblood\x1b[0m test term', '\x1b[32mok\x1b[0m  27 passed \x1b[90min 1.2 s\x1b[0m\r\n', 0)
-  run('\x1b[1mblood\x1b[0m check', '\x1b[31;1merror\x1b[0m\x1b[1m: use of moved value `link`\x1b[0m\r\n  \x1b[34m-->\x1b[0m \x1b[4mterm/links.blood:21:63\x1b[0m\r\n', 1)
-  s += PROMPT
-  term.write(s)
-  let text = ''
-  return { input(data) {
-    for (const c of data) {
-      if (c === '\r') { term.write(`\r\n\x1b]133;C\x07${text ? '\x1b[90mThis prompt only plays along.\x1b[0m\r\n' : ''}\x1b]133;D;0\x07${PROMPT}`); text = '' } else if (c === '\x7f') { if (text) { text = text.slice(0, -1); term.write('\b \b') } } else if (c === '\x07') term.write(c)
-      else if (c >= ' ') { text += c; term.write(c) }
-    }
-  } }
-}
 
 export const SAMPLES = {
-  welcome: ['Welcome', (term) => welcome(term, term.painter)],
   log: ['Long log', (term) => { term.write(log(9990)); return {} }],
   busy: ['Busy program', (term) => {
     term.write('\x1b[?1049h\x1b[?25l')

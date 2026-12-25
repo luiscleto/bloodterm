@@ -114,6 +114,17 @@ test "prompts can be jumped to and a command's output selected" {
     assert(h.len() == 13)
 }
 
+test "an erased screen leaves no prompts behind" {
+    let s = Term.new(20, 8, 50)
+    let run = "\x1b]133;A\x07$ \x1b]133;C\x07\r\nout\r\n\x1b]133;D;1\x07"
+    s.write("${run}${run}${run}\x1b[H\x1b[2J${run}a\r\nb\r\nc")
+    let o: [u32; 8] = [0; 8]
+    assert(s.prompts(0, 8, mut o) == 1)
+    assert(o[0] == 0 && o[1] == 2)
+    assert(s.prompt(0, true) == .None)
+    assert(s.prompt(7, false) == .Some(0))
+}
+
 test "colours a program changes, and a reversed screen, draw everything again" {
     let s = Term.new(4, 2, 10)
     s.write("a")

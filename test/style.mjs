@@ -15,6 +15,7 @@ try {
   await until('window.ready'); await run('term.focus()'); await sleep(200)
   ok('Blood is the default', await v('base') === '#0a0909' && await v('accent') === '#dc1f3a' && (await run('return term.element.style.backgroundImage')).includes('gradient'))
   ok('its own font is used', await run(`return document.fonts.check('14px "Open Mono"') && [...document.fonts].some((f) => f.family.includes('Open Mono') && f.status === 'loaded')`))
+  for (const line of ['true', 'false']) { await run(`term.type('${line}'); term.key('Enter')`); await sleep(150) }
   ok('a failed command is marked, and one that went well quietly', await run(`return document.querySelectorAll('.bt-mark.failed:not([hidden])').length === 1 && document.querySelectorAll('.bt-mark:not([hidden])').length === 2`))
   await run(`term.write('\\x1b]11;#204060\\x07')`); await sleep(150)
   ok("a program's own background hides the backdrop", await run('return term.element.style.backgroundImage') === '' && await v('base') === '#204060')

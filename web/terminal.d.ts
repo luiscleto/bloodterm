@@ -84,6 +84,8 @@ export interface ChangingOptions {
 
   /** Ignores typed keys, text and pastes. */
   readOnly?: boolean
+  /** Whether a tap opens the phone's keyboard. */
+  touchKeyboard?: boolean
   /** Whether a plain click opens a link, or only with Ctrl or Command. */
   linkClick?: 'plain' | 'ctrl'
   /** Allowed URI schemes for program links; plain text only detects http, https and mailto. */

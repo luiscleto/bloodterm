@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "A web terminal in Blood that works properly by touch",
+  "homepage": "https://cleto.dev/bloodterm/",
   "license": "MIT",
   "repository": {
     "type": "git",

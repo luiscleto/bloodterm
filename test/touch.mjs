@@ -1,7 +1,7 @@
 // Uses the demo page as a person would: fingers, handles, a mouse, keyboards and input methods.
 // node test/touch.mjs URL gpu|rows
 import { browse, sleep } from './browser.mjs'
-const [, , base = 'http://127.0.0.1:8790/demo/', draw = 'gpu'] = process.argv
+const [, , base = 'http://127.0.0.1:8790/', draw = 'gpu'] = process.argv
 let bad = 0
 const ok = (what, yes, more = '') => { console.log(`${yes ? 'ok ' : 'BAD'} ${draw} ${what}${yes ? '' : `  ${typeof more === 'string' ? more : JSON.stringify(more)}`}`); if (!yes) bad++ }
 const b = await browse(`${base}?draw=${draw === 'none' ? 'auto' : draw}&show=log`, { width: 390, height: 760, scale: 2, touch: true, gpu: draw !== 'none' })

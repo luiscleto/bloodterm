@@ -25,6 +25,8 @@ export function typing(t) {
   }
   const press = (name, k = 0, action = KEY.press) => { const took = !o.readOnly && core.key(name, k, action); if (took) typed(); return took }
   const paste = (text) => { if (text && !o.readOnly) { core.paste(text); typed() } }
+  // Other keyboards still work without the one on the screen.
+  const setKeyboard = () => { box.inputMode = o.touchKeyboard ? '' : 'none' }
   const focus = () => box.focus({ preventScroll: true })
 
   // The terminal's own keys. Returns whether it was one.
@@ -111,7 +113,7 @@ export function typing(t) {
 
   let byHand = false
   const typer = {
-    send, press, paste, focus, hold,
+    send, press, paste, focus, hold, setKeyboard,
     get modifiers() { return buttons },
     get focused() { return document.activeElement === box },
     get menu() { return menu },
@@ -146,6 +148,6 @@ export function typing(t) {
       return ok
     },
   }
-  reset()
+  reset(); setKeyboard()
   return typer
 }

@@ -2,6 +2,8 @@
 
 A web terminal in [Blood](https://github.com/anomalyco/blood) that works properly by touch. Output goes in, typed bytes come out. It is a part for your page, not an app: it knows nothing about servers or shells.
 
+**Try it, best on a phone: https://cleto.dev/bloodterm/**
+
 ![Three phone screens: the welcome text with a drop of blood, colours and lines, and wide characters with emoji](docs/phone.webp)
 
 ## Use it in a page
@@ -46,10 +48,12 @@ let text = std.bytes.Bytes.new()
 t.push_line(0, mut text)                   // "hello Blood"
 ```
 
-## Try it
+## Run the demo yourself
+
+Its shell is pretended and stays in the page (`demo/shell.js`); `--shell` gives you a real one.
 
 ```sh
-node demo/serve.mjs            # http://127.0.0.1:8790/demo/
+node demo/serve.mjs            # http://127.0.0.1:8790/
 node demo/serve.mjs --shell    # also bash in a new, empty folder, for this computer only
 ```
 
@@ -122,6 +126,7 @@ Every row has a place, counted from the first row there ever was. It stays the s
 blood test term                # unit tests for the core, no browser
 test/all.sh                    # everything, about 10 minutes, one browser at a time
 test/run.sh touch.mjs gpu      # one browser suite: gpu or rows (none also works for touch.mjs)
+test/run.sh play.mjs gpu       # the demo's shell, used on a phone
 node test/desk.mjs gpu         # desktop + live shell suite (starts its own server)
 ```
 
