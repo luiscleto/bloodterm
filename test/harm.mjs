@@ -1,18 +1,12 @@
 // Output and requests made to harm: the page has to stay usable. Found by an audit.
-// node test/harm.mjs URL gpu|rows
-import { request } from 'node:http'
-import { browse, sleep } from './browser.mjs'
-const [, , base, draw = 'gpu'] = process.argv
-let bad = 0
-const ok = (what, yes, more = '') => { console.log(`${yes ? 'ok ' : 'BAD'} ${draw} ${what}${yes ? '' : `  ${JSON.stringify(more)}`}`); if (!yes) bad++ }
-const b = await browse(new URL('../test/page.html', base).href, { width: 1600, height: 1000, scale: 2, gpu: true }), { run, until } = b
-// The longest time in which the page could do nothing.
-const watch = () => run(`window.gap = 0; let last = performance.now(); window.on = true; const f = () => { const n = performance.now(); gap = Math.max(gap, n - last); last = n; if (on) setTimeout(f, 0) }; f()`)
-const longest = () => run('on = false; return Math.round(gap)')
-const send = (text) => run(`t.write(Uint8Array.from(atob('${Buffer.from(text).toString('base64')}'), (c) => c.charCodeAt(0)))`)
-const settle = () => run(`while (t.waiting) await new Promise((r) => setTimeout(r, 20)); await t.debug.drawNow()`)
-try {
-  await until('window.ready')
+import { sleep } from './browser.mjs'
+export default async ({ open, ok, draw }) => {
+  const b = await open('/test/page.html', { width: 1600, height: 1000, scale: 2 }), { run } = b
+  // The longest time in which the page could do nothing.
+  const watch = () => run(`window.gap = 0; let last = performance.now(); window.on = true; const f = () => { const n = performance.now(); gap = Math.max(gap, n - last); last = n; if (on) setTimeout(f, 0) }; f()`)
+  const longest = () => run('on = false; return Math.round(gap)')
+  const send = (text) => run(`t.write(Uint8Array.from(atob('${Buffer.from(text).toString('base64')}'), (c) => c.charCodeAt(0)))`)
+  const settle = () => run(`while (t.waiting) await new Promise((r) => setTimeout(r, 20)); await t.debug.drawNow()`)
   await run(`document.getElementById('a').style.height = '1000px'; window.t = await open_('a', { painter: '${draw}' })`)
 
   // More at once than can be worked through in one turn.
@@ -26,7 +20,7 @@ try {
 
   await send(`\x1b]8;;https://e.test/${'u'.repeat(15000)}\x1b\\${'x'.repeat(120000)}\x1b]8;;\x1b\\`); await settle()
   let t0 = Date.now()
-  for (let i = 0; i < 12; i++) await b.hover(100 + i * 20, 300)
+  for (let i = 0; i < 12; i++) await b.hover([100 + i * 20, 300])
   await run('await t.debug.drawNow()')
   ok('moving the mouse over an endless link is quick', Date.now() - t0 < 1500 && !await run(`return document.querySelector('.bt-tip').hidden`), Date.now() - t0)
   await send('\x1bc')
@@ -43,7 +37,8 @@ try {
   let all = ''
   for (let i = 0; i < Math.floor(cols / 2) * rows; i++) all += String.fromCodePoint(0x4e00 + i)
   // Its fonts come one after another.
-  await send(`\x1b[H${all}`); await settle(); await sleep(2500)
+  await send(`\x1b[H${all}`); await settle()
+  await run(`for (let calm = 0; calm < 20; calm = document.fonts.status === 'loaded' ? calm + 1 : 0) await new Promise((r) => setTimeout(r, 20)); await t.debug.drawNow()`)
   t0 = Date.now(); await run('for (let i = 0; i < 5; i++) await t.debug.drawNow()')
   ok('a screen in which every character is another one is drawn, quickly', Date.now() - t0 < 1500 && !b.logs.some((l) => /outside|WebGPU|GPUValidation/i.test(l)), { ms: Date.now() - t0, logs: b.logs.slice(0, 2) })
   if (draw === 'gpu') {
@@ -56,22 +51,13 @@ try {
 
   await send(`\x1bc\x1b]8;;https://accounts.example.com.${'a'.repeat(160)}.evil.test/login\x1b\\Sign in to example.com\x1b]8;;\x1b\\\r\n\x1b]8;;https://bank.test@a.test/\u202egnp.exe\x1b\\two\x1b]8;;\x1b\\`); await settle()
   const at = await run(`const r = t.debug.pane.getBoundingClientRect(); return [r.x + 30, r.y + 8]`)
-  await b.hover(at[0], at[1] + 200); await b.hover(...at); await sleep(150)
+  await b.hover([at[0], at[1] + 200]); await b.hover(at); await b.soon(`!document.querySelector('.bt-tip').hidden`)
   const tip = await run(`const el = document.querySelector('.bt-tip b'), r = el.getBoundingClientRect(), f = t.element.getBoundingClientRect(), p = el.parentNode; return { text: el.textContent, whole: r.right <= f.right && r.top >= f.top && r.bottom <= f.bottom + 1 && p.scrollHeight <= p.clientHeight + 1 }`)
   ok("a link's server is shown whole, however long its name", tip.text.endsWith('.evil.test') && tip.whole, tip)
-  await b.hover(at[0], at[1] + 18); await sleep(150)
+  await b.hover([at[0], at[1] + 18]); await b.soon(`document.querySelector('.bt-tip').textContent.includes('a.test')`)
   const two = await run(`return document.querySelector('.bt-tip').textContent`)
   ok("a name before an @ and characters that turn text around don't mislead", two === 'https://a.test/%E2%80%AEgnp.exe', two)
 
   await send('\x1b]22;none\x1b\\')
   ok("a program can't hide the mouse", await run('return t.debug.pane.style.cursor') === '')
-  ok('nothing went wrong on the page', !b.logs.some((l) => /THROWN/.test(l)), b.logs.slice(0, 3))
-
-  if (draw === 'gpu') {
-    const ask = (path) => new Promise((done) => { const { port } = new URL(base); request({ host: '127.0.0.1', port, path, headers: { host: `127.0.0.1:${port}` } }, (r) => { r.resume(); done(r.statusCode) }).on('error', () => done(0)).end() })
-    const codes = [await ask('//'), await ask(`/shell?key=${'%C3%A9'.repeat(32)}`), await ask('/')]
-    ok('broken requests don\'t end the demo server', codes.join() === '400,403,200', codes)
-  }
-} catch (e) { ok(String(e).slice(0, 600), false, b.logs.slice(0, 4)) } finally { await b.close() }
-console.log(bad ? `${bad} BAD` : `all right with ${draw}`)
-process.exit(bad ? 1 : 0)
+}

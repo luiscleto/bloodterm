@@ -5,7 +5,7 @@
 .bt-stage { position: absolute; inset: var(--bt-pad-y) 0; }
 .bt-canvas { position: absolute; inset: 0 auto auto 0; pointer-events: none; }
 .bt-pane { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; touch-action: pan-x pan-y pinch-zoom; cursor: text; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--bt-ink) 22%, transparent) transparent; }
-.bt-pane.program { touch-action: none; }
+.bt-pane.program { touch-action: pan-x; }
 .bt-pane.mouse { cursor: default; }
 .bt-pane.linked { cursor: pointer !important; }
 .bt-content { position: relative; overflow: hidden; min-height: 100%; min-width: 100%; }

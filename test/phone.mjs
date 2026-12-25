@@ -1,0 +1,115 @@
+// A phone, used with fingers and its keyboard: scrolling, selecting, links, typing, programs, and
+// what a screen reader finds.
+import { sleep } from './browser.mjs'
+export default async ({ open, ok, draw }) => {
+  const p = await open(draw === 'gpu' ? '/?draw=gpu' : '/', { width: 390, height: 760, scale: 2, touch: true }), { run, does, tap, find, button, soon, still, middle } = p
+  const typing = () => run(`return document.activeElement.matches('.bt-typing')`), picked = () => run('return term.selection()')
+  ok('it draws as this browser can', await run('return term.painter') === draw)
+  await button('help')
+  ok('a button runs a command, without the keyboard', await p.shows('a minefield to tap on') && !await typing())
+  ok('nothing is wider than the screen', await run('return document.documentElement.scrollWidth <= innerWidth'))
+  await tap(await p.cell(20, 20))
+  ok('a tap opens the keyboard', await typing())
+  await run(`document.activeElement.blur(); window.copied = []; navigator.clipboard.writeText = async (t) => { copied.push(t) }`)
+
+  // Scrolling, once more has been written than is kept.
+  await does('bench')
+  const top = () => run('return term.debug.pane.scrollTop'), start = await top(), middleOf = await middle('.bt-pane')
+  await p.swipe(middleOf, 0, 200)
+  const left = await top()
+  await still()
+  ok('a swipe scrolls and glides on', start - left > 50 && left - await top() > 40, [start, left, await top()])
+  ok('and shows the way back', await middle('.bt-latest'))
+  // Not with `does`, which would clear all that.
+  await run(`term.type('tail -f log.txt'); term.key('Enter')`); await p.until(`shell.state === 'program' && term.following`); await p.swipe(middleOf, 0, 200)
+  ok('one can scroll away while output arrives', await soon('!term.following')); await still()
+  // The first row in view, and how far it sticks out above.
+  const view = () => run(`const h = parseFloat(getComputedStyle(term.element).getPropertyValue('--bt-h')); return { row: term.debug.rowText(0), y: term.debug.pane.scrollTop % h, dropped: term.debug.state().dropped }`)
+  const was = await view()
+  await run(`for (let i = 0; i < 30; i++) { term.write('more\\r\\n'.repeat(500)); await new Promise(requestAnimationFrame) }`)
+  const is = await view()
+  ok('the text stays in place while output arrives and old rows go', was.row === is.row && Math.abs(was.y - is.y) < 1 && is.dropped > was.dropped + 1000, { was, is })
+  await tap(await middle('.bt-latest')); ok('a tap goes to the newest', await soon('term.following'))
+  await button('stop')
+
+  // Selecting
+  await does('cat readme.txt')
+  // Right after scrolling, a touch would only stop the text.
+  const press = async (at, to) => { await sleep(150); await p.finger('touchStart', at); ok('a long press selects', await soon('term.selection()')); if (to) await p.finger('touchMove', to); await p.finger('touchEnd') }
+  await press(await find('github:luiscleto', 3))
+  ok('a whole path', await picked() === 'github:luiscleto/bloodterm', await picked())
+  ok('without opening the keyboard', !await typing())
+  // Pulls a handle as far as it is from one character to another.
+  const pull = async (which, [x0, y0], [x1, y1]) => { await soon(`!document.querySelector('.bt-handle.${which}').hidden`); const [x, y] = await middle(`.bt-handle.${which}`); await p.pull([x, y], [x + x1 - x0, y + y1 - y0]); await p.drawn() }
+  await pull('last', await find('github:luiscleto', 25), await find('https://github.com', 7))
+  ok('the last handle extends over rows', /^github:luiscleto\/bloodterm\n+https:\/\/$/.test(await picked()), await picked())
+  await pull('first', await find('github:luiscleto'), await find('https://github.com'))
+  ok('the first handle shortens', /^https?:\/\/$/.test(await picked()), await picked())
+  await button('Copy')
+  ok('Copy copies and closes', await soon('copied.length') && (await run('return copied[0]')).startsWith('http') && await soon(`document.querySelector('.bt-handle.last').hidden`), await run('return copied'))
+  await press(await find('engine reads', 1), await find('send, byte', 2))
+  ok('a long press that goes on extends it', /^engine reads what\s+programs send?$/.test(await picked()), await picked())
+  await tap(await find('byte by byte'))
+  ok('a tap clears it, and does nothing else', await picked() === '' && !await typing())
+
+  // Links are asked about first.
+  await does('links')
+  await tap(await find('src/main.blood', 3))
+  ok('a tapped link shows where it leads', await soon(`document.querySelector('.bt-card').textContent.includes('src/main.blood:12:3')`))
+  await button('Open')
+  ok('and opens then', await soon(`document.getElementById('note').textContent.includes('would open src/main.blood:12:3')`))
+
+  // Typing
+  await tap(await p.cell(20, 5))
+  const typed = async (what, want) => { const right = await soon(`shell.line === ${JSON.stringify(want)}`); ok(what, right, await run('return shell.line')) }
+  await p.type('hello'); await p.key('Backspace'); await typed('text and Backspace', 'hell')
+  await run(`document.execCommand('delete')`); await typed("a phone's Backspace, which is no key", 'hel')
+  await p.cmd('Input.imeSetComposition', { text: 'にほん', selectionStart: 3, selectionEnd: 3 })
+  const [c, cursor] = [await middle('.bt-composing'), await middle('.bt-cursor')]
+  ok("Japanese shows while it is composed, at the cursor, and isn't sent yet", await run(`return document.querySelector('.bt-composing').textContent`) === 'にほん' && c && Math.abs(c[1] - cursor[1]) < 3 && await run('return shell.line') === 'hel', [c, cursor])
+  await p.type('日本'); await typed('and is sent once when finished', 'hel日本')
+  await p.type('👩‍💻'); await typed('an emoji of several characters', 'hel日本👩‍💻')
+  await run(`const d = new DataTransfer(); d.setData('text/plain', 'a b'); document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true }))`)
+  await typed('a paste', 'hel日本👩‍💻a b')
+  await button('ctrl'); await p.type('c'); await typed('Ctrl from a button, then a letter', '')
+  // A suggestion takes the place of the last word, which the keyboard still knows.
+  await p.type('hell '); for (const c of 'otherr') await p.type(c)
+  await p.key('Backspace'); await typed('letter by letter', 'hell other')
+  const known = await run(`return document.activeElement.value.length`)
+  await p.cmd('Input.imeSetComposition', { text: "other's ", selectionStart: 8, selectionEnd: 8, replacementStart: Math.max(0, known - 5), replacementEnd: known }); await p.type("other's ")
+  await typed('a tapped suggestion replaces the word', "hell other's ")
+  await p.cmd('Input.imeSetComposition', { text: 'na', selectionStart: 2, selectionEnd: 2 }); await button('ctrl')
+  await typed('a button takes what is being composed', "hell other's na")
+  await p.cmd('Input.imeSetComposition', { text: 'u', selectionStart: 1, selectionEnd: 1 }); await typed('and Ctrl counts at once for a keyboard that composes', '')
+  await p.type('cat n'); await button('notes/'); await button('notes/todo.txt')
+  await run(`[...document.querySelectorAll('#chips button')][0].click()`)
+  ok('buttons complete a line and run it', await p.shows('bleed again'), await p.text())
+
+  // Programs
+  await does('less log.txt')
+  const line = async () => Number((await p.text()).match(/line (\d+) of/)?.[1])
+  await p.swipe(middleOf, 0, -200)
+  const l1 = await line()
+  ok('a swipe scrolls inside a program, and glides', l1 >= 8 && await soon(`Number(term.debug.rowText(term.size.rows - 1).match(/line (\\d+) of/)?.[1]) > ${l1}`), l1)
+  ok("the phone's keyboard stays away from tapped programs", await run(`return document.querySelector('.bt-typing').inputMode`) === 'none')
+  await button('quit')
+  await does('nvim')
+  await p.swipe([330, middleOf[1]], -220, 0)
+  ok('a wider terminal moves sideways', await soon('term.size.cols > term.fits.cols && term.debug.pane.scrollLeft > 80'), await run('return [term.size, term.fits, term.debug.pane.scrollLeft]'))
+  await button('quit')
+  ok('and is as wide as the screen after it', await soon('term.size.cols === term.fits.cols') && await p.shows('recording'))
+
+  // A screen reader
+  await does('emoji')
+  const seen = async () => (await p.cmd('Accessibility.getFullAXTree')).nodes.filter((n) => !n.ignored).map((n) => `${n.role?.value}:${n.name?.value ?? ''}`)
+  await soon(`document.querySelector('.bt-mirror').textContent.includes('中文終端機')`)
+  const tree = await seen()
+  ok('a screen reader finds the rows and a named input', tree.some((n) => n.includes('中文終端機')) && tree.includes('list:Output') && tree.filter((n) => n.startsWith('listitem')).length > 10 && tree.includes('textbox:Terminal input'), tree.slice(0, 20))
+  await does('echo new output')
+  ok('and hears new rows', await soon(`document.querySelector('.bt-said').textContent.includes('new output')`))
+
+  // The keyboard takes half of the screen.
+  await p.cmd('Emulation.setDeviceMetricsOverride', { width: 390, height: 420, deviceScaleFactor: 2, mobile: true })
+  await soon('term.size.rows < 20')
+  ok('with the keyboard open, the line is in view', (await p.text()).endsWith('›') && await run(`return document.querySelector('.bt-cursor').getBoundingClientRect().bottom <= document.querySelector('.bt-pane').getBoundingClientRect().bottom + 1`), await p.text())
+}

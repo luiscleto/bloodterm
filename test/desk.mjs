@@ -1,67 +1,101 @@
-// The demo on a desktop: mouse, keys, a live shell and who can reach it, and losing the graphics card.
-// node test/desk.mjs gpu|rows
-import { spawn } from 'node:child_process'
-import { readdirSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { request } from 'node:http'
-import { browse, sleep } from './browser.mjs'
-// Below the ports that the system gives to outgoing connections.
-const draw = process.argv[2] ?? 'gpu', port = 20000 + process.pid % 12000
-let bad = 0
-const ok = (what, yes, more = '') => { console.log(`${yes ? 'ok ' : 'BAD'} ${draw} ${what}${yes ? '' : `  ${JSON.stringify(more)}`}`); if (!yes) bad++ }
-const server = spawn('node', [new URL('../demo/serve.mjs', import.meta.url).pathname, String(port), '--shell'], { stdio: ['ignore', 'pipe', 'inherit'] })
-const url = await new Promise((r) => server.stdout.once('data', (d) => r(String(d).trim())))
-const folders = () => readdirSync(tmpdir()).filter((f) => f.startsWith('bloodterm-')).length, had = folders()
-const ask = (path, host = `127.0.0.1:${port}`) => new Promise((r) => request({ port, host: '127.0.0.1', path, headers: { host } }, (res) => { r(res.statusCode); res.destroy() }).end())
-const b = await browse(`${url}&draw=${draw}`, { width: 1000, height: 600, gpu: true })
-const { run, until, mouse, key } = b
-const screen = () => run(`const s = term.debug.state(); return Array.from({ length: s.rows }, (_, i) => term.debug.rowText(i)).join('\\n')`)
-const has = async (text, ms = 4000) => { const t = Date.now(); while (Date.now() - t < ms) { if ((await screen()).includes(text)) return true; await sleep(40) } return false }
-try {
-  ok('without the key there is no shell', await ask('/shell?key=x&cols=80&rows=24') === 403 && await ask('/shell?cols=80&rows=24') === 403)
-  ok('another name for this computer gets nothing', await ask('/', 'evil.example') === 403)
-  ok('files outside the demo stay private', await ask('/demo/../.git/config') === 404 && await ask('/build.sh') === 404 && await ask('/demo/%2e%2e/workspace.blood') === 404)
-  await until('window.ready')
-  ok('the shell answers', await has('demo'), await screen())
-  await run('term.focus()')
-  const type = async (t) => { await b.cmd('Input.insertText', { text: t }); await key('Enter', 'Enter', 13) }
-  await type('echo $((6*7)) 日本 && stty size && pwd')
-  ok('typing works, with the right size', await has('42 日本') && await has(await run('return `${term.size.rows} ${term.size.cols}`')), await screen())
-  await type('sleep 60'); await sleep(200)
-  await key('c', 'KeyC', 67, 2)
-  ok('Ctrl+C stops a program', await has('^C'))
-  await b.cmd('Emulation.setDeviceMetricsOverride', { width: 760, height: 500, deviceScaleFactor: 1, mobile: false }); await sleep(300)
-  await type('stty size')
-  ok('a new size reaches the shell', await has(await run('return `${term.size.rows} ${term.size.cols}`')), await screen())
+// A computer: mouse and keyboard on links, selections, search, pictures, themes and marks.
+import { ALT, CTRL, SHIFT } from './browser.mjs'
+const near = (a, c, by = 14) => c.every((v, i) => Math.abs(a[i] - v) <= by)
+export default async ({ open, ok, draw }) => {
+  const p = await open(`/?theme=Blood%20Dark&draw=${draw}`, { width: 900, height: 640 }), { run, does, soon, find, click, hover, key, colour } = p
+  const picked = () => run('return term.selection()'), by = (at, x, y = 0) => [at[0] + x, at[1] + y]
+  const tip = async (at) => { await hover([800, 400]); await soon(`document.querySelector('.bt-tip').hidden`); await hover(at); await p.drawn(); return run(`const t = document.querySelector('.bt-tip'); return t.hidden ? '' : t.textContent`) }
+  await run(`window.went = []; window.open = (u) => went.push(u); window.copied = []; navigator.clipboard.writeText = async (t) => { copied.push(t) }; term.focus()`)
 
-  await run(`const e = document.getElementById('sample'); e.value = 'line'; e.onchange()`); await sleep(300)
-  await run(`term.write('\\r\\n\\r\\none two/three four\\r\\nfive six'); window.copied = []; navigator.clipboard.writeText = async (t) => { copied.push(t) }`); await sleep(200)
-  const c = await run(`const r = term.debug.pane.getBoundingClientRect(), s = term.debug.state(), h = parseFloat(getComputedStyle(term.element).getPropertyValue('--bt-h')), w = parseFloat(document.querySelector('.bt-cursor').style.width); return { x: r.x + parseFloat(getComputedStyle(term.element).getPropertyValue('--bt-pad-x')), y: r.y, w, h, row: s.cursorPlace - 1 }`)
-  const px = (row, col) => [c.x + (col + 0.5) * c.w, c.y + (c.row + row + 0.5) * c.h]
-  await mouse('mousePressed', ...px(0, 4)); await mouse('mouseMoved', ...px(0, 8)); await mouse('mouseMoved', ...px(1, 3)); await mouse('mouseReleased', ...px(1, 3))
-  ok('dragging selects', await run('return term.selection()') === 'two/three four\nfive', await run('return term.selection()'))
-  await key('C', 'KeyC', 67, 10); await sleep(100)
-  ok('Ctrl+Shift+C copies', JSON.stringify(await run('return copied')) === '["two/three four\\nfive"]', await run('return copied'))
-  ok('a mouse gets no handles', await run(`return document.querySelector('.bt-handle').hidden`))
-  await mouse('mousePressed', ...px(0, 6)); await mouse('mouseReleased', ...px(0, 6)); await mouse('mousePressed', ...px(0, 6), { clickCount: 2 }); await mouse('mouseReleased', ...px(0, 6), { clickCount: 2 })
-  ok('a double click selects a word', await run('return term.selection()') === 'two/three', await run('return term.selection()'))
-  await mouse('mousePressed', ...px(0, 6), { clickCount: 3 }); await mouse('mouseReleased', ...px(0, 6), { clickCount: 3 })
-  ok('a triple click selects a line', await run('return term.selection()') === 'one two/three four', await run('return term.selection()'))
-  await run(`term.write('\\x1b[?1000h\\x1b[?1006h')`); await sleep(100)
-  await mouse('mousePressed', ...px(0, 6)); await mouse('mouseReleased', ...px(0, 6)); await sleep(200)
-  ok('a program that asks gets the clicks', (await screen()).includes(`[<0;7;${c.row + 1}`) || /<0;7;\d+/.test(await screen()), await screen())
-  await run(`const e = document.getElementById('sample'); e.value = 'log'; e.onchange()`); await sleep(400)
-  const s0 = await run('return term.debug.pane.scrollTop')
-  await b.cmd('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 300, y: 300, deltaX: 0, deltaY: -400 }); await sleep(400)
-  ok('the wheel scrolls', s0 - await run('return term.debug.pane.scrollTop') > 200)
-  if (draw === 'gpu') {
-    const t = await (await fetch(`http://127.0.0.1:${b.port}/json/version`)).json(), w = new WebSocket(t.webSocketDebuggerUrl)
-    await new Promise((r) => { w.onopen = r }); w.send(JSON.stringify({ id: 1, method: 'Browser.crashGpuProcess' })); await sleep(2500); w.close()
-    ok('it draws again after the graphics process ended', await run(`const n = term.debug.stats.draws; term.write('x'); await new Promise((r) => setTimeout(r, 300)); return term.debug.stats.draws > n && !!term.painter && (term.painter !== 'gpu' || !!document.querySelector('.bt-canvas'))`), b.logs.slice(-4))
-    console.log('   then drawing with', await run('return term.painter'))
-  }
-  ok('nothing went wrong on the page', !b.logs.some((l) => /THROWN/.test(l)), b.logs.slice(0, 4))
-} catch (e) { ok(String(e).slice(0, 500), false, b.logs.slice(0, 4)) } finally { await b.close(); await sleep(400); server.kill(); await new Promise((r) => server.on('exit', r)) }
-ok('the throwaway folder is gone', folders() === had, { now: folders(), had })
-console.log(bad ? `${bad} BAD` : `all right with ${draw}`)
-process.exit(bad ? 1 : 0)
+  // Links
+  await does('links; echo "see (https://example.com/a_(b)?c=d)."')
+  ok('a marked link says where it leads', await tip(await find('where this lives', 3)) === 'https://github.com/luiscleto/bloodterm')
+  ok('a written one ends where its sentence goes on', await tip(await find('https://example', 5)) === 'https://example.com/a_(b)?c=d')
+  ok('text beside them is none', await tip(await find('see (https', 1)) === '')
+  await click(await find('https://example', 5)); await click(await find('src/main.blood', 2))
+  ok('a click opens it, and links of the page', await soon(`document.getElementById('note').textContent.includes('main.blood:12:3')`) && JSON.stringify(await run('return went')) === '["https://example.com/a_(b)?c=d"]', await run('return went'))
+  await p.drag([await find('https://example', 0), await find('https://example', 4)])
+  ok('dragging over a link selects and opens nothing', await picked() === 'https' && await run('return went.length') === 1, await picked())
+  await run(`term.write('\\x1b]8;;javascript:alert(1)\\x1b\\\\bad\\x1b]8;;\\x1b\\\\')`)
+  ok('an address that runs something is no link', await tip(await find('bad', 1)) === '')
+
+  // Selecting and copying
+  await key('c', CTRL); await does('cat poem.txt')
+  await p.drag([await find('a steady', 2), await find('a prompt', 7)])
+  ok('dragging selects, over rows', await picked() === 'steady pulse,\na prompt', await picked())
+  ok('a mouse gets no handles', !await p.middle('.bt-handle.first'))
+  await key('c', CTRL | SHIFT); ok('Ctrl+Shift+C copies', await soon(`copied.at(-1) === 'steady pulse,\\na prompt'`), await run('return copied'))
+  const word = await find('breath', 2)
+  await click(word); await click(word, { clickCount: 2 }); ok('a double click selects a word', await picked() === 'breath', await picked())
+  await click(word, { clickCount: 3 }); ok('a triple click selects a line', await picked() === 'a prompt, a breath, a line.', await picked())
+  await does('emoji')
+  const from = await find('12345'), to = [(await find('12345', 3))[0], (await find('Emoji:'))[1] - 16]
+  await p.drag([from, to], { modifiers: ALT })
+  ok('Alt and the mouse select a rectangle', (await picked()).trimEnd() === '1234\n漢字', await picked())
+  const at = await find('漢字漢字', 1)
+  await p.mouse('mousePressed', at, { button: 'right', buttons: 2 })
+  ok("the browser's menu gets the selection", await soon(`document.querySelector('.bt-typing.menu')?.value.startsWith('1234')`))
+  await p.mouse('mouseReleased', at, { button: 'right' }); await key('Escape')
+  await does('copy from a program'); ok('a program can copy', await soon(`copied.at(-1) === 'from a program'`))
+  await run(`navigator.clipboard.writeText = async () => { throw 1 }`); await does('copy later')
+  ok('if the browser refuses, a button asks', await soon(`!document.querySelector('.bt-ask').hidden`))
+  await run(`navigator.clipboard.writeText = async (t) => { copied.push(t) }`); await click(await p.middle('.bt-ask')); ok('and copies it', await soon(`copied.at(-1) === 'later'`))
+
+  // Search
+  await does('cat log.txt'); await run('term.focus()')
+  await key('f', CTRL | SHIFT); await p.type('error')
+  const told = () => run(`return document.querySelector('.bt-find output').value`)
+  await soon(`document.querySelector('.bt-find output').value.includes('/')`)
+  const [n, all] = (await told()).split('/').map(Number)
+  ok('Ctrl+Shift+F finds the newest', n === all && all > 5, [n, all])
+  for (let i = 0; i < 4; i++) await key('Enter')
+  await p.drawn()
+  ok('Enter goes up and shows the match', await told() === `${n - 4}/${all}` && await run(`const m = document.querySelector('.bt-match.now').getBoundingClientRect(), r = term.debug.pane.getBoundingClientRect(); return m.width > 30 && m.top >= r.top && m.bottom <= r.bottom`), await told())
+  const place = await run(`return document.querySelector('.bt-match.now').getBoundingClientRect().top`)
+  await run(`term.write('ERROR again\\r\\n'.repeat(20))`); await p.drawn()
+  ok('new output adds matches and moves nothing', await soon(`document.querySelector('.bt-find output').value.endsWith('/${all + 20}')`) && Math.abs(place - await run(`return document.querySelector('.bt-match.now').getBoundingClientRect().top`)) < 1, await told())
+  ok('matches are marked beside the scroll bar', await run(`const r = document.querySelector('.bt-ruler'), d = r.getContext('2d').getImageData(0, 0, r.width, r.height).data; return !r.hidden && d.some((x) => x)`))
+  await key('Escape')
+  ok('Escape closes it, clears the marks and gives the keyboard back', await soon(`document.querySelector('.bt-find').hidden && document.querySelector('.bt-ruler').hidden && !document.querySelector('.bt-match:not([hidden])') && document.activeElement.matches('.bt-typing')`))
+  const before = await run('return term.debug.pane.scrollTop')
+  await p.cmd('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 300, y: 300, deltaX: 0, deltaY: -400 })
+  ok('the wheel scrolls', await soon(`${before} - term.debug.pane.scrollTop > 200`))
+
+  // Pictures
+  await does('pictures'); await run('term.scrollPages(-9)')
+  const hue = async (what, at, right) => { let c; for (let i = 0; i < 20; i++) { c = await colour(at); if (right(c)) break } ok(what, right(c), c) }
+  const h = await run(`return parseFloat(getComputedStyle(term.element).getPropertyValue('--bt-h'))`), first = await find('Kitty protocol')
+  await hue('a picture is drawn in its cells', by(first, 8, h), ([r, g, b]) => r > 230 && g > 80 && b > 60 && b < 130)
+  await hue('and not beside them', by(first, 120, h), (c) => near(c, [15, 17, 22]))
+  await hue('one below the text shows behind it', by(await find('text on a picture'), 185), ([r, , b]) => near([r, b], [30, 140]))
+  const moving = by(await find('Moving:'), 72, h / 3), two = new Set()
+  for (let i = 0; i < 60 && two.size < 2; i++) two.add((await colour(moving)).join())
+  ok('one that moves, moves', two.size === 2, [...two])
+  await run('term.toLatest()'); await p.drawn()
+  const canvases = () => run(`return document.querySelectorAll('.bt-pictures canvas').length`), many = await canvases()
+  ok('placeholders become pictures, and are no text', many >= 4 && !(await p.text()).includes('\u{10eeee}'), many)
+  await run(`term.write('\\x1b_Ga=d,d=I,i=5\\x1b\\\\')`); await p.drawn(); ok('deleted pictures go', await canvases() < many)
+
+  // Marks, bell and progress
+  await does('true'); await run(`term.type('false'); term.key('Enter')`)
+  ok('a failed command is marked, and one that went well quietly', await soon(`document.querySelectorAll('.bt-mark.failed:not([hidden])').length === 1 && document.querySelectorAll('.bt-mark:not([hidden])').length === 2`))
+  await does('clear'); ok('clear takes old marks away', await soon(`document.querySelectorAll('.bt-mark:not([hidden])').length <= 1`))
+  await p.type('build'); await key('Enter')
+  ok('a build shows its progress', await soon(`!document.querySelector('.bt-progress').hidden && document.title.includes('%')`))
+  ok('rings when it fails, and progress goes', await soon(`document.querySelector('.bt-bell').classList.contains('rung') && document.querySelector('.bt-progress').hidden`, 6000))
+  const trail = (to) => run(`let seen = false; const el = document.querySelector('.bt-trail'), t0 = performance.now(); term.write(${JSON.stringify(to)}); while (performance.now() - t0 < 450) { seen ||= !el.hidden; await new Promise(requestAnimationFrame) } return [seen, el.hidden]`)
+  ok('a jump leaves a trail that ends soon', (await trail('\x1b[3;60H')).join() === 'true,true')
+  ok('typing leaves none', !(await trail('x'))[0])
+  await p.media({ 'prefers-reduced-motion': 'reduce' }); ok('nor does anything for who wants calm', !(await trail('\x1b[20;5H'))[0])
+
+  // Colours
+  await run(`term.write('\\x1bc\\x1b]11;#204060\\x07')`); const spot = await p.cell(10, 30)
+  await hue('a program changes the background', spot, (c) => near(c, [32, 64, 96]))
+  await run(`term.write('\\x1b]111\\x07\\x1b[?5h')`); await hue('and reverses the screen', spot, (c) => near(c, [224, 228, 235])); await run(`term.write('\\x1bc')`)
+  const choose = (v) => run(`const e = document.getElementById('theme'); e.value = '${v}'; e.onchange()`)
+  await choose('auto'); await p.media({ 'prefers-color-scheme': 'light' })
+  ok('it can follow the system to light', await soon(`term.theme.name === 'Blood Light'`)); await hue('and shows it', spot, (c) => near(c, [250, 251, 253]))
+  await p.media({ 'prefers-color-scheme': 'dark' }); ok('and back to dark', await soon(`term.theme.name === 'Blood'`))
+  await run(`const d = new DataTransfer(); d.items.add(new File(['background = 101010\\nforeground=#eeeeee\\npalette = 1=#ff0000\\n'], 'mine')); dispatchEvent(new DragEvent('drop', { dataTransfer: d, cancelable: true }))`)
+  ok("Ghostty's theme files can be dropped on it", await soon(`getComputedStyle(term.element).getPropertyValue('--bt-base') === '#101010'`)); await hue('and colour it', spot, (c) => near(c, [16, 16, 16], 3))
+}

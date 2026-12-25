@@ -6,14 +6,14 @@ import { HOME, makeFiles } from './files.js'
 import { mines } from './mines.js'
 import { rain } from './rain.js'
 import { themePicker } from './picker.js'
-import { SAMPLES, busyFrame, dropArt, log, pager } from './samples.js'
+import { busyFrame, colours, dropArt, emoji, log, pager, pictures, recorded } from './samples.js'
 
 const bold = (s) => `\x1b[1m${s}\x1b[0m`, grey = (s) => `\x1b[90m${s}\x1b[0m`, red = (s) => `\x1b[31m${s}\x1b[0m`, blue = (s) => `\x1b[1;34m${s}\x1b[0m`
 const link = (uri, text) => `\x1b]8;;${uri}\x1b\\${text}\x1b]8;;\x1b\\`
 const LEAVE = '\x1b[?1000l\x1b[?1006l\x1b[?1049l\x1b[?25h\x1b[0m'
 const REPO = 'https://github.com/luiscleto/bloodterm'
 // What the buttons offer first, in this order, until it was tried.
-const TOUR = ['help', 'mines', 'theme', 'rain', 'pictures', 'cat touch.txt', 'emoji', 'nvim', 'top', 'bench', 'build', 'colors', 'links', 'less log.txt']
+const TOUR = ['help', 'mines', 'theme', 'rain', 'pictures', 'cat touch.txt', 'emoji', 'nvim', 'top', 'bench', 'build', 'colors', 'links', 'tail -f log.txt', 'less log.txt']
 
 class Failure extends Error { constructor(text, code = 1) { super(text); this.code = code } }
 const fail = (text, code) => { throw new Failure(text, code) }
@@ -65,7 +65,6 @@ export function shell(term, host) {
     }
     return `${s}\n${red('Files')}\n${wrap(FILE_NAMES.join(', '), term.size.cols - 2).map((r) => `  ${r}\n`).join('')}\n${grey(wrapped('Tab completes, the arrows recall, | > ; && work.'))}`
   }
-  const sample = (name) => () => { const now = SAMPLES[name][1](term); return now?.input ? now : '' }
   const COMMANDS = {
     __proto__: null,
     help,
@@ -80,6 +79,13 @@ export function shell(term, host) {
     pwd: () => `${place}\n`,
     cat: (args, before) => { const text = input(args, before); return args.length === 1 && /\.txt$/.test(args[0]) && args[0] !== 'log.txt' ? wrapped(text) : text },
     less(args, before) { const text = input(args, before); return (end) => pager(term, () => wrap(text, term.size.cols), end) },
+    tail(args, before) {
+      const text = input(args.filter((a) => a[0] !== '-'), before)
+      if (!args.includes('-f')) return `${text.replace(/\n$/, '').split('\n').slice(-10).join('\n')}\n`
+      // Only the log goes on.
+      let n = 400
+      return () => { say(text.split('\n').slice(-11).join('\n')); return { inline: true, hints: () => [['stop', '\x03']], tick() { if (args.at(-1).endsWith('log.txt')) { say(log(1, n)); n++ } } } }
+    },
     echo: (args) => `${args.join(' ')}\n`,
     grep([what, ...files], before) {
       if (!what) fail('what to look for?')
@@ -117,7 +123,7 @@ export function shell(term, host) {
       return got === want ? `This is drawn ${got === 'gpu' ? 'by WebGPU' : 'as page text'} now.\n` : 'This browser has no WebGPU here, so it stays page text.\n'
     },
     copy(args, before) { const text = args.join(' ') || (before ?? '').trimEnd(); if (!text) fail('what to copy?'); return `\x1b]52;c;${btoa(String.fromCharCode(...new TextEncoder().encode(text.slice(0, 50000))))}\x07Sent to your clipboard.\n` },
-    colors: sample('colours'), emoji: sample('wide'), pictures: sample('pictures'),
+    colors: colours, emoji, pictures,
     links: () => `A program's own: ${link(REPO, 'where this lives')}\nOne in the text: https://cleto.dev/bloodsweeper/\nOne of this page: src/main.blood:12:3\n${grey('Tap one, or point at it.')}\n`,
     keys: () => (end) => { term.write(grey('Shows what each key sends. Ctrl+C ends it.\r\n')); return { inline: true, hints: () => [['stop', '\x03']], input: (data) => term.write(`${JSON.stringify(data).slice(1, -1).replace(/\\u001b/g, 'ESC ')}\r\n`) } },
     mines: () => (end) => mines(term, end), rain: () => (end) => rain(term, end),
@@ -127,7 +133,7 @@ export function shell(term, host) {
       term.write('\x1b[?1049h\x1b[?25l'); draw()
       return { tick: draw, size: draw, hints: () => [['quit', 'q']], input: (data) => { if (/q/.test(data)) end() } }
     },
-    nvim: () => async (end) => { const now = await SAMPLES.nvim[1](term); return { ...now, size() {}, stop() { now.stop(); term.write('\x1bc') }, hints: () => [['quit', 'q']], input: (data) => { if (/q/.test(data)) end(0, grey('That was a recording of a real session.\n')) } } },
+    nvim: () => async (end) => { const now = await recorded(term); return { ...now, size() {}, stop() { now.stop(); term.write('\x1bc') }, hints: () => [['quit', 'q']], input: (data) => { if (/q/.test(data)) end(0, grey('That was a recording of a real session.\n')) } } },
     async bench() {
       const mega = 8, chunk = log(2000), times = Math.ceil(mega * 1e6 / chunk.length), from = performance.now()
       for (let i = 0; i < times; i++) term.write(chunk)
@@ -162,7 +168,7 @@ export function shell(term, host) {
     pictures: 'Kitty and Sixel pictures', emoji: 'wide characters and emoji', colors: 'colours, lines and styles', links: 'three kinds of links', build: 'progress, a bell and a failure', bench: 'how fast it reads', painter: 'WebGPU or page text', copy: 'puts words into your clipboard', keys: 'shows what keys send',
   }
   const GROUPS = [['Play', ['mines', 'rain', 'theme', 'nvim', 'top']], ['Look', ['pictures', 'emoji', 'colors', 'links', 'build', 'bench', 'painter', 'copy', 'keys']]]
-  const FILE_NAMES = ['ls', 'cat', 'less', 'cd', 'pwd', 'grep', 'head', 'sort', 'wc', 'echo', 'mkdir', 'rm', 'history', 'clear']
+  const FILE_NAMES = ['ls', 'cat', 'less', 'cd', 'pwd', 'grep', 'head', 'tail', 'sort', 'wc', 'echo', 'mkdir', 'rm', 'history', 'clear']
 
   // ---- Running a line
   const say = (text) => { if (text) term.write(text.replace(/\r?\n/g, '\r\n')) }
@@ -206,7 +212,7 @@ export function shell(term, host) {
       say(words); ok(result)
     }
     // What is typed before it has started is lost, except Ctrl+C.
-    program = { input() {}, end, inline: true }
+    program = { input() {}, end, inline: true, starting: true }
     void Promise.resolve(open(end)).then((now) => {
       if (ended) { now?.stop?.(); return }
       program = { ...now, end }
@@ -253,7 +259,7 @@ export function shell(term, host) {
     if (!(dir instanceof Map)) return { from: last, options: [] }
     return { from: last, options: [...dir].filter(([n]) => n.startsWith(part.slice(cut)) && (n[0] !== '.' || part[cut] === '.')).map(([n, v]) => part.slice(0, cut) + n + (v instanceof Map ? '/' : '')).sort() }
   }
-  const FILES = new Set(['ls', 'cd', 'cat', 'less', 'grep', 'head', 'sort', 'wc', 'rm', 'mkdir', 'echo'])
+  const FILES = new Set(['ls', 'cd', 'cat', 'less', 'grep', 'head', 'tail', 'sort', 'wc', 'rm', 'mkdir', 'echo'])
   // Known commands bright, unknown ones red, quotes and signs in their own colours.
   const paint = (text) => {
     let first = true
@@ -294,6 +300,8 @@ export function shell(term, host) {
   return {
     input: take,
     size() { if (program) program.size?.(); else if (!busy) editor.size() },
+    // What it is doing: 'line' while one can type, 'program', or 'busy'.
+    get state() { return program && !program.starting ? 'program' : busy ? 'busy' : 'line' },
     // What is typed so far.
     get line() { return editor.text },
     // Only programs that move have one.

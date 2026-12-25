@@ -123,12 +123,23 @@ Every row has a place, counted from the first row there ever was. It stays the s
 `web/bloodterm.wasm` is in the repository. To build it: `./build.sh`, with Blood 0.0.23 and `wasm-ld`.
 
 ```sh
-blood test term                # unit tests for the core, no browser
-test/all.sh                    # everything, about 10 minutes, one browser at a time
-test/run.sh touch.mjs gpu      # one browser suite: gpu or rows (none also works for touch.mjs)
-test/run.sh play.mjs gpu       # the demo's shell, used on a phone
-node test/desk.mjs gpu         # desktop + live shell suite (starts its own server)
+blood test term                    # the core alone, 2 seconds
+node test/run.mjs                  # the page in Chromium, half a minute, with and without WebGPU
+node test/run.mjs phone shell      # only these; --gpu or --rows for one of the two
 ```
+
+The browser tests use the demo page as a person does: with fingers, a keyboard and a mouse. They need Node and Chromium, and nothing to install.
+
+| `test/` | |
+|---|---|
+| `phone.mjs` | fingers, a phone's keyboard, selecting, links, programs, a screen reader |
+| `desk.mjs` | mouse, keyboard, search, other languages' input |
+| `shell.mjs`, `games.mjs` | the demo's shell and what runs in it |
+| `live.mjs` | a real shell behind a WebSocket |
+| `host.mjs` | what a page can ask of the terminal, and what it is told |
+| `harm.mjs`, `crash.mjs` | hostile output, floods, a graphics card that goes away |
+| `rest.mjs` | nothing is drawn while nothing happens |
+| `measure/` | speed, not run by default: `node test/measure/bench.mjs URL gpu` |
 
 The diagrams come from `docs/*.mmd`; `docs/render.mjs` says how.
 

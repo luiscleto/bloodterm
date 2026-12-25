@@ -23,6 +23,9 @@ pub struct Term {
     fling: Fling
     /// The last row a screen reader was told about, counted as `place` counts.
     told: u64
+    /// The screen's first row at that time, and its text.
+    told_top: u64
+    told_text: std.bytes.Bytes
     /// Character groups whose width in the page's font is exactly one cell. See `is_plain`.
     even: u32
     queue: Vec<vt.Event>
@@ -51,7 +54,7 @@ pub fn Term.new(cols: u64, rows: u64, lines: u64) -> Term {
     t.modes.grapheme_cluster = true
     Term {
         t, said: std.bytes.Bytes.new(), events: std.bytes.Bytes.new(), news: std.bytes.Bytes.new(), glyphs: Glyphs.new()
-        slots: Vec.new<vt.RowKey>(), slot_cols: 0, fling: Fling.new(), told: 0, even: 0, queue: Vec.new<vt.Event>()
+        slots: Vec.new<vt.RowKey>(), slot_cols: 0, fling: Fling.new(), told: 0, told_top: 0, told_text: std.bytes.Bytes.new(), even: 0, queue: Vec.new<vt.Event>()
         looks: 0, reversed: false, contrast: 10, found: Vec.new<Found>(), note_title: "", note_body: "", cell_w: 0, cell_h: 0, lines
     }
 }
@@ -134,7 +137,7 @@ pub fn Term.resize(mut s: Term, cols: u64, rows: u64, place: u64) -> u64 {
         }
     }
     if lent { s.unpick() }
-    s.told = s.cursor_place()
+    s.told_until_here()
     s.collect()
     now
 }

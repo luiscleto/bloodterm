@@ -1,5 +1,5 @@
-// What the demo shows. Each sample gets the terminal and returns { input, size, tick, stop }.
-// All of it is made here from fixed rules, except "A real Neovim session", which was recorded.
+// What the shell's commands show. All of it is made here from fixed rules, except the Neovim session,
+// which was recorded.
 const words = 'request cache worker queue index parser socket buffer render layout commit thread signal vector module packet stream header schema cursor'.split(' ')
 const random = (seed) => () => (seed = (seed * 48271) % 2147483647) / 2147483647
 const levels = ['\x1b[32mINFO \x1b[0m', '\x1b[36mDEBUG\x1b[0m', '\x1b[33mWARN \x1b[0m', '\x1b[1;31mERROR\x1b[0m']
@@ -27,7 +27,7 @@ export const busyFrame = (n, cols, rows) => {
   return s + '\x1b[?2026l'
 }
 
-const colours = () => {
+export const colours = () => {
   let s = ''
   for (let i = 0; i < 16; i++) s += `\x1b[48;5;${i}m ${String(i).padStart(2)} \x1b[0m${i % 8 === 7 ? '\r\n' : ''}`
   s += '\r\n'
@@ -40,17 +40,16 @@ const colours = () => {
   s += '┌──────────┬─────┐\r\n│ \x1b[32mlines\x1b[0m    │  ok │\r\n├──────────┼─────┤\r\n│ ╔══╗ ╭─╮ │ ░▒▓ │\r\n│ ╚══╝ ╰─╯ │ ▖▚▟ │\r\n└──────────┴─────┘\r\n'
   return s
 }
-const wide = () => `日本語の端末 と 半角ｶﾅ\r\n中文終端機：你好，世界！\r\n한국어 터미널 안녕하세요\r\n|12345678901234567890|\r\n|漢字漢字漢字漢字漢字|  ← same width\r\n\r\nEmoji: 👍 👍🏽 🎉 ❤️ 🇵🇹 👩‍💻 👨‍👩‍👧 1️⃣\r\n|👍👍👍👍👍👍👍👍👍👍|  ← same width\r\n\r\nAccents: é (one) é (two) ñ ü ç ő ł ß\r\nαβγδε жзийк עברית العربية हिन्दी ไทย\r\nSymbols: → ⇒ ✓ ✗ ● ★ … “quotes” €£¥\r\n\r\n${'混ぜた text と emoji 🎈 wraps at the edge 折り返し '.repeat(4)}\r\n`
+export const emoji = () => `日本語の端末 と 半角ｶﾅ\r\n中文終端機：你好，世界！\r\n한국어 터미널 안녕하세요\r\n|12345678901234567890|\r\n|漢字漢字漢字漢字漢字|  ← same width\r\n\r\nEmoji: 👍 👍🏽 🎉 ❤️ 🇵🇹 👩‍💻 👨‍👩‍👧 1️⃣\r\n|👍👍👍👍👍👍👍👍👍👍|  ← same width\r\n\r\nAccents: é (one) é (two) ñ ü ç ő ł ß\r\nαβγδε жзийк עברית العربية हिन्दी ไทย\r\nSymbols: → ⇒ ✓ ✗ ● ★ … “quotes” €£¥\r\n\r\n${'混ぜた text と emoji 🎈 wraps at the edge 折り返し '.repeat(4)}\r\n`
 
 // A pager: it has the whole screen, and scrolls by arrow keys, as `less` and many others do.
-const PAGES = () => Array.from({ length: 400 }, (_, i) => `${String(i + 1).padStart(4)}  ${words[i % 20]} ${words[(i * 7) % 20]} ${words[(i * 3) % 20]}${i % 10 ? '' : `  \x1b[1;33m== part ${i / 10 + 1} ==\x1b[0m`}`)
-export const pager = (term, make = PAGES, end) => {
+export const pager = (term, make, end) => {
   let top = 0, lines = make()
   const draw = () => {
     const { cols, rows } = term.size
     let s = '\x1b[?2026h\x1b[H'
     for (let y = 0; y < rows - 1; y++) s += `${lines[top + y] ?? '~'}\x1b[K\r\n`
-    term.write(`${s}\x1b[7m${` line ${top + 1} of ${lines.length}: swipe, wheel or arrow keys${end ? ', q' : ''} `.slice(0, cols)}\x1b[0m\x1b[K\x1b[?2026l`)
+    term.write(`${s}\x1b[7m${` line ${top + 1} of ${lines.length}: swipe, wheel or arrow keys, q `.slice(0, cols)}\x1b[0m\x1b[K\x1b[?2026l`)
   }
   term.write('\x1b[?1049h\x1b[?1007h\x1b[?25l')
   draw()
@@ -59,7 +58,7 @@ export const pager = (term, make = PAGES, end) => {
     size() { lines = make(); top = Math.min(top, lines.length - 1); draw() },
     hints: () => [['quit', 'q'], ['top', 'g'], ['end', 'G']],
     input(text) {
-      if (end && /q|\x1b$/.test(text)) return end()
+      if (/q|\x1b$/.test(text)) return end()
       if (/g/i.test(text)) { top = text.includes('G') ? Math.max(0, lines.length - term.size.rows + 1) : 0; draw() }
       const go = (text.match(/\x1b\[B|\x1bOB|j/g)?.length ?? 0) - (text.match(/\x1b\[A|\x1bOA|k/g)?.length ?? 0)
       const next = Math.max(0, Math.min(lines.length - 1, top + go))
@@ -68,29 +67,7 @@ export const pager = (term, make = PAGES, end) => {
   }
 }
 
-// A line to type on. It repeats what it gets, and shows which bytes those were.
-const line = (term) => {
-  let text = ''
-  const prompt = '\x1b[1;32mtype\x1b[0m \x1b[34m›\x1b[0m '
-  term.write(`Try dead keys, 日本語, 中文, emoji, paste and Backspace. Enter shows the bytes.\r\n\x1b[?2004h${prompt}`)
-  const split = new Intl.Segmenter()
-  return {
-    input(data) {
-      for (const part of data.match(/\x1b\[200~[^]*?\x1b\[201~|\x1b\[[0-9;]*[A-Za-z~]|\x1bO.|\x1b.|[\x00-\x1f\x7f]|[^\x00-\x1f\x7f]+/gu) ?? []) {
-        if (part === '\r') {
-          const bytes = [...new TextEncoder().encode(text)].map((b) => b.toString(16).padStart(2, '0')).join(' ')
-          term.write(`\r\n\x1b[2m${bytes || '(nothing)'}\x1b[0m\r\n${prompt}`); text = ''
-        } else if (part === '\x7f') text = [...split.segment(text)].slice(0, -1).map((s) => s.segment).join('')
-        else if (part.startsWith('\x1b[200~')) text += part.slice(6, -6).replace(/\r/g, ' ')
-        else if (part < ' ' || part[0] === '\x1b') { term.write(`\r\x1b[K\x1b[33mkey ${JSON.stringify(part).slice(1, -1)}\x1b[0m\r\n`) }
-        else text += part
-        if (part !== '\r') term.write(`\r\x1b[J${prompt}${text}`)
-      }
-    },
-  }
-}
-
-const recorded = async (term) => {
+export const recorded = async (term) => {
   const { cols, rows, steps } = await (await fetch(new URL('nvim.json', import.meta.url))).json()
   let stopped = false
   // It was recorded at this size, so it is shown at this size, whatever fits.
@@ -118,7 +95,7 @@ const kitty = (keys, bytes) => {
 }
 const paintDots = (w, h, dot) => { const b = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) b.set(dot(x / w, y / h), (y * w + x) * 4); return b }
 const sunset = (x, y) => { const d = Math.hypot(x - 0.5, (y - 0.62) * 0.6); return y > 0.62 ? [20 + 60 * Math.abs(Math.sin(y * 90 + x * 6)), 30, 70, 255] : d < 0.13 ? [255, 214, 120, 255] : [255 - y * 60, 90 + y * 130, 110 - y * 40, 255] }
-const pictures = () => {
+export const pictures = () => {
   let s = 'Kitty protocol, 12 by 6 cells:\r\n' + kitty('a=T,f=32,s=192,v=128,c=12,r=6,i=1,q=2', paintDots(192, 128, sunset)) + '\r\n\r\n'
   s += 'Below the text:\r\n\x1b7' + kitty('a=T,f=32,s=64,v=32,c=24,r=2,z=-1,C=1,i=2,q=2', paintDots(64, 32, (x) => [30, 60 + x * 80, 140, 255])) + '\x1b8text on a picture\r\nand a second row\r\n\r\n'
   s += 'Moving: ' + kitty('a=T,f=32,s=32,v=32,c=4,r=2,C=1,i=3,q=2', paintDots(32, 32, (x, y) => (x < 0.5) === (y < 0.5) ? [240, 90, 90, 255] : [40, 40, 60, 255]))
@@ -128,16 +105,6 @@ const pictures = () => {
   for (const row of ['\u0305', '\u030d', '\u030e', '\u0310']) s += `\x1b[38;5;5m\u{10eeee}${row}\u0305${'\u{10eeee}'.repeat(7)}\x1b[0m\r\n`
   return s
 }
-// What shells and programs tell a terminal beside text.
-const extras = (term) => {
-  const link = (uri, text) => `\x1b]8;;${uri}\x1b\\${text}\x1b]8;;\x1b\\`
-  term.write(`${link('https://example.com/marked', 'A marked link')} and a written one: (https://example.com/a_(b)?c=d).\r\nBarely readable: \x1b[38;5;236;48;5;234m dark on dark \x1b[0m\r\n\r\n`)
-  for (const [cmd, out, code] of [['ls', 'notes.txt  src/main.js:12:3', 0], ['make', 'src/main.js:12:3: error: this is only a demo', 2], ['true', '', 0]])
-    term.write(`\x1b]133;A\x07\x1b[1;32m$\x1b[0m \x1b]133;B\x07${cmd}\r\n\x1b]133;C\x07${out && `${out}\r\n`}\x1b]133;D;${code}\x07`)
-  term.write('\x1b]133;A\x07\x1b[1;32m$\x1b[0m \x1b]9;4;1;40\x07\x1b]777;notify;Demo;A program sent this.\x07')
-  return {}
-}
-
 // The drop of Blood's logo as half blocks: two dots a character.
 export const dropArt = (ground, tall) => {
   const wide = Math.round(tall * 0.76), g = [ground >> 16, ground >> 8 & 255, ground & 255], rows = []
@@ -162,22 +129,4 @@ export const dropArt = (ground, tall) => {
     rows.push(s)
   }
   return { rows, wide }
-}
-
-export const SAMPLES = {
-  log: ['Long log', (term) => { term.write(log(9990)); return {} }],
-  busy: ['Busy program', (term) => {
-    term.write('\x1b[?1049h\x1b[?25l')
-    let n = 0
-    const draw = () => { const { cols, rows } = term.size; term.write(busyFrame(n++, cols, rows)) }
-    draw()
-    return { tick: draw, size: draw }
-  }],
-  colours: ['Colours, lines', (term) => { term.write(colours()); return {} }],
-  wide: ['Wide characters', (term) => { term.write(wide()); return {} }],
-  pager: ['Pager', pager],
-  line: ['Typing', line],
-  pictures: ['Pictures', (term) => { term.write(pictures()); return {} }],
-  extras: ['Links, prompts', extras],
-  nvim: ['Neovim', recorded],
 }

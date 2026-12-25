@@ -5,6 +5,11 @@ import { KEY } from './core.js'
 
 // Something for a phone's Backspace to delete: an empty box reports nothing.
 const FILLER = '  '
+// The box forgets a line that got longer than this, at a space.
+const LONGEST = 500
+const graphemes = new Intl.Segmenter()
+// These alone change nothing.
+const HOLDS = /^(Shift|Control|Alt|AltGraph|Meta|CapsLock|Fn)$/
 
 export function typing(t) {
   const { o, core, layout } = t, { stage, pane } = t.el, mac = /Mac|iP(hone|ad|od)/.test(navigator.platform)
@@ -14,17 +19,36 @@ export function typing(t) {
   let isComposing = false, buttons = 0, menu = false
   composing.hidden = true
 
-  const reset = () => { if (!isComposing) { box.value = FILLER; box.setSelectionRange(FILLER.length, FILLER.length) } }
-  const resetSoon = t.timer()
+  // The box keeps what was typed since the last key that moved elsewhere, because a phone's keyboard
+  // goes back to it: a tapped suggestion replaces the last word. `known` is the part that was sent.
+  let known = FILLER
+  const reset = () => { if (!isComposing) { box.value = known = FILLER; box.setSelectionRange(known.length, known.length) } }
+  const takeSoon = t.timer()
   const hold = (bits) => { if (bits !== buttons) { buttons = bits; o.onModifiers?.(bits) } }
   const typed = () => { t.overlay.active(); layout.follow = true; t.select.clear(); t.flush() }
   const send = (text) => {
     if (!text || o.readOnly) return
-    if (buttons && [...text].length === 1) { const k = buttons; hold(0); core.key(text, k) } else core.typed(text)
+    if (buttons && [...text].length === 1) { const k = buttons; hold(0); core.key(text, k); reset() } else core.typed(text)
     typed()
   }
-  const press = (name, k = 0, action = KEY.press) => { const took = !o.readOnly && core.key(name, k, action); if (took) typed(); return took }
-  const paste = (text) => { if (text && !o.readOnly) { core.paste(text); typed() } }
+  const strike = (name, k, action) => { const took = !o.readOnly && core.key(name, k, action); if (took) typed(); return took }
+  // Sends how the box differs from what is known: first Backspaces, then text.
+  const take = () => {
+    const now = box.value
+    let same = 0
+    while (same < known.length && known[same] === now[same]) same++
+    // Not through the middle of a character that takes two units.
+    if (same && /[\ud800-\udbff]/.test(known[same - 1])) same--
+    const gone = [...graphemes.segment(known.slice(same))].length, more = now.slice(same)
+    known = now
+    for (let i = 0; i < gone; i++) strike('Backspace', 0, KEY.press)
+    send(more)
+    if (o.readOnly || same < FILLER.length || (known.length > LONGEST && known.endsWith(' '))) reset()
+  }
+  // Before anything else than typing: what is being composed counts as typed, and the box starts anew.
+  const finish = () => { if (isComposing) { isComposing = false; composing.hidden = true; take() } reset() }
+  const press = (name, k = 0, action = KEY.press) => { if (!HOLDS.test(name)) finish(); return strike(name, k, action) }
+  const paste = (text) => { finish(); if (text && !o.readOnly) { core.paste(text); typed() } }
   // Other keyboards still work without the one on the screen.
   const setKeyboard = () => { box.inputMode = o.touchKeyboard ? '' : 'none' }
   const focus = () => box.focus({ preventScroll: true })
@@ -53,7 +77,10 @@ export function typing(t) {
   // program that wants every key as a key (Kitty's protocol) gets them as keys.
   const comesAsText = (e, k) => {
     if (e.key === 'Dead' || e.key === 'Unidentified' || e.key === 'Process') return true
-    if (e.key.length > 1 || core.state().wantsEveryKey) return false
+    if (core.state().wantsEveryKey) return false
+    // It changes the box, so the box has to see it.
+    if (e.key === 'Backspace') return !k && !buttons
+    if (e.key.length > 1) return false
     // On macOS, Option (Alt) composes characters, so let it arrive as text unless Ctrl is also held.
     return !(k & (CTRL | ALT)) || e.getModifierState('AltGraph') || (mac && !(k & CTRL))
   }
@@ -73,47 +100,45 @@ export function typing(t) {
     if (core.state().wantsReleases && !isComposing && !o.readOnly && o.onKey?.(e) !== false && core.key(e.key, held(e), KEY.release)) t.flush()
   })
 
-  const input = (kind, data) => {
-    if (kind === 'deleteContentBackward') press('Backspace')
-    else if (kind === 'deleteWordBackward') send('\x17')
-    else if (kind === 'deleteSoftLineBackward' || kind === 'deleteHardLineBackward') send('\x15')
+  // What isn't text for the box. Returns whether it was that.
+  const special = (kind, data) => {
+    if (kind === 'deleteWordBackward') { finish(); send('\x17') }
+    else if (kind === 'deleteSoftLineBackward' || kind === 'deleteHardLineBackward') { finish(); send('\x15') }
     else if (kind === 'deleteContentForward') press('Delete')
     else if (kind === 'insertLineBreak' || kind === 'insertParagraph') press('Enter')
     else if (kind === 'insertFromPaste' || kind === 'insertFromDrop') paste(data)
-    else if (kind.startsWith('insert') && data) send(data)
+    else return false
+    return true
   }
-  // What can't be stopped here has changed the box by the time of `input`.
   t.listen(box, 'beforeinput', (e) => {
-    if (e.isComposing || isComposing || !e.cancelable || /Composition/.test(e.inputType)) return
-    e.preventDefault()
-    input(e.inputType, e.data ?? e.dataTransfer?.getData('text/plain'))
+    if (e.isComposing || isComposing || !e.cancelable) return
+    if (special(e.inputType, e.dataTransfer?.getData('text/plain') ?? e.data)) e.preventDefault()
   })
-  t.listen(box, 'input', (e) => {
-    if (e.isComposing || isComposing) return
-    if (!/Composition/.test(e.inputType ?? '')) input(e.inputType ?? '', e.data)
-    reset()
-  })
+  // With Ctrl or Alt held by a button, a letter counts at once, also from a keyboard that composes words.
+  t.listen(box, 'input', (e) => { if (!isComposing) take(); else if (buttons) finish() })
   t.listen(box, 'compositionstart', () => { isComposing = true; composing.textContent = ''; composing.hidden = false; layout.toLatest() })
   t.listen(box, 'compositionupdate', (e) => { composing.textContent = e.data })
-  t.listen(box, 'compositionend', (e) => {
+  t.listen(box, 'compositionend', () => {
     isComposing = false
     composing.hidden = true
-    send(e.data)
-    // The browser still writes into the box after this event.
-    resetSoon.set(reset, 0)
+    take()
+    // Some browsers write into the box only after this event.
+    takeSoon.set(() => { if (!isComposing) take() }, 0)
   })
   t.listen(box, 'paste', (e) => { e.preventDefault(); paste(e.clipboardData.getData('text/plain')); typer.endMenu() })
   t.listen(box, 'copy', (e) => { if (!byHand && core.state().hasPick) { e.clipboardData.setData('text/plain', core.picked()); e.preventDefault() } })
   t.listen(box, 'focus blur', (e) => {
     core.focused(e.type === 'focus')
-    if (e.type === 'blur') { isComposing = false; composing.hidden = true }
+    if (e.type === 'blur') { isComposing = false; composing.hidden = true; if (!menu) reset() }
     t.flush()
     o.onFocus?.(e.type === 'focus')
   })
 
   let byHand = false
   const typer = {
-    send, press, paste, focus, hold, setKeyboard,
+    press, paste, focus, setKeyboard,
+    send(text) { finish(); send(text) },
+    hold(bits) { if (bits) finish(); hold(bits) },
     get modifiers() { return buttons },
     get focused() { return document.activeElement === box },
     get menu() { return menu },

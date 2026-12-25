@@ -45,7 +45,11 @@ export function touch(t) {
   t.listen(pane, 'touchmove', (e) => {
     if (!finger) return
     const { clientX: x, clientY: y } = e.touches[0]
-    if (!finger.moved && Math.hypot(x - finger.x, y - finger.y) > STILL) { finger.moved = true; press.clear() }
+    if (!finger.moved && Math.hypot(x - finger.x, y - finger.y) > STILL) {
+      finger.moved = true; press.clear()
+      // A program wider than the view is moved sideways by the browser.
+      if (Math.abs(x - finger.x) > Math.abs(y - finger.y) && pane.scrollWidth > pane.clientWidth + 1) finger.own = false
+    }
     if (finger.picking) {
       e.preventDefault()
       if (finger.moved) t.select.dragTo(x, y)

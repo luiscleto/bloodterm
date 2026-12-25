@@ -149,6 +149,25 @@ test "a screen reader hears new rows, not the typed one, and a flood only in sho
     assert(std.text.from_utf8_lossy(b.view_of()) == "47 more\nrow 47\nrow 48\nrow 49\n")
 }
 
+test "a screen reader hears what follows a cleared screen, and no row twice" {
+    let s = Term.new(20, 6, 30)
+    let b = std.bytes.Bytes.new()
+    s.write("$$ a\r\nb\r\nc\r\n$$ ")
+    s.push_news("$$n more", mut b)
+    b.clear()
+    s.write("\x1b[H\x1b[2J\x1b[3J$$ d\r\nnew\r\n$$ ")
+    s.push_news("$$n more", mut b)
+    assert(std.text.from_utf8_lossy(b.view_of()) == "$$ d\nnew\n$$\n")
+    b.clear()
+    s.write("x\r\n1\r\n2")
+    s.push_news("$$n more", mut b)
+    b.clear()
+    // A program that draws its own rows anew.
+    s.write("\x1b[1A\r\x1b[J1")
+    s.push_news("$$n more", mut b)
+    assert(b.len() == 0)
+}
+
 /// Programs' output of every kind, from a seed.
 priv fn noise(mut seed: u64) -> str {
     seed = (seed * 48271) % 2147483647

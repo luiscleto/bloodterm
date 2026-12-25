@@ -10,13 +10,14 @@ priv const TAIL: u64 = 3
 pub fn Term.push_news(mut s: Term, more: str, mut o: std.bytes.Bytes) {
     if s.t.is_alt_screen() { return }
     let now = s.cursor_place()
-    if now <= s.told {
-        // The screen was cleared.
-        s.told = now
+    let cleared = s.was_cleared()
+    if now <= s.told && !cleared {
+        s.told_until_here()
         return
     }
-    let from = std.num.max(s.told + 1, s.dropped())
-    s.told = now
+    let first = if cleared { s.dropped() + s.t.scrollback_len() } else { s.told + 1 }
+    let from = std.num.max(first, s.dropped())
+    s.told_until_here()
     if now + 1 - from > MOST {
         o.push_str(more.replace("$$n", "${now + 1 - from - TAIL}"))
         o.push_byte('\n')
@@ -27,4 +28,22 @@ pub fn Term.push_news(mut s: Term, more: str, mut o: std.bytes.Bytes) {
         s.push_line(y, mut o)
         if o.len() > n { o.push_byte('\n') }
     }
+}
+
+pub fn Term.told_until_here(mut s: Term) {
+    s.told = s.cursor_place()
+    s.told_top = s.dropped() + s.t.scrollback_len()
+    let text = std.bytes.Bytes.new()
+    s.push_line(s.told_top, mut text)
+    s.told_text = text
+}
+
+/// Whether the screen was cleared since the last call: then its first row changed. A program that
+/// goes up to draw its own rows anew leaves that one alone. The row a person types on doesn't count.
+priv fn Term.was_cleared(s: Term) -> bool {
+    if s.told == s.told_top { return false }
+    if s.told_top < s.dropped() { return false }
+    let text = std.bytes.Bytes.new()
+    s.push_line(s.told_top, mut text)
+    text.view_of() != s.told_text.view_of()
 }

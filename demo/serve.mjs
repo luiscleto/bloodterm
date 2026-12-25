@@ -11,12 +11,12 @@ import { tmpdir } from 'node:os'
 import { dirname, extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const root = dirname(dirname(fileURLToPath(import.meta.url))), port = Number(process.argv.find((a) => /^\d+$/.test(a)) ?? 8790)
+const root = dirname(dirname(fileURLToPath(import.meta.url))), wanted = Number(process.argv.find((a) => /^\d+$/.test(a)) ?? 8790)
 const withShell = process.argv.includes('--shell'), key = randomBytes(16).toString('hex')
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' }
 const more = process.argv.find((a) => a.startsWith('--host='))?.slice(7)
 if (more && withShell) { console.error('--shell and --host together would give a shell to other computers.'); process.exit(1) }
-const hosts = [`127.0.0.1:${port}`, `localhost:${port}`, ...(more ? [more] : [])], shells = new Map(), folders = []
+const hosts = more ? [more] : [], shells = new Map(), folders = []
 const known = (k) => Buffer.byteLength(k ?? '') === key.length && timingSafeEqual(Buffer.from(k), Buffer.from(key))
 const number = (s, most) => Math.max(1, Math.min(most, Number(s) || 1))
 
@@ -57,6 +57,11 @@ const answer = async (req, res) => {
 }
 // Any page in the browser can send requests here, also broken ones.
 const server = createServer((req, res) => answer(req, res).catch(() => { if (!res.headersSent) res.writeHead(400); res.end() }))
-server.listen(port, '127.0.0.1', () => console.log(`http://127.0.0.1:${port}/${withShell ? `?show=shell&key=${key}` : ''}`))
+// Port 0 means any free one.
+server.listen(wanted, '127.0.0.1', () => {
+  const { port } = server.address()
+  hosts.push(`127.0.0.1:${port}`, `localhost:${port}`)
+  console.log(`http://127.0.0.1:${port}/${withShell ? `?key=${key}` : ''}`)
+})
 process.on('exit', () => { for (const p of shells.values()) p.kill(); for (const f of folders) rmSync(f, { recursive: true, force: true }) })
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => process.exit())
