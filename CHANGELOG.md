@@ -1,6 +1,6 @@
 # Changes
 
-## Next
+## 0.1.1
 
 - A suggestion tapped on a phone's keyboard replaces the right letters.
 - `touchKeyboard: false`: taps no longer open the phone's keyboard, for programs that are only tapped.

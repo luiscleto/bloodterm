@@ -2,7 +2,7 @@
 /// typed bytes and events come out.
 Package {
     name: "bloodterm"
-    version: "0.1.0"
+    version: "0.1.1"
     caps: []
     deps: [Dep { name: "vt", source: .Blood, caps: [] }]
 }

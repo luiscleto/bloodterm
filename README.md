@@ -9,10 +9,10 @@ A web terminal in [Blood](https://github.com/anomalyco/blood) that works properl
 ## Use it in a page
 
 ```sh
-npm install github:luiscleto/bloodterm#v0.1.0
+npm install github:luiscleto/bloodterm#v0.1.1
 ```
 
-Without npm, take `bloodterm-0.1.0.tgz` from the [release](https://github.com/luiscleto/bloodterm/releases) and serve its `web/` folder. Nothing has to be built.
+Without npm, take `bloodterm-0.1.1.tgz` from the [release](https://github.com/luiscleto/bloodterm/releases) and serve its `web/` folder. Nothing has to be built.
 
 ```js
 import { openTerminal } from 'bloodterm'      // or './web/terminal.js'
@@ -38,7 +38,7 @@ This is an early version. It was tried on one Android phone, and not yet in Safa
 The core has no page in it: output in, text, colours, links and selection out. Needs Blood 0.0.23.
 
 ```sh
-blood pkg add github:luiscleto/bloodterm@v0.1.0 --path term --name bloodterm
+blood pkg add github:luiscleto/bloodterm@v0.1.1 --path term --name bloodterm
 ```
 
 ```blood
