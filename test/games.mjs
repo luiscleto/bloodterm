@@ -16,7 +16,8 @@ export default async ({ open, ok }) => {
   await tap(await run(`const r = document.querySelector('.bt-pane').getBoundingClientRect(); return [r.x + r.width / 2, r.y + 300]`))
   ok('a tap digs', (await p.text()).match(/[1-8]/g)?.length > 3, await p.text())
   await button('mark'); ok('and marks, if asked', await p.shows('taps mark')); await button('dig')
-  await run(`for (let i = 0; i < 400 && !/bled|spilled/.test(term.debug.rowText(0)); i++) { term.key(['ArrowLeft', 'ArrowDown', 'ArrowLeft', 'ArrowLeft', 'ArrowUp'][i % 5]); term.type(' '); await term.debug.drawNow() }`)
+  // Every cell of every row.
+  await run(`for (let i = 0; i < 400 && !/bled|spilled/.test(term.debug.rowText(0)); i++) { term.key(i % 16 ? 'ArrowLeft' : 'ArrowDown'); term.type(' '); await term.debug.drawNow() }`)
   ok('the field ends one way or the other', /bled|spilled/.test(await p.text()), await p.text())
   await shot('mines')
   await button('quit'); ok('and gives the screen back', await back() && !/bled|spilled/.test(await p.text()), await p.text())

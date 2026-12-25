@@ -1,5 +1,9 @@
 # Changes
 
+## Next
+
+- Android keyboards that compose words send each letter at once, so programs like Vim react to it.
+
 ## 0.1.1
 
 - A suggestion tapped on a phone's keyboard replaces the right letters.

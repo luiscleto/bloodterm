@@ -85,6 +85,16 @@ export default async ({ open, ok, draw }) => {
   await run(`[...document.querySelectorAll('#chips button')][0].click()`)
   ok('buttons complete a line and run it', await p.shows('bleed again'), await p.text())
 
+  // An Android keyboard, which composes every word: each letter counts at once.
+  const pixel = await open('/', { width: 390, height: 760, touch: true, agent: 'Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36' })
+  const composes = (text) => pixel.cmd('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length }), sent = (want) => pixel.soon(`shell.line === ${JSON.stringify(want)}`)
+  await pixel.run('term.focus()')
+  for (const t of ['t', 'te', 'teh']) await composes(t)
+  ok('letters arrive while a word is composed', await sent('teh') && !await pixel.middle('.bt-composing'), await pixel.run('return shell.line'))
+  await composes('the'); ok('and are corrected with it', await sent('the'), await pixel.run('return shell.line'))
+  await pixel.type('the '); await composes('ca'); await pixel.run(`term.key('Backspace')`); ok('a word is sent only once, also when a button ends it', await sent('the c'), await pixel.run('return shell.line'))
+  await pixel.close()
+
   // Programs
   await does('less log.txt')
   const line = async () => Number((await p.text()).match(/line (\d+) of/)?.[1])

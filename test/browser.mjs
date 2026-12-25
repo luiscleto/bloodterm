@@ -33,7 +33,7 @@ export async function launch({ gpu = true } = {}) {
   return {
     pid: p.pid, dir, send,
     // Every page has its own storage and focus, and doesn't notice the others.
-    async open(url, { width = 1000, height = 700, scale = 1, touch = false } = {}) {
+    async open(url, { width = 1000, height = 700, scale = 1, touch = false, agent } = {}) {
       const { browserContextId } = await send('Target.createBrowserContext')
       const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId, width, height })
       const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true }), heard = new Map(), logs = []
@@ -45,7 +45,7 @@ export async function launch({ gpu = true } = {}) {
       })
       const cmd = (method, params) => send(method, params, sessionId)
       await Promise.all([cmd('Runtime.enable'), cmd('Log.enable'), cmd('Page.enable'), cmd('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: touch }),
-        cmd('Emulation.setFocusEmulationEnabled', { enabled: true }), touch && cmd('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })])
+        cmd('Emulation.setFocusEmulationEnabled', { enabled: true }), touch && cmd('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }), agent && cmd('Emulation.setUserAgentOverride', { userAgent: agent })])
       await cmd('Page.navigate', { url })
       const page = person(cmd, logs)
       return Object.assign(page, { hear: (name, call) => heard.set(name, call), close: () => send('Target.disposeBrowserContext', { browserContextId }) })

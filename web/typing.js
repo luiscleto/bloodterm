@@ -12,7 +12,7 @@ const graphemes = new Intl.Segmenter()
 const HOLDS = /^(Shift|Control|Alt|AltGraph|Meta|CapsLock|Fn)$/
 
 export function typing(t) {
-  const { o, core, layout } = t, { stage, pane } = t.el, mac = /Mac|iP(hone|ad|od)/.test(navigator.platform)
+  const { o, core, layout } = t, { stage, pane } = t.el, mac = /Mac|iP(hone|ad|od)/.test(navigator.platform), android = /Android/.test(navigator.userAgent)
   const composing = make('div', 'bt-composing', stage)
   const box = make('textarea', 'bt-typing', stage, { 'aria-label': o.words.input, autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'enter', rows: '1' })
   // `buttons` are Ctrl and Alt from buttons beside the terminal, for the next key.
@@ -114,9 +114,11 @@ export function typing(t) {
     if (e.isComposing || isComposing || !e.cancelable) return
     if (special(e.inputType, e.dataTransfer?.getData('text/plain') ?? e.data)) e.preventDefault()
   })
-  // With Ctrl or Alt held by a button, a letter counts at once, also from a keyboard that composes words.
-  t.listen(box, 'input', (e) => { if (!isComposing) take(); else if (buttons) finish() })
-  t.listen(box, 'compositionstart', () => { isComposing = true; composing.textContent = ''; composing.hidden = false; layout.toLatest() })
+  // Android's keyboards compose every word. A program like Vim needs each letter at once, so there
+  // letters are sent while the word is composed, and corrected if the keyboard changes its mind.
+  // With Ctrl or Alt held by a button, a letter counts at once from any keyboard.
+  t.listen(box, 'input', () => { if (isComposing && buttons) finish(); else if (!isComposing || android) take() })
+  t.listen(box, 'compositionstart', () => { isComposing = true; composing.textContent = ''; composing.hidden = android; layout.toLatest() })
   t.listen(box, 'compositionupdate', (e) => { composing.textContent = e.data })
   t.listen(box, 'compositionend', () => {
     isComposing = false

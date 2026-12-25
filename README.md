@@ -176,7 +176,6 @@ What each says about itself, as of December 2026:
 - Ligatures, and joined letters in Arabic and Indic scripts.
 - iTerm2's pictures, regular expressions in search, and xterm.js's interface.
 - With WebGPU, pinching to zoom magnifies the picture instead of drawing it anew.
-- Android keyboards that compose whole words send a word when it is finished, as xterm.js does.
 
 ## Licence
 
