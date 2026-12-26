@@ -84,12 +84,14 @@ export function select(t) {
     t.listen(el, 'pointerdown', (e) => {
       const s = core.state(), r = pane.getBoundingClientRect(), { h } = layout.cell
       const c = end === 'first' ? layout.at(s.fromPlace, s.fromCol + 0.5) : layout.at(s.toPlace, s.toCol + 0.5)
-      dragging = { end, dx: c.x - pane.scrollLeft + r.left - e.clientX, dy: c.y + h / 2 - pane.scrollTop + r.top - e.clientY }
+      dragging = { end, dx: c.x - pane.scrollLeft + r.left - e.clientX, dy: c.y + h / 2 - pane.scrollTop + r.top - e.clientY, shape: layout.shape() }
       el.setPointerCapture(e.pointerId)
       e.preventDefault(); t.schedule()
     })
     t.listen(el, 'pointermove', (e) => {
       if (!dragging) return
+      // With another size, other text lies under the finger.
+      if (dragging.shape !== layout.shape()) { dragging = null; p.endEdge(); t.schedule(); return }
       const x = e.clientX + dragging.dx, y = e.clientY + dragging.dy
       const go = () => { if (dragging) { dragging.end = core.pick.end(dragging.end, layout.spot(x, y)); t.schedule() } }
       go()

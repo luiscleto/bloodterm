@@ -12,7 +12,7 @@ const graphemes = new Intl.Segmenter()
 const HOLDS = /^(Shift|Control|Alt|AltGraph|Meta|CapsLock|Fn)$/
 
 export function typing(t) {
-  const { o, core, layout } = t, { stage, pane } = t.el, mac = /Mac|iP(hone|ad|od)/.test(navigator.platform), android = /Android/.test(navigator.userAgent)
+  const { o, core, layout } = t, { frame, stage, pane } = t.el, mac = /Mac|iP(hone|ad|od)/.test(navigator.platform), android = /Android/.test(navigator.userAgent)
   const composing = make('div', 'bt-composing', stage)
   const box = make('textarea', 'bt-typing', stage, { 'aria-label': o.words.input, autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'enter', rows: '1' })
   // `buttons` are Ctrl and Alt from buttons beside the terminal, for the next key.
@@ -129,7 +129,19 @@ export function typing(t) {
   })
   t.listen(box, 'paste', (e) => { e.preventDefault(); paste(e.clipboardData.getData('text/plain')); typer.endMenu() })
   t.listen(box, 'copy', (e) => { if (!byHand && core.state().hasPick) { e.clipboardData.setData('text/plain', core.picked()); e.preventDefault() } })
+  // While a finger is held down, Chrome takes the focus away for a menu, and the phone's keyboard would
+  // close. The box takes it back, and nobody hears of it.
+  let touched = false, keeping = false
+  t.listen(frame, 'pointerdown', (e) => { touched = e.pointerType === 'touch' })
+  t.listen(window, 'pointerup pointercancel touchend touchcancel', () => { touched = false })
   t.listen(box, 'focus blur', (e) => {
+    if (keeping) return
+    if (e.type === 'blur' && touched && document.activeElement !== box) {
+      keeping = true
+      focus()
+      keeping = false
+      if (document.activeElement === box) return
+    }
     core.focused(e.type === 'focus')
     if (e.type === 'blur') { isComposing = false; composing.hidden = true; if (!menu) reset() }
     t.flush()

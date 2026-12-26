@@ -2,6 +2,7 @@
 
 ## Next
 
+- A long press no longer closes Android's keyboard, which moved the text away under the finger.
 - Slanted characters are no longer cut off at the edge of their cell.
 - An address that a program broke at the last column is one link, as in kitty.
 

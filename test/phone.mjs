@@ -70,6 +70,17 @@ export default async ({ open, ok, draw }) => {
   await tap(await find('byte by byte'))
   ok('a tap clears it, and does nothing else', await picked() === '' && !await typing())
 
+  // Chrome sends a held finger's menu only this way: it takes the focus from the box for typing.
+  await run(`term.focus(); window.focus_ = []; term.setOptions({ onFocus: (on) => focus_.push(on) }); term.write('\\x1b[?1004h')`)
+  await p.cmd('Emulation.setEmitTouchEventsForMouse', { enabled: true, configuration: 'mobile' }); await run(`window.menus = 0; addEventListener('contextmenu', () => menus++, true)`)
+  const hold = (type, [x, y]) => Promise.race([p.cmd('Input.dispatchMouseEvent', { type, x: Math.round(x), y: Math.round(y), button: 'left', buttons: 1, clickCount: 1 }).catch(() => {}), sleep(200)]), word = await find('engine reads', 1)
+  await hold('mousePressed', word); ok('holding a finger brings the menu', await soon('menus === 1'))
+  ok('and leaves the keyboard open, unnoticed', await typing() && await picked() === 'engine' && await run('return focus_.length') === 0, [await picked(), await run('return focus_')])
+  await run(`document.querySelector('main').style.height = '500px'`); await soon('term.debug.pane.clientHeight < 450'); await hold('mouseMoved', [word[0] + 90, word[1] + 60])
+  ok('another size under the finger selects nothing else', await picked() === 'engine', await picked())
+  await hold('mouseReleased', [word[0] + 90, word[1] + 60]); await p.cmd('Emulation.setEmitTouchEventsForMouse', { enabled: false }); await p.cmd('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
+  await run(`document.querySelector('main').style.height = ''; term.clearSelection(); term.write('\\x1b[?1004l'); term.setOptions({ onFocus: undefined }); document.activeElement.blur()`); await p.drawn()
+
   // Links are asked about first.
   await does('links')
   await tap(await find('src/main.blood', 3))

@@ -22,6 +22,7 @@ export function touch(t) {
     if (!finger || finger.moved) return
     core.pick.word(layout.spot(finger.x, finger.y))
     finger.picking = t.select.byTouch = true
+    finger.shape = layout.shape()
     navigator.vibrate?.(10)
     t.schedule()
   }
@@ -52,7 +53,8 @@ export function touch(t) {
     }
     if (finger.picking) {
       e.preventDefault()
-      if (finger.moved) t.select.dragTo(x, y)
+      // With another size, other text lies under the finger.
+      if (finger.moved && finger.shape === layout.shape()) t.select.dragTo(x, y); else t.select.endEdge()
     } else if (finger.own && finger.moved) {
       if (e.cancelable) e.preventDefault()
       wheel(core.finger.moved(y, performance.now(), turn()), finger.cell)

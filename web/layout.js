@@ -57,6 +57,8 @@ export function layout(t) {
       const row = Math.floor(y / l.cell.h + 1e-6)
       return { top: l.base + row, offset: y - row * l.cell.h, count: Math.ceil(l.seen.height / l.cell.h) + 1 }
     },
+    // Another text whenever a row or a column can lie elsewhere without anything having scrolled.
+    shape() { const { cols, rows } = core.state(); return [cols, rows, l.cell.w, l.cell.h, pane.clientWidth, pane.clientHeight].join() },
     // The first row that is whole, and how many whole ones fit.
     topPlace: () => l.base + Math.ceil(pane.scrollTop / l.cell.h - 1e-6),
     whole: () => Math.max(1, Math.floor(l.seen.height / l.cell.h)),
