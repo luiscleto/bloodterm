@@ -1,6 +1,6 @@
 # Changes
 
-## Next
+## 0.3.3
 
 - The first terminal of a page opens sooner over a slow connection: module, font and WebGPU start together, and `preload()` fetches everything ahead.
 - The first text no longer waits for a slow font or graphics card. It appears in another font or as page text, and changes when they are ready.
