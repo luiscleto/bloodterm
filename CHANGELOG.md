@@ -1,6 +1,6 @@
 # Changes
 
-## Next
+## 0.3.1
 
 - A long press no longer closes Android's keyboard, which moved the text away under the finger.
 - Slanted characters are no longer cut off at the edge of their cell.
