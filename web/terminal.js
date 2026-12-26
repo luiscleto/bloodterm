@@ -44,7 +44,7 @@ export async function openTerminal(host, options = {}) {
     o, core, listen: life.listen, timer: life.timer, button: life.button, get closed() { return life.closed },
     // The pane scrolls the content. Over the text lie elements that belong to cells; on the stage,
     // around the pane, those that stay where they are; on the frame, those of the whole terminal.
-    el: { frame, stage, pane, content, over },
+    el: { frame, stage, pane, content, over, foot: make('div', 'bt-foot', frame) },
     painter: null, draw: () => draw(), schedule: () => schedule(), setFontSize: (px) => { o.fontSize = px; remeasure() }, flush: (from) => flush(from), toPrompt: (below) => toPrompt(below),
   }
   t.layout = layout(t)
@@ -60,7 +60,7 @@ export async function openTerminal(host, options = {}) {
   t.mouse = mouse(t)
   t.pictures = pictures(t)
   over.prepend(t.pictures.above)
-  const latest = t.button(frame, o.words.latest, () => t.layout.toLatest(), { name: 'bt-panel bt-pill bt-latest' })
+  const latest = t.button(t.el.foot, o.words.latest, () => { if (t.links.settled) t.layout.toLatest() }, { name: 'bt-panel bt-pill bt-latest' })
   latest.hidden = true
 
   // ---- Drawing: once for each of the screen's pictures, and only when something changed.
@@ -112,8 +112,8 @@ export async function openTerminal(host, options = {}) {
     t.overlay.draw(s, x, y, range)
     t.links.draw(s)
     t.finder.draw(s, range)
-    t.select.draw(s, x, y)
     latest.hidden = t.layout.follow || !!s.alt
+    t.select.draw(s, x, y)
     t.reader.drawn()
     tell(s)
     const ms = performance.now() - now

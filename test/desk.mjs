@@ -124,4 +124,11 @@ export default async ({ open, ok, draw }) => {
   await p.media({ 'prefers-color-scheme': 'dark' }); ok('and back to dark', await soon(`term.theme.name === 'Blood'`))
   await run(`const d = new DataTransfer(); d.items.add(new File(['background = 101010\\nforeground=#eeeeee\\npalette = 1=#ff0000\\n'], 'mine')); dispatchEvent(new DragEvent('drop', { dataTransfer: d, cancelable: true }))`)
   ok("Ghostty's theme files can be dropped on it", await soon(`getComputedStyle(term.element).getPropertyValue('--bt-base') === '#101010'`)); await hue('and colour it', spot, (c) => near(c, [16, 16, 16], 3))
+
+  // In a narrow window the tip of a long address keeps clear of the way to the newest.
+  await run(`document.querySelector('main').style.width = '420px'; term.write('\\x1b[H\\x1b[2J\\x1b[3J' + 'https://a.test/' + 'long-'.repeat(20) + '\\r\\n' + 'some words\\r\\n'.repeat(90))`); await p.drawn(); await p.drawn()
+  await run('term.debug.pane.scrollTop = 0'); await soon(`!document.querySelector('.bt-latest').hidden`); await p.drawn()
+  await hover(await p.find('https://a.test', 3)); await soon(`!document.querySelector('.bt-tip').hidden`)
+  const [tipBox, latestBox] = await run(`return ['.bt-tip', '.bt-latest'].map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] })`)
+  ok('a tip and the way to the newest lie side by side', tipBox[2] - tipBox[0] > 150 && tipBox[2] <= latestBox[0], [tipBox, latestBox])
 }

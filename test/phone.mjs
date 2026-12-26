@@ -85,8 +85,37 @@ export default async ({ open, ok, draw }) => {
   await does('links')
   await tap(await find('src/main.blood', 3))
   ok('a tapped link shows where it leads', await soon(`document.querySelector('.bt-card').textContent.includes('src/main.blood:12:3')`))
-  await button('Open')
+  await sleep(200); await button('Open')
   ok('and opens then', await soon(`document.getElementById('note').textContent.includes('would open src/main.blood:12:3')`))
+
+  // What is at the bottom keeps out of each other's way, however long the address.
+  const box = (sel) => run(`const e = document.querySelector(${JSON.stringify(sel)}); if (!e || e.hidden) return null; const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]`)
+  const apart = (a, b) => !!a && !!b && (a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1])
+  const reached = (sel) => run(`return [...document.querySelectorAll(${JSON.stringify(sel)})].every((e) => { const r = e.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === e })`)
+  await run(`term.write('\\x1b[H\\x1b[2J\\x1b[3J' + 'some words\\r\\n'.repeat(60) + 'https://a.test/short\\r\\n\\r\\nhttps://a.test/' + 'long-'.repeat(30) + 'END\\r\\n' + 'some words\\r\\n'.repeat(60))`); await p.drawn(); await p.drawn()
+  await run(`term.debug.pane.scrollTop = 48 * parseFloat(getComputedStyle(term.element).getPropertyValue('--bt-h'))`); await soon('!term.following'); await still(); await p.drawn()
+  const low = await box('.bt-latest'), cards = []
+  for (const link of ['a.test/short', 'a.test/long']) {
+    const at = await find(link, 3)
+    await tap(at); await soon(`!document.querySelector('.bt-card').hidden`); await sleep(350)
+    const card = await box('.bt-card'), latest = await box('.bt-latest'); cards.push(card)
+    ok(`the way back is above the bar of ${link}, and both can be tapped`, card[1] - latest[3] >= 4 && card[1] - latest[3] < 20 && await reached('.bt-latest') && await reached('.bt-card button'), { card, latest })
+    await run(`window.spot = null; navigator.clipboard.writeText = async (x) => { window.spot = x }`)
+    const copy = await middle('.bt-card button:last-child'); await tap(copy); await tap(copy); await soon('spot'); await p.drawn()
+    ok('a double tap on Copy copies and leaves the view', (await run('return spot')).includes(link) && !await run('return term.following') && `${await box('.bt-latest')}` === `${low}`, [await run('return [spot, term.following]'), low])
+    await sleep(350)
+  }
+  ok('the bar is higher for a long address', cards[1][1] < cards[0][1] - 10, cards)
+  // A word whose own bar would come to lie on the way back.
+  const lay = await run(`const h = parseFloat(getComputedStyle(term.element).getPropertyValue('--bt-h')); return Math.floor((term.debug.pane.clientHeight - 6) / h)`)
+  for (const up of [0, 1, 2]) {
+    const at = await p.cell(lay - 1 - up, 2)
+    await p.finger('touchStart', at); await sleep(520); await p.finger('touchEnd'); await soon(`!document.querySelector('.bt-stage > .bt-bar').hidden`); await sleep(160)
+    const bar = await box('.bt-stage > .bt-bar'), latest = await box('.bt-latest')
+    ok(`the bar of a selection ${up} rows from the bottom keeps clear of it`, await picked() && apart(bar, latest), { bar, latest, picked: await picked() })
+    await run('term.clearSelection()'); await p.drawn()
+  }
+  await tap(await middle('.bt-latest')); ok('and it still leads to the newest', await soon('term.following'))
 
   // Typing
   await tap(await p.cell(20, 5))

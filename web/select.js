@@ -9,7 +9,7 @@ const EDGE = 28, EDGE_EVERY = 30, EDGE_MOST = 30
 const BAR = 52, DROPS = 34
 
 export function select(t) {
-  const { o, core, layout } = t, { over, stage, pane } = t.el
+  const { o, core, layout } = t, { over, stage, pane, foot } = t.el
   const hands = ['first', 'last'].map((end) => ({ end, el: make('div', `bt-handle ${end}`, over, { 'aria-hidden': 'true' }) }))
   for (const { el } of hands) make('i', '', el).style.clipPath = DROP
   const bar = make('div', 'bt-panel bt-bar', stage, { role: 'toolbar', 'aria-label': o.words.actions })
@@ -69,9 +69,12 @@ export function select(t) {
     const below = layout.at(s.toPlace + 1, 0).y - y + DROPS
     const midCol = s.fromPlace === s.toPlace ? (s.fromCol + s.toCol) / 2 : s.cols / 2
     const middle = layout.at(0, midCol).x - x, w = bar.offsetWidth
-    let top = Math.max(4, (height - 44) / 2)
-    if (above > 4) top = above
-    else if (below < height - BAR) top = below
+    // Not on what is at the bottom.
+    const tops = [...foot.children].filter((el) => !el.hidden).map((el) => el.offsetTop + foot.offsetTop - stage.offsetTop)
+    const most = Math.min(height, ...tops) - BAR
+    let top = Math.max(4, Math.min(most, (height - 44) / 2))
+    if (above > 4) top = Math.max(4, Math.min(most, above))
+    else if (below < most) top = below
     bar.style.top = `${top}px`
     bar.style.left = `${Math.max(4, Math.min(width - w - 4, middle - w / 2))}px`
   }

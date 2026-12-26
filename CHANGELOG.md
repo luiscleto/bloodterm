@@ -1,5 +1,11 @@
 # Changes
 
+## Next
+
+- "Latest" floats above the bar of a tapped link instead of covering its buttons. The bar of a selection and the tip of a link keep clear of it too.
+- A link over four or more rows is underlined on all of them.
+- A double tap on a link no longer presses what appears under the finger.
+
 ## 0.3.1
 
 - A long press no longer closes Android's keyboard, which moved the text away under the finger.

@@ -7,12 +7,15 @@ const inside = (p, l) => !before(p, l.from) && !before(l.to, p)
 
 const parse = (uri) => { try { return new URL(uri) } catch { return null } }
 
+// ms after the card came or went in which a second tap, meant for what was there before, does nothing.
+const SETTLING = 300
+
 export function links(t) {
-  const { o, core } = t, { frame, over } = t.el
-  const lines = [0, 1, 2].map(() => make('div', 'bt-link', over)), tip = make('div', 'bt-panel bt-tip', frame, { 'aria-hidden': 'true' })
-  const card = make('div', 'bt-panel bt-bar bt-card', frame, { role: 'toolbar', 'aria-label': o.words.link }), address = make('span', 'bt-address', card)
+  const { o, core } = t, { foot, over } = t.el
+  const lines = [0, 1, 2].map(() => make('div', 'bt-link', over)), tip = make('div', 'bt-panel bt-tip', foot, { 'aria-hidden': 'true' })
+  const card = make('div', 'bt-panel bt-bar bt-card', foot, { role: 'toolbar', 'aria-label': o.words.link }), address = make('span', 'bt-address', card)
   tip.hidden = card.hidden = true
-  let now = null, version = 0
+  let now = null, version = 0, moved = -SETTLING
 
   // Only addresses that can't run anything here, unless the host says otherwise.
   const allowed = (uri) => { const u = !/[\x00-\x1f\x7f]/.test(uri) && parse(uri); return !!u && o.schemes.includes(u.protocol.slice(0, -1)) }
@@ -46,6 +49,7 @@ export function links(t) {
     // Goes up when what was found before may be out of date.
     get version() { return version },
     get asking() { return !card.hidden },
+    get settled() { return performance.now() - moved >= SETTLING },
     // Returns whether that changed anything.
     show(link) {
       if (same(link, now)) return false
@@ -55,14 +59,14 @@ export function links(t) {
       return true
     },
     // A tapped link is asked about first, with its address: its text can say something else.
-    ask(link) { now = link; tip.hidden = true; card.hidden = false; show(address, link); t.schedule() },
+    ask(link) { moved = performance.now(); now = link; tip.hidden = true; card.hidden = false; show(address, link); t.schedule() },
     open(link, e) { if (o.onLink) o.onLink(link.uri, e); else if (!link.own) window.open(link.uri, '_blank', 'noopener,noreferrer') },
-    close() { card.hidden = true; if (l.show(null)) t.schedule() },
+    close() { if (l.asking) moved = performance.now(); card.hidden = true; if (l.show(null)) t.schedule() },
     // What the link was on may have changed.
     wrote() { version++; if (now && !l.asking) l.show(null) },
     draw(s) { t.overlay.boxes(lines, now && [now.from, now.to], s.cols) },
   }
-  t.button(card, o.words.open, (e) => { const link = now; l.close(); if (link) l.open(link, e) })
-  t.button(card, o.words.copy, () => { const link = now; l.close(); if (link) void t.select.copyText(link.uri) })
+  t.button(card, o.words.open, (e) => { if (!l.settled) return; const link = now; l.close(); if (link) l.open(link, e) })
+  t.button(card, o.words.copy, () => { if (!l.settled) return; const link = now; l.close(); if (link) void t.select.copyText(link.uri) })
   return l
 }
