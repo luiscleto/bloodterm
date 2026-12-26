@@ -282,3 +282,14 @@ test "without pictures none are kept, and nobody is told of them" {
     s.write("\x1b_Ga=T,i=8,f=24,s=1,v=1;AAAA\x1b\\")
     assert(s.t.kitty_image_count() == 1)
 }
+
+test "an address broken at the last column goes on, unless another one begins there" {
+    let s = Term.new(20, 8, 100)
+    s.write("https://a.example/12\r\n345678901234567890ab\r\nend of it\r\n")
+    for y in 0..3 { assert(uri(s, y, 0) == "0:0-2:2 https://a.example/12345678901234567890abend") }
+    assert(uri(s, 2, 4) == "")
+    s.write("https://b.example/12\r\nhttps://c.example/1\r\nnext\r\n")
+    assert(uri(s, 3, 0) == "3:0-3:19 https://b.example/12")
+    assert(uri(s, 4, 0) == "4:0-4:18 https://c.example/1")
+    assert(uri(s, 5, 0) == "")
+}

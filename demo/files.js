@@ -3,7 +3,7 @@ const folder = (entries) => new Map(Object.entries(entries))
 export const HOME = '/home/you'
 export const makeFiles = () => folder({
   home: folder({ you: folder({
-    'readme.txt': `A terminal in a web page, written in Blood.
+    'readme.txt': `A terminal in a web page, its core written in Blood.
 
 It works like a real one because its inside is a real one: the engine reads what programs send, byte by byte. Only this shell is a toy. It runs in your browser, and nothing you type leaves it.
 

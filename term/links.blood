@@ -43,7 +43,7 @@ pub fn Term.link_at(s: Term, p: Spot) -> Option<Link> {
         return .Some(Link { from: Spot { place: a.abs_row + gone, col: a.col }, to: Spot { place: b.abs_row + gone, col: b.col }, uri: link.uri })
     }
     if !s.in_uri(at) { return .None }
-    for _ in 0..BACK { if s.before(a) is .Some(q) && s.in_uri(q) { a = q } else { break } }
+    for _ in 0..BACK { if s.uri_before(a) is .Some(q) && s.in_uri(q) { a = q } else { break } }
     // The text from there on, with the cell of every byte.
     let text = std.bytes.Bytes.new()
     let cells = Vec.new<vt.AbsPoint>()
@@ -56,7 +56,7 @@ pub fn Term.link_at(s: Term, p: Spot) -> Option<Link> {
             push_cell_text(page, c, mut text)
             while cells.len() < text.len() { cells.push(q) }
         }
-        now = s.after(q)
+        now = s.uri_after(q)
     }
     let t = text.view_of()
     let from: u64 = 0
@@ -70,6 +70,27 @@ pub fn Term.link_at(s: Term, p: Spot) -> Option<Link> {
         from = end
     }
     .None
+}
+
+/// The cells beside this one in an address. Programs that break their lines themselves cut long
+/// addresses at the last column, so there it goes on in the next row, as in kitty.
+priv fn Term.uri_after(s: Term, p: vt.AbsPoint) -> Option<vt.AbsPoint> {
+    if s.after(p) is .Some(q) { return .Some(q) }
+    if p.col + 1 == s.t.cols() && s.goes_on(p.abs_row + 1) { .Some(vt.AbsPoint.new(p.abs_row + 1, 0)) } else { .None }
+}
+
+priv fn Term.uri_before(s: Term, p: vt.AbsPoint) -> Option<vt.AbsPoint> {
+    if s.before(p) is .Some(q) { return .Some(q) }
+    if p.col == 0 && p.abs_row > 0 && s.goes_on(p.abs_row) { .Some(vt.AbsPoint.new(p.abs_row - 1, s.t.cols() - 1)) } else { .None }
+}
+
+/// Whether a row can go on with the address above it: it does not begin with one of its own.
+priv fn Term.goes_on(s: Term, row: u64) -> bool {
+    if row >= s.t.total_rows() { return false }
+    let head = std.bytes.Bytes.new()
+    let page = page_of(s.screen(), row_at(s.screen(), row))
+    for col in 0..std.num.min(s.t.cols(), 9) { push_cell_text(page, s.cell(row, col), mut head) }
+    !starts(head.view_of(), 0)
 }
 
 priv fn earlier(a: vt.AbsPoint, b: vt.AbsPoint) -> bool { a.abs_row < b.abs_row || (a.abs_row == b.abs_row && a.col < b.col) }

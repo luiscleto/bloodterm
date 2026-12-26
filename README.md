@@ -1,6 +1,6 @@
 # bloodterm
 
-A web terminal in [Blood](https://github.com/anomalyco/blood) that works properly by touch. Output goes in, typed bytes come out. It is a part for your page, not an app: it knows nothing about servers or shells.
+A touch-first web terminal, its core written in [Blood](https://github.com/anomalyco/blood). Output goes in, typed bytes come out. It is a part for your page, not an app: it knows nothing about servers or shells.
 
 **Try it, best on a phone: https://cleto.dev/bloodterm/**
 
@@ -85,6 +85,10 @@ term.setTheme(fromGhostty(text))
 Output is not trusted. A program can't read the clipboard unless you pass `readClipboard`. Its links can only lead to the `schemes` you allow; their real address is shown on hover, and in a bar before a tap opens them. It may write to the clipboard, unless you set `programCopies: false`, and show pictures, unless you set `pictures: false`. A picture may take 64 MB unpacked.
 
 `onData` also says who the bytes are from: the `'user'`, or the `'terminal'` itself, which answers programs' questions.
+
+## What is in Blood?
+
+The core: Blood's own terminal engine, `vt`, and about 1,900 lines around it for rows, keys, selection, links and search. The page's side is about 2,200 lines of JavaScript: touch, phone keyboards, drawing with WebGPU, and everything that needs the browser. More of it may move to Blood.
 
 ## How it works
 

@@ -43,7 +43,11 @@ export function rowsPainter(t) {
     if (lines & BOLD) style.push('font-weight:var(--bt-bold)')
     if (lines & ITALIC) style.push('font-style:italic')
     // Characters whose width the font decides differently get exactly their cells.
-    if (/[^\x20-\x7e]/.test(text)) style.push('overflow:hidden', `width:${cols * layout.cell.w}px`)
+    if (/[^\x20-\x7e]/.test(text)) {
+      style.push('overflow:hidden', `width:${cols * layout.cell.w}px`)
+      // Slanted ones stick out of their cells.
+      if (lines & ITALIC) style.push('box-sizing:content-box', 'padding:0 .25em', 'margin:0 -.25em', 'background-clip:content-box')
+    }
     if (JOINING.test(text)) {
       // Drawn as a whole, and smaller if it needs more room than its cells.
       const room = cols * layout.cell.w, needs = widthOf(text, lines)

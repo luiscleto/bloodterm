@@ -79,6 +79,14 @@ export default async ({ open, ok, draw }) => {
   ok('letters of a word join, unless turned off', whole !== single && whole === await seen())
   if (draw === 'rows') ok('a word is one piece', await run(`return [...document.querySelectorAll('.bt-row span')].some((e) => e.textContent === 'مرحبا')`))
 
+  // Slanted letters stick out of their cells
+  await does('clear'); await run(`term.setOptions({ fontSize: 40 }); await document.fonts.load('italic 40px "Open Mono"')`)
+  const out = await run(`const g = new OffscreenCanvas(1, 1).getContext('2d'); g.font = 'italic 40px "Open Mono"'; return [...'0dfjkblJT/'].map((c) => { const m = g.measureText(c); return [c, m.actualBoundingBoxRight - m.width, m.width] }).sort((a, b) => b[1] - a[1])[0]`)
+  await run(`term.write('\\r\\n\\x1b[3m${out[0]}\\x1b[23m \\r\\n')`); await p.drawn(); const edge = await find(out[0], 0)
+  const beyond = await run(`const i = await createImageBitmap(new Blob([Uint8Array.from(atob('${(await p.cmd('Page.captureScreenshot', { format: 'png', clip: { x: Math.ceil(edge[0] + out[2] / 2), y: edge[1] - 25, width: 3, height: 50, scale: 1 } })).data}'), (c) => c.charCodeAt(0))])), c = new OffscreenCanvas(3, 50), g = c.getContext('2d'); g.drawImage(i, 0, 0); return Math.max(...g.getImageData(0, 0, 3, 50).data.filter((_, k) => k % 4 === 1))`)
+  ok('slanted letters are not cut off', out[1] > .9 && beyond > 90, [out, edge, beyond])
+  await run('term.setOptions({ fontSize: 14 })')
+
   // Pictures
   await does('pictures'); await run('term.scrollPages(-9)')
   const hue = async (what, at, right) => { let c; for (let i = 0; i < 20; i++) { c = await colour(at); if (right(c)) break } ok(what, right(c), c) }

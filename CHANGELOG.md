@@ -1,5 +1,10 @@
 # Changes
 
+## Next
+
+- Slanted characters are no longer cut off at the edge of their cell.
+- An address that a program broke at the last column is one link, as in kitty.
+
 ## 0.3.0
 
 - `pictures: false` keeps programs from showing pictures.

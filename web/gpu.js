@@ -4,6 +4,8 @@
 import { CELL, JOINING, RIGHT_TO_LEFT } from './core.js'
 import { make } from './dom.js'
 
+// How far a character may stick out of its cell on either side, in cells. The texture has room for that.
+const SPILL = 0.25
 // `lines` in the shader has the bits of core.js.
 const SHADER = `
 struct U { size: vec2f, cell: vec2f, origin: vec2f, cols: u32, first: u32, slots: u32, wide: u32, ground: u32, picked: u32,
@@ -11,15 +13,21 @@ struct U { size: vec2f, cell: vec2f, origin: vec2f, cols: u32, first: u32, slots
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var<storage, read> cells: array<u32>;
 @group(0) @binding(2) var atlas: texture_2d<f32>;
-struct V { @builtin(position) at: vec4f, @location(0) px: vec2f, @location(1) @interpolate(flat) i: u32, @location(2) @interpolate(flat) flags: u32 }
+struct V { @builtin(position) at: vec4f, @location(0) px: vec2f, @location(1) @interpolate(flat) i: u32, @location(2) @interpolate(flat) flags: u32, @location(3) @interpolate(flat) col: u32 }
+
+// How far a character may stick out of its cell on either side, as slanted ones do. See SPILL.
+fn spill() -> f32 { return ceil(u.cell.x * ${SPILL}); }
 
 @vertex fn vs(@builtin(vertex_index) k: u32, @builtin(instance_index) n: u32) -> V {
   let col = n % u.cols; let row = n / u.cols;
   let corner = vec2f(f32(k & 1u), f32(k >> 1u));
-  let at = u.origin + (vec2f(f32(col), f32(row)) + corner) * u.cell;
+  // The first and the last cell of a row are wider, for what sticks out of their characters.
+  let more = select(0.0, -spill(), col == 0u && corner.x == 0.0) + select(0.0, spill(), col + 1u == u.cols && corner.x == 1.0);
+  let px = corner * u.cell + vec2f(more, 0);
+  let at = u.origin + vec2f(f32(col), f32(row)) * u.cell + px;
   var o: V;
   o.at = vec4f(at / u.size * vec2f(2, -2) + vec2f(-1, 1), 0, 1);
-  o.px = corner * u.cell;
+  o.px = px; o.col = col;
   o.i = (((u.first + row) % u.slots) * u.cols + col) * ${CELL}u;
   // Bit 1: selected; bits 2, 4, 8, 16: round top-left, top-right, bottom-left, bottom-right corners.
   let c = i32(col); let p = i32(row);
@@ -40,13 +48,25 @@ fn picked(col: i32, row: i32) -> bool {
 }
 fn rgb(c: u32) -> vec3f { return vec3f(f32((c >> 16u) & 255u), f32((c >> 8u) & 255u), f32(c & 255u)) / 255.0; }
 
+// Lays the character of cell i over a colour. x counts from that cell's left edge.
+fn inked(under: vec4f, i: u32, x: f32, y: f32) -> vec4f {
+  let glyph = cells[i];
+  if (glyph == 0u) { return under; }
+  let slot = vec2i(i32(glyph % u.wide), i32(glyph / u.wide)); let size = vec2i(vec2f(u.cell.x + 2.0 * spill(), u.cell.y));
+  let t = textureLoad(atlas, slot * size + clamp(vec2i(floor(vec2f(x + spill(), y))), vec2i(0), size - 1), 0);
+  // Coloured pictures are kept with their colours, letters as white.
+  let own = t.a > 0.0 && (abs(t.r - t.g) > 0.02 || abs(t.g - t.b) > 0.02 || t.r < 0.98);
+  return mix(under, vec4f(select(rgb(cells[i + 1u]), t.rgb, own), 1), t.a);
+}
+
 @fragment fn fs(v: V) -> @location(0) vec4f {
-  let glyph = cells[v.i]; let ink = rgb(cells[v.i + 1u]); let lines = cells[v.i + 3u];
-  let own_ground = cells[v.i + 2u];
+  let beside = v.px.x < 0.0 || v.px.x >= u.cell.x;
+  let ink = rgb(cells[v.i + 1u]); let lines = select(cells[v.i + 3u], 0u, beside);
+  let own_ground = select(cells[v.i + 2u], 0x1000000u, beside);
   var c = rgb(select(own_ground, u.ground, (own_ground & 0x1000000u) != 0u));
   // How much of the dot the selection covers: less than all only at a round corner.
   var sel = 0.0;
-  if (v.flags != 0u) {
+  if (v.flags != 0u && !beside) {
     let r = u.round; let d = select(vec2f(r) - v.px, v.px - (u.cell - r), v.px > u.cell * 0.5);
     let top = v.px.y < u.cell.y * 0.5; let right = v.px.x > u.cell.x * 0.5;
     let corner = select(select(8u, 2u, top), select(16u, 4u, top), right);
@@ -57,15 +77,12 @@ fn rgb(c: u32) -> vec3f { return vec3f(f32((c >> 16u) & 255u), f32((c >> 8u) & 2
   var a = select(1.0, 0.0, u.through == 1.0 && (own_ground & 0x1000000u) != 0u);
   c = mix(c * a, u.pick.rgb, sel);
   a = mix(a, 1.0, sel);
-  let p = vec2i(v.px);
-  if (glyph != 0u) {
-    let slot = vec2i(i32(glyph % u.wide), i32(glyph / u.wide));
-    let t = textureLoad(atlas, slot * vec2i(u.cell) + min(p, vec2i(u.cell) - 1), 0);
-    // Coloured pictures are kept with their colours, letters as white.
-    let own = t.a > 0.0 && (abs(t.r - t.g) > 0.02 || abs(t.g - t.b) > 0.02 || t.r < 0.98);
-    c = mix(c, select(ink, t.rgb, own), t.a);
-    a = mix(a, 1.0, t.a);
-  }
+  // What sticks out of the neighbours first, then the cell's own character.
+  var text = vec4f(c, a);
+  if (v.px.x < spill() && v.col > 0u) { text = inked(text, v.i - ${CELL}u, v.px.x + u.cell.x, v.px.y); }
+  if (v.px.x >= u.cell.x - spill() && v.col + 1u < u.cols) { text = inked(text, v.i + ${CELL}u, v.px.x - u.cell.x, v.px.y); }
+  text = inked(text, v.i, v.px.x, v.px.y);
+  c = text.rgb; a = text.a;
   let kind = lines & 7u; let w = u.line; let y = floor(v.px.y); let x = floor(v.px.x);
   let under = min(u.baseline + w, u.cell.y - w);
   let col_ = rgb(cells[v.i + 4u]);
@@ -108,8 +125,8 @@ export async function gpuPainter(t, onLost) {
   const uniform = d.createBuffer({ size: UNIFORM, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
   const u = new ArrayBuffer(UNIFORM), uf = new Float32Array(u), uu = new Uint32Array(u)
   // `slots` rows of `cols` cells are on the graphics card. The texture has room for `across` by
-  // `down` characters of `cw` by `ch` dots.
-  let closed = false, clear = false, cells, atlas, bind, slots = 0, cols = 0, rows = 0, across = 0, down = 0, brush, cw = 0, ch = 0
+  // `down` characters of `cw` by `ch` dots, each with `spill` dots on both sides.
+  let closed = false, clear = false, cells, atlas, bind, slots = 0, cols = 0, rows = 0, across = 0, down = 0, brush, cw = 0, ch = 0, spill = 0
   d.lost.then(() => { if (!closed) onLost() })
   const brushes = new OffscreenCanvas(1, 1)
   const widen = (w) => { brushes.width = w; brushes.height = ch; brush = brushes.getContext('2d', { willReadFrequently: true }) }
@@ -118,18 +135,20 @@ export async function gpuPainter(t, onLost) {
   // Has room for a view in which every cell is different.
   const newAtlas = () => {
     const most = d.limits.maxTextureDimension2D, { dw, dh } = layout.cell
-    const need = (wide) => Math.ceil((rows * cols + 1) / Math.floor(wide / dw)) * dh
+    spill = Math.ceil(dw * SPILL)
+    const need = (wide) => Math.ceil((rows * cols + 1) / Math.floor(wide / (dw + 2 * spill))) * dh
     const width = need(TEXTURE) <= most ? TEXTURE : most
     const height = Math.min(most, Math.max(TEXTURE, need(width)))
     cw = dw; ch = dh
-    across = Math.floor(width / cw); down = Math.floor(height / ch)
+    across = Math.floor(width / (cw + 2 * spill)); down = Math.floor(height / ch)
     atlas?.destroy()
     atlas = d.createTexture({ size: [width, height], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST })
-    widen(cw * 2)
+    widen(cw * 2 + 2 * spill)
     core.forgetGlyphs()
     bind = null
   }
   // Lines, blocks and a prompt's arrows. Not all of them are drawn here; `block` returns whether it did.
+  // None of them sticks out: they would lie over their neighbours twice.
   const isBlock = (cp) => (cp >= 0x2500 && cp < 0x25a0) || (cp >= 0xe0b0 && cp <= 0xe0b3)
   // They fill their cell exactly, so that they meet their neighbours in any font.
   const block = (cp, w, h) => {
@@ -172,32 +191,39 @@ export async function gpuPainter(t, onLost) {
   }
   const drawGlyph = ({ face, wide, text }) => {
     const cp = text.codePointAt(0), w = cw * wide, bold = face & 1, italic = face & 2
-    if (brushes.width < w) widen(w); else brush.clearRect(0, 0, w, ch)
+    if (brushes.width < w + 2 * spill) widen(w + 2 * spill); else brush.clearRect(0, 0, w + 2 * spill, ch)
+    brush.save()
+    brush.translate(spill, 0)
     brush.fillStyle = '#fff'
-    if (isBlock(cp) && block(cp, w, ch)) return
+    if (isBlock(cp)) { brush.beginPath(); brush.rect(0, 0, w, ch); brush.clip() }
+    if (!isBlock(cp) || !block(cp, w, ch)) letter(text, w, wide, bold, italic)
+    brush.restore()
+  }
+  const letter = (text, w, wide, bold, italic) => {
     // Asks for the part of the font that has it. The terminal draws again when that has come.
-    if (cp > 126 && !document.fonts.check(layout.font(1, bold, italic), text)) document.fonts.load(layout.font(1, bold, italic), text).catch(() => {})
+    if (text.codePointAt(0) > 126 && !document.fonts.check(layout.font(1, bold, italic), text)) document.fonts.load(layout.font(1, bold, italic), text).catch(() => {})
     brush.font = layout.font(layout.cell.dpr, bold, italic)
     brush.textBaseline = 'alphabetic'
     // What is clearly wider than its cells is made to fit. A narrower wide character stands in the
     // middle, and a word where it is read from.
     const natural = brush.measureText(text).width, over = natural > w * 1.05
-    brush.save()
     if (over) brush.scale(w / natural, 1)
     const x = over || wide < 2 ? 0 : !JOINING.test(text) ? (w - natural) / 2 : RIGHT_TO_LEFT.test(text) ? w - natural : 0
     brush.fillText(text, x, layout.cell.baseline)
-    brush.restore()
   }
   const drawNewGlyphs = () => {
     for (const g of core.newGlyphs()) {
       drawGlyph(g)
-      const picture = brush.getImageData(0, 0, cw * g.wide, ch)
+      const wide = cw + 2 * spill
       // The cells of a wide character or a word can fall into two rows of the texture.
       for (let part = 0; part < g.wide; part++) {
         const slot = g.slot + part
         if (slot >= across * down) continue
-        d.queue.writeTexture({ texture: atlas, origin: [(slot % across) * cw, Math.floor(slot / across) * ch] }, picture.data,
-          { offset: part * cw * 4, bytesPerRow: cw * g.wide * 4, rowsPerImage: ch }, [cw, ch])
+        // Only at its two ends does it stick out.
+        const from = part ? spill : 0, to = part < g.wide - 1 ? spill + cw : wide
+        const { data } = brush.getImageData(part * cw, 0, wide, ch)
+        for (let y = 0; y < ch * wide * 4; y += wide * 4) { data.fill(0, y, y + from * 4); data.fill(0, y + to * 4, y + wide * 4) }
+        d.queue.writeTexture({ texture: atlas, origin: [(slot % across) * wide, Math.floor(slot / across) * ch] }, data, { bytesPerRow: wide * 4, rowsPerImage: ch }, [wide, ch])
       }
     }
   }
