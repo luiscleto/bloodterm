@@ -113,6 +113,22 @@ export default async ({ open, ok, draw }) => {
   await run(`t.write('\\x1bc'); await new Promise((r) => setTimeout(r, 700)); for (let i = 0; i < 9; i++) t.write('\\r\\n' + String.fromCharCode(97 + i).repeat(t.size.cols - 1))`); await b.soon(`document.querySelector('.bt-said').textContent.includes('iiii')`)
   ok('a lot of new output is heard whole', await run(`const s = document.querySelector('.bt-said').textContent; return s.includes('aaaa') && s.includes('iiii')`), await run(`return document.querySelector('.bt-said').textContent.length`))
 
+  // Starting. A font that never comes and a graphics card that takes long.
+  const s = await open('test/page.html', { width: 700, height: 500 })
+  await s.run(`document.fonts.load = () => new Promise(() => {}); if (navigator.gpu) { const ask = GPU.prototype.requestAdapter; GPU.prototype.requestAdapter = async function (o) { await new Promise((r) => { window.goOn = r }); return ask.call(this, o) } }`)
+  await s.run(`window.t = await open_('a'); t.write('early'); while (!t.debug.stats.draws) await new Promise(requestAnimationFrame)`)
+  ok('the first text waits for neither', await s.run(`return t.painter === 'rows' && document.querySelector('#a .bt-rows').textContent.includes('early')`))
+  await s.run('window.goOn?.()')
+  ok('WebGPU takes over when it is ready, and says so', draw === 'rows' || await s.soon(`t.painter === 'gpu' && t.heard('Painter').join() === 'gpu' && t.debug.rowText(0).trim() === 'early' && !document.querySelector('#a .bt-rows')`))
+  const missing = await s.run(`
+    t.close()
+    const used = new Set(), follow = async (url) => { if (used.has(url)) return; used.add(url); for (const m of (await (await fetch(url)).text()).matchAll(/(?:from|import\\() ?'(\\.\\/[^']+)'/g)) await follow(new URL(m[1], url).href) }
+    await follow(new URL('/web/terminal.js', location).href)
+    await (await import('/web/preload.js')).preload()
+    const ahead = [...document.querySelectorAll('link[rel=modulepreload]')].map((l) => l.href)
+    return [used.size > 15, [...used].filter((u) => !ahead.includes(u)), ahead.filter((u) => !used.has(u))]`)
+  ok('preload() fetches exactly the scripts a terminal uses', JSON.stringify(missing) === '[true,[],[]]', missing)
+
   // Two, and the end
   await run(`window.u = await open_('b', { painter: '${draw}' }); t.write('\\x1bcfirst'); u.write('second'); await u.debug.drawNow()`)
   await is('two terminals keep apart', `return [t.debug.rowText(0).trim(), u.debug.rowText(0).trim()]`, ['first', 'second'])

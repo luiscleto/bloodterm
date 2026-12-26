@@ -99,14 +99,16 @@ fn inked(under: vec4f, i: u32, x: f32, y: f32) -> vec4f {
   return vec4f(c, a);
 }`
 
-// One graphics device for all terminals of a page.
+// One graphics device, with the shader ready, for all terminals of a page.
 let card
-const device = () => card ??= (async () => {
+export const graphics = () => card ??= (async () => {
   const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'low-power' })
   if (!adapter) return null
   const d = await adapter.requestDevice()
   d.lost.then(() => { card = undefined })
-  return d
+  const format = navigator.gpu.getPreferredCanvasFormat(), module = d.createShaderModule({ code: SHADER })
+  const pipe = await d.createRenderPipelineAsync({ layout: 'auto', vertex: { module }, fragment: { module, targets: [{ format }] }, primitive: { topology: 'triangle-strip' } })
+  return { d, format, pipe }
 })().catch(() => null)
 
 // The texture that characters are drawn into is at least this wide and tall.
@@ -115,13 +117,11 @@ const UNIFORM = 112 // bytes of `U` in the shader
 
 // See rows.js for a painter's interface. Returns null where there is no WebGPU.
 export async function gpuPainter(t, onLost) {
-  const d = await device()
-  if (!d) return null
-  const { core, layout } = t, canvas = make('canvas', 'bt-canvas', null, { 'aria-hidden': 'true' }), format = navigator.gpu.getPreferredCanvasFormat(), ctx = canvas.getContext('webgpu')
+  const got = await graphics()
+  if (!got) return null
+  const { d, format, pipe } = got, { core, layout } = t, canvas = make('canvas', 'bt-canvas', null, { 'aria-hidden': 'true' }), ctx = canvas.getContext('webgpu')
   if (!ctx) return null
   ctx.configure({ device: d, format, alphaMode: 'opaque' })
-  const module = d.createShaderModule({ code: SHADER })
-  const pipe = await d.createRenderPipelineAsync({ layout: 'auto', vertex: { module }, fragment: { module, targets: [{ format }] }, primitive: { topology: 'triangle-strip' } })
   const uniform = d.createBuffer({ size: UNIFORM, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
   const u = new ArrayBuffer(UNIFORM), uf = new Float32Array(u), uu = new Uint32Array(u)
   // `slots` rows of `cols` cells are on the graphics card. The texture has room for `across` by

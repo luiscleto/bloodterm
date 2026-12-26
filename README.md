@@ -27,6 +27,7 @@ socket.onmessage = (e) => term.write(new Uint8Array(e.data))
 - `term.write` takes a string or a `Uint8Array`.
 - The page also needs `web/terminal.css` (`bloodterm/terminal.css`), and `web/fonts.css` (`bloodterm/fonts.css`) for Blood's font.
 - Give the element a height.
+- To open the first terminal without a wait, call `preload()` from `web/preload.js` when the page loads. It fetches everything at once. Give the files a `Cache-Control` that lets the browser keep them.
 - If `bloodterm.wasm` isn't beside the scripts, pass its address as `wasm`. Serve it as `application/wasm`.
 - A content security policy has to allow `'wasm-unsafe-eval'` in `script-src`.
 - WebGPU needs `https` or `localhost`. Anywhere else, page text is used.

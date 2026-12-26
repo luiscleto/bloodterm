@@ -10,7 +10,7 @@
 import { openCore } from './core.js'
 import { lifetime, make } from './dom.js'
 import { finder } from './find.js'
-import { layout } from './layout.js'
+import { fontOf, layout } from './layout.js'
 import { links } from './links.js'
 import { mouse } from './mouse.js'
 import { FIXED, checkOptions, withDefaults } from './options.js'
@@ -35,9 +35,17 @@ const CURSORS = { block: 2, underline: 4, bar: 6 }
 const WORK_MOST = 50
 // A program that marks its updates (mode 2026) is drawn when one is complete, but never later than this, in ms.
 const HELD_MOST = 1000, HELD_AGAIN = 50
+// The first text waits no longer than this for its font and for the graphics card, in ms. Whatever
+// is late is used as soon as it is there.
+const FONTS_MOST = 300, CARD_MOST = 100
+const within = (ms, work) => Promise.race([work, new Promise((r) => { setTimeout(r, ms) })])
 
 export async function openTerminal(host, options = {}) {
-  const o = withDefaults(options), core = await openCore(o), life = lifetime()
+  const o = withDefaults(options)
+  // All at once: over a slow connection each of these takes a while.
+  const fonts = Promise.all([[0, 0], [1, 0], [0, 1]].map(([bold, italic]) => document.fonts.load(fontOf(o, 1, bold, italic)))).catch(() => {})
+  if (o.painter !== 'rows' && navigator.gpu) import('./gpu.js').then((m) => m.graphics()).catch(() => {})
+  const core = await openCore(o), life = lifetime()
   const frame = make('div', 'bt', host, { role: 'group', 'aria-label': o.words.terminal }), stage = make('div', 'bt-stage', frame)
   const pane = make('div', 'bt-pane', stage), content = make('div', 'bt-content', pane), over = make('div', 'bt-over', content)
   const t = {
@@ -142,8 +150,11 @@ export async function openTerminal(host, options = {}) {
   }
 
   // ---- Painters
+  // Only the last call counts: an earlier one may still wait for the graphics card.
+  let calls = 0
   const usePainter = async (which) => {
     if (!PAINTERS.includes(which)) throw new TypeError(`painter is one of ${PAINTERS.join(', ')}`)
+    const call = ++calls
     let next = null
     if (which !== 'rows' && navigator.gpu) {
       // Page text always works, so anything that goes wrong here leads there.
@@ -154,10 +165,14 @@ export async function openTerminal(host, options = {}) {
         console.warn('bloodterm: no WebGPU, using page text.', e)
       }
     }
-    if (life.closed) { next?.close(); return }
+    if (life.closed || call !== calls) { next?.close(); return t.painter?.name }
+    paintWith(next ?? rowsPainter(t))
+    return t.painter.name
+  }
+  const paintWith = (next) => {
     const was = t.painter?.name
     t.painter?.close()
-    t.painter = next ?? rowsPainter(t)
+    t.painter = next
     t.painter.remeasure()
     // Beside page text these lie in the content and scroll with it.
     if (t.painter.scrolls) {
@@ -171,7 +186,6 @@ export async function openTerminal(host, options = {}) {
     t.layout.measurePane()
     schedule()
     if (was && was !== t.painter.name) o.onPainter?.(t.painter.name)
-    return t.painter.name
   }
 
   // ---- Options that can change
@@ -259,13 +273,15 @@ export async function openTerminal(host, options = {}) {
     setCursor()
     // With whatever font there is. Listeners need sizes from the start.
     l.measure()
-    await Promise.all([[0, 0], [1, 0], [0, 1]].map(([bold, italic]) => document.fonts.load(l.font(1, bold, italic)))).catch(() => {})
+    await within(FONTS_MOST, fonts)
     if (life.closed) return term
     l.measure()
-    // A part of the font that comes later, for characters that weren't there at the start.
+    // A font that is late, or a part of it for characters that weren't there at the start.
     t.listen(document.fonts, 'loadingdone', remeasure)
-    await usePainter(o.painter)
+    const painting = usePainter(o.painter)
+    await (o.painter === 'auto' ? within(CARD_MOST, painting) : painting)
     if (life.closed) return term
+    if (!t.painter) paintWith(rowsPainter(t))
     sizes = new ResizeObserver(l.refit)
     sizes.observe(frame)
     // When the page is zoomed, or moves to another screen.

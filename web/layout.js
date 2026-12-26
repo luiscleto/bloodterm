@@ -6,6 +6,9 @@
 // A finger or a glide counts as moving for this long after the last scroll event, in ms.
 const MOVING = 160
 
+// As in CSS.
+export const fontOf = (o, scale, bold, italic) => `${italic ? 'italic ' : ''}${bold ? o.fontWeightBold : o.fontWeight} ${o.fontSize * scale}px ${o.fontFamily}`
+
 export function layout(t) {
   const { o, core } = t, { frame, pane, content } = t.el
   const settling = t.timer()
@@ -24,7 +27,7 @@ export function layout(t) {
     // A finger is on the text.
     touching: false,
 
-    font: (scale, bold, italic) => `${italic ? 'italic ' : ''}${bold ? o.fontWeightBold : o.fontWeight} ${o.fontSize * scale}px ${o.fontFamily}`,
+    font: (scale, bold, italic) => fontOf(o, scale, bold, italic),
 
     measure() {
       // How far the view is from the top, in rows: other sizes keep that.

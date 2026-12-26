@@ -23,7 +23,7 @@ for (const { gpu, beside, alone } of ROUNDS) {
   const suite = async (name) => {
     const from = Date.now(), pages = [], say = (what, more) => { failed.push(`${name} ${draw}`); console.log(`BAD ${name} ${draw}: ${what}  ${typeof more === 'string' ? more : JSON.stringify(more) ?? ''}`.slice(0, 1500)) }
     const ok = (what, yes, more) => { checks++; if (!yes) say(what, more); else if (words.includes('--all')) console.log(`ok  ${name} ${draw}: ${what}`) }
-    const open = async (path, size) => { const p = await browser.open(new URL(path, base).href, size); pages.push(p); await p.until('window.ready'); return p }
+    const open = async (path, size) => { const p = await browser.open(new URL(path, base).href, size); pages.push(p); await p.until(`window.ready && (!window.term || term.painter === '${draw}' || ${/draw=/.test(path)})`); return p }
     const limit = setTimeout(() => { say('took longer than a minute'); process.exit(1) }, 60000)
     try { await (await import(`./${name}.mjs`)).default({ open, ok, draw, live, base, browser }) } catch (e) { say('it broke off', String(e.stack).slice(0, 1300)) }
     clearTimeout(limit)
