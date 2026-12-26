@@ -1,6 +1,6 @@
 # Changes
 
-## Next
+## 0.3.2
 
 - "Latest" floats above the bar of a tapped link instead of covering its buttons. The bar of a selection and the tip of a link keep clear of it too.
 - A link over four or more rows is underlined on all of them.
