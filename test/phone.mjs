@@ -85,7 +85,7 @@ export default async ({ open, ok, draw }) => {
   await does('links')
   await tap(await find('src/main.blood', 3))
   ok('a tapped link shows where it leads', await soon(`document.querySelector('.bt-card').textContent.includes('src/main.blood:12:3')`))
-  await sleep(200); await button('Open')
+  await sleep(500); await button('Open')
   ok('and opens then', await soon(`document.getElementById('note').textContent.includes('would open src/main.blood:12:3')`))
 
   // What is at the bottom keeps out of each other's way, however long the address.
@@ -97,13 +97,13 @@ export default async ({ open, ok, draw }) => {
   const low = await box('.bt-latest'), cards = []
   for (const link of ['a.test/short', 'a.test/long']) {
     const at = await find(link, 3)
-    await tap(at); await soon(`!document.querySelector('.bt-card').hidden`); await sleep(350)
+    await tap(at); await soon(`!document.querySelector('.bt-card').hidden`); await sleep(650)
     const card = await box('.bt-card'), latest = await box('.bt-latest'); cards.push(card)
     ok(`the way back is above the bar of ${link}, and both can be tapped`, card[1] - latest[3] >= 4 && card[1] - latest[3] < 20 && await reached('.bt-latest') && await reached('.bt-card button'), { card, latest })
     await run(`window.spot = null; navigator.clipboard.writeText = async (x) => { window.spot = x }`)
-    const copy = await middle('.bt-card button:last-child'); await tap(copy); await tap(copy); await soon('spot'); await p.drawn()
-    ok('a double tap on Copy copies and leaves the view', (await run('return spot')).includes(link) && !await run('return term.following') && `${await box('.bt-latest')}` === `${low}`, [await run('return [spot, term.following]'), low])
-    await sleep(350)
+    const copy = await middle('.bt-card button:last-child'); await tap(copy); await sleep(400); await tap(copy); await soon('spot'); await p.drawn()
+    ok('a slow double tap on Copy copies and leaves the view', (await run('return spot')).includes(link) && !await run('return term.following') && `${await box('.bt-latest')}` === `${low}`, [await run('return [spot, term.following]'), low])
+    await sleep(650)
   }
   ok('the bar is higher for a long address', cards[1][1] < cards[0][1] - 10, cards)
   // A word whose own bar would come to lie on the way back.

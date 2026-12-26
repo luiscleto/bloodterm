@@ -1,5 +1,9 @@
 # Changes
 
+## Next
+
+- A slow double tap on the bar of a link no longer reaches "Latest" either.
+
 ## 0.3.2
 
 - "Latest" floats above the bar of a tapped link instead of covering its buttons. The bar of a selection and the tip of a link keep clear of it too.

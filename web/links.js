@@ -8,7 +8,7 @@ const inside = (p, l) => !before(p, l.from) && !before(l.to, p)
 const parse = (uri) => { try { return new URL(uri) } catch { return null } }
 
 // ms after the card came or went in which a second tap, meant for what was there before, does nothing.
-const SETTLING = 300
+const SETTLING = 600
 
 export function links(t) {
   const { o, core } = t, { foot, over } = t.el
