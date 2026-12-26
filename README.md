@@ -36,7 +36,7 @@ This is an early version. It was tried on one Android phone, and not yet in Safa
 
 ## Use the core in a Blood program
 
-The core has no page in it: output in, text, colours, links and selection out. Needs Blood 0.0.23.
+The core has no page in it: output in, text, colours, links and selection out. Needs Blood 0.0.24.
 
 ```sh
 blood pkg add github:luiscleto/bloodterm@v0.3.3 --path term --name bloodterm
@@ -128,7 +128,7 @@ Every row has a place, counted from the first row there ever was. It stays the s
 
 ## Build and test
 
-`web/bloodterm.wasm` is in the repository. To build it: `./build.sh`, with Blood 0.0.23 and `wasm-ld`.
+`web/bloodterm.wasm` is in the repository. To build it: `./build.sh`, with Blood 0.0.24 and `wasm-ld`.
 
 ```sh
 blood test term                    # the core alone, 2 seconds

@@ -17,8 +17,7 @@ pub fn row_at(sc: vt.Screen, y: u64) -> RowAt {
     RowAt { page: at.page_id.to_u64(), first: at.cell_off }
 }
 
-/// Give the page a name before reading from it. Straight through this call, Blood 0.0.23 copies all
-/// its cells for each one read (anomalyco/blood#6355).
+/// The page of cells that a row is in.
 pub fn page_of(sc: vt.Screen, at: RowAt) -> view vt.Page { sc.pages.pages[at.page] }
 
 pub fn cell_in(p: vt.Page, at: RowAt, x: u64) -> vt.Cell {

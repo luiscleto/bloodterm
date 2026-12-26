@@ -1,5 +1,9 @@
 # Changes
 
+## Next
+
+- Built with Blood 0.0.24. Coloured output is read in about half the time.
+
 ## 0.3.3
 
 - The first terminal of a page opens sooner over a slow connection: module, font and WebGPU start together, and `preload()` fetches everything ahead.
