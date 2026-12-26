@@ -94,13 +94,18 @@ export interface ChangingOptions {
   linkClick?: 'plain' | 'ctrl'
   /** Allowed URI schemes for program links; plain text only detects http, https and mailto. */
   schemes?: string[]
+  /** Programs may show pictures (Kitty, Sixel). Off, a program that asks gets no answer, and pictures already there go. */
+  pictures?: boolean
   /** Programs may write text to the clipboard (OSC 52). */
   programCopies?: boolean
   /** Lets programs read the clipboard (OSC 52); without it they can't. */
   readClipboard?: (which: string) => string | Promise<string>
 
-  /** Bytes for the program: typed text, keys, mouse reports and answers. */
-  onData?: (bytes: Uint8Array) => void
+  /**
+   * Bytes for the program, and who they are from: the 'user' (typed text, keys, pastes and the mouse) or
+   * the 'terminal' itself (answers to the program's questions, and that the focus came or went).
+   */
+  onData?: (bytes: Uint8Array, from: 'user' | 'terminal') => void
   /** Called when columns or rows change. */
   onSize?: (size: Size) => void
   /** Called after two fingers changed the text's size, in pixels. */

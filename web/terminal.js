@@ -45,7 +45,7 @@ export async function openTerminal(host, options = {}) {
     // The pane scrolls the content. Over the text lie elements that belong to cells; on the stage,
     // around the pane, those that stay where they are; on the frame, those of the whole terminal.
     el: { frame, stage, pane, content, over },
-    painter: null, draw: () => draw(), schedule: () => schedule(), setFontSize: (px) => { o.fontSize = px; remeasure() }, flush: () => flush(), toPrompt: (below) => toPrompt(below),
+    painter: null, draw: () => draw(), schedule: () => schedule(), setFontSize: (px) => { o.fontSize = px; remeasure() }, flush: (from) => flush(from), toPrompt: (below) => toPrompt(below),
   }
   t.layout = layout(t)
   t.reader = reader(t)
@@ -132,10 +132,11 @@ export async function openTerminal(host, options = {}) {
     }
     t.links.wrote(); t.finder.changed(); flush(); t.reader.wrote()
   }
-  // Hands on what the core has to say. Every call that can change something is followed by this.
-  const flush = () => {
+  // Hands on what the core has to say, and whether the user or the terminal says it. Every call that
+  // can change something is followed by this.
+  const flush = (from = 'terminal') => {
     const s = core.state(), { saidBytes, eventBytes } = s
-    if (saidBytes) o.onData?.(core.said())
+    if (saidBytes) o.onData?.(core.said(), from)
     if (eventBytes) core.events().forEach(t.program.hear)
     schedule()
   }
@@ -198,6 +199,7 @@ export async function openTerminal(host, options = {}) {
     if (has('cursorStyle', 'cursorBlink')) setCursor()
     if (has('touchKeyboard')) t.typing.setKeyboard()
     if (has('joinLetters')) core.joins(o.joinLetters)
+    if (has('pictures')) core.allowPictures(o.pictures)
     if (has(...MEASURED)) remeasure(); else if (has('autofit')) t.layout.refit(); else schedule()
   }
 
@@ -253,6 +255,7 @@ export async function openTerminal(host, options = {}) {
     setTheme(o.theme)
     core.contrast(o.minimumContrast)
     core.joins(o.joinLetters)
+    core.allowPictures(o.pictures)
     setCursor()
     // With whatever font there is. Listeners need sizes from the start.
     l.measure()

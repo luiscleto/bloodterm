@@ -216,7 +216,8 @@ priv fn Term.collect(mut s: Term) {
     s.t.drain_events(mut queue)
     for e in queue {
         match e {
-            .Reply(b) => s.said.push_bytes(b.view_of()),
+            // A program that asks for pictures where there are none hears nothing, as from any terminal without them.
+            .Reply(b) => if s.pictures().max_bytes > 0 || !b.view_of().starts_with("\x1b_G") { s.said.push_bytes(b.view_of()) },
             .Bell => s.event(EVENT_BELL, ""),
             .Title(t) => s.event(EVENT_TITLE, t),
             .Cwd(t) => s.event(EVENT_FOLDER, t),

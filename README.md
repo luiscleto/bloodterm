@@ -9,10 +9,10 @@ A web terminal in [Blood](https://github.com/anomalyco/blood) that works properl
 ## Use it in a page
 
 ```sh
-npm install github:luiscleto/bloodterm#v0.2.0
+npm install github:luiscleto/bloodterm#v0.3.0
 ```
 
-Without npm, take `bloodterm-0.2.0.tgz` from the [release](https://github.com/luiscleto/bloodterm/releases) and serve its `web/` folder. Nothing has to be built.
+Without npm, take `bloodterm-0.3.0.tgz` from the [release](https://github.com/luiscleto/bloodterm/releases) and serve its `web/` folder. Nothing has to be built.
 
 ```js
 import { openTerminal } from 'bloodterm'      // or './web/terminal.js'
@@ -38,7 +38,7 @@ This is an early version. It was tried on one Android phone, and not yet in Safa
 The core has no page in it: output in, text, colours, links and selection out. Needs Blood 0.0.23.
 
 ```sh
-blood pkg add github:luiscleto/bloodterm@v0.2.0 --path term --name bloodterm
+blood pkg add github:luiscleto/bloodterm@v0.3.0 --path term --name bloodterm
 ```
 
 ```blood
@@ -82,7 +82,9 @@ term.setTheme(fromGhostty(text))
 
 `write` works for about 50 ms at a time, so that no output can freeze the page. The rest follows by itself; `term.waiting` says how many bytes wait, if you want to slow the program down.
 
-Output is not trusted. A program can't read the clipboard unless you pass `readClipboard`. Its links can only lead to the `schemes` you allow; their real address is shown on hover, and in a bar before a tap opens them. It may write to the clipboard, unless you set `programCopies: false`.
+Output is not trusted. A program can't read the clipboard unless you pass `readClipboard`. Its links can only lead to the `schemes` you allow; their real address is shown on hover, and in a bar before a tap opens them. It may write to the clipboard, unless you set `programCopies: false`, and show pictures, unless you set `pictures: false`. A picture may take 64 MB unpacked.
+
+`onData` also says who the bytes are from: the `'user'`, or the `'terminal'` itself, which answers programs' questions.
 
 ## How it works
 

@@ -271,3 +271,14 @@ test "a terminal that gets wider still keeps the lines asked for" {
     let _ = s.resize(200, 24, 0)
     assert(s.t.scrollback_len() >= 5000)
 }
+
+test "without pictures none are kept, and nobody is told of them" {
+    let s = Term.new(80, 24, 100)
+    s.allow_pictures(false)
+    s.write("\x1b_Ga=q,i=7,f=24,s=1,v=1;AAAA\x1b\\\x1b_Ga=T,i=8,f=24,s=1,v=1;AAAA\x1b\\\x1bPq#0~~\x1b\\\x1bcafter\x1b[c")
+    assert(s.t.kitty_image_count() == 0)
+    assert(std.text.from_utf8_lossy(s.said.view_of()) == "\x1b[?62;22c")
+    s.allow_pictures(true)
+    s.write("\x1b_Ga=T,i=8,f=24,s=1,v=1;AAAA\x1b\\")
+    assert(s.t.kitty_image_count() == 1)
+}

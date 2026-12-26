@@ -12,7 +12,7 @@ export function touch(t) {
 
   // One turn of the wheel moves most programs three rows, so three rows of the finger are one turn.
   const turn = () => layout.cell.h * (core.state().wantsMouse ? 3 : 1)
-  const wheel = (turns, cell) => { if (turns) { core.wheel(turns, 0, cell); t.flush() } }
+  const wheel = (turns, cell) => { if (turns) { core.wheel(turns, 0, cell); t.flush('user') } }
   const glide = () => {
     if (t.closed || !core.gliding()) return
     wheel(core.finger.glide(performance.now(), turn()), glideCell)

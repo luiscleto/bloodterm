@@ -54,6 +54,26 @@ export default async ({ open, ok, draw }) => {
   await is('a program may copy, but not read', `return [copied, t.heard('Copy'), t.heard('Data').length]`, [['hi'], ['hi'], 7])
   await run(`t.setOptions({ programCopies: false, readClipboard: async () => 'geheim é' }); t.write('\\x1b]52;c;aGk=\\x07\\x1b]52;c;?\\x07')`); await run('await t.debug.drawNow()')
   await is('unless the host decides otherwise', `const s = t.heard('Data').at(-1); return [copied.length, s.slice(0, 7), new TextDecoder().decode(Uint8Array.from(atob(s.slice(7, -2)), (c) => c.charCodeAt(0)))]`, [1, '\x1b]52;c;', 'geheim é'])
+  await is('so was all that was typed; the answer was the terminal’s', `return t.heard('From').join(' ')`, 'user '.repeat(7) + 'terminal')
+  await run(`t.write('\\x1b[?1004h\\x1b[?1000h\\x1b[c'); t.debug.pane.scrollTop = 0; document.activeElement.blur()`); await click([200, 200])
+  await is('as are answers and the focus, but not the mouse', `const n = t.heard('Data').length - 8, d = t.heard('Data').slice(-n), f = t.heard('From').slice(-n); t.write('\\x1b[?1004l\\x1b[?1000l'); return [...new Set(d.map((x, i) => f[i] + ' ' + x.slice(1, 3)))].sort()`, ['terminal [?', 'terminal [I', 'terminal [O', 'user [M'])
+
+  // Pictures
+  const asks = '\\x1b_Ga=q,i=7,f=24,s=1,v=1;AAAA\\x1b\\\\\\x1b[c', dot = '\\x1b_Ga=T,i=8,f=24,s=1,v=1,c=2,r=1,q=2;AAAA\\x1b\\\\', sixel = '\\x1bPq#0~~\\x1b\\\\'
+  const canvases = `await t.debug.drawNow(); await t.debug.drawNow(); return document.querySelectorAll('#a canvas:not(.bt-text)').length`
+  const none = await run(canvases); await run(`t.write('${dot}${sixel}')`)
+  await is('programs show pictures', canvases, none + 2)
+  await is('and are told that they can', `t.write('${asks}'); return t.heard('Data').at(-1).startsWith('\\x1b_Gi=7;OK')`, true)
+  await is('one that claims to be huge never reaches the browser', `const real = createImageBitmap; let asked = 0; window.createImageBitmap = (...a) => { asked++; return real(...a) }
+    const png = (side) => { const b = new Uint8Array(33); b.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]); new DataView(b.buffer).setUint32(16, side); new DataView(b.buffer).setUint32(20, side); b[24] = 8; b[25] = 6; return btoa(String.fromCharCode(...b)) }
+    const show = async (side) => { asked = 0; t.write('\\x1b_Ga=T,i=9,f=100;' + png(side) + '\\x1b\\\\'); await t.debug.drawNow(); await t.debug.drawNow(); return [asked, t.heard('Data').at(-1).slice(1, 11)] }
+    const said = [await show(5000), await show(16)]; window.createImageBitmap = real; return said`, [[0, '_Gi=9;ENOS'], [1, '_Gi=9;OK\x1b\\']])
+  await run('t.setOptions({ pictures: false })'); await is('turned off, those there go', canvases, none)
+  await run(`t.write('${dot}${sixel}')`); await is('and none come', canvases, none)
+  await is('nor does an answer', `t.write('${asks}'); return t.heard('Data').at(-1).slice(0, 3)`, '\x1b[?')
+  await run(`t.setOptions({ pictures: true }); t.write('${dot}')`); await is('until they are allowed again', canvases, none + 1)
+  await run(`t.write('\\x1bc')`)
+
   await run(`t.write('\\x1b]7;file://h/tmp\\x07\\x1b]2;name\\x07\\x07\\x1b]133;A\\x07$ \\x1b]133;C\\x07out\\r\\n\\x1b]133;D;3\\x07')`)
   await is('folder, title, bell and marks are told', `return [t.heard('Folder').length, t.heard('Title').at(-1), t.heard('Bell').length, t.heard('Mark').map((m) => m.kind + (m.code ?? ''))]`, [1, 'name', 1, ['prompt', 'output', 'end3']])
 

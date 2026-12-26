@@ -40,10 +40,11 @@ const DEFAULTS = {
   touchKeyboard: true, // a tap opens the phone's keyboard; false for programs that are only tapped
   linkClick: 'plain', // 'ctrl': only with Ctrl or Command
   schemes: ['http', 'https', 'mailto'], // what a program's own links may lead to. In plain text only these three are found
+  pictures: true, // programs may show pictures (Kitty, Sixel)
   programCopies: true, // programs may put text into the clipboard (OSC 52)
   readClipboard: undefined, // (which) => text, or a promise of it: lets programs read the clipboard
 
-  onData: undefined, // (bytes): for the program
+  onData: undefined, // (bytes, from): for the program, from the 'user' or the 'terminal' itself
   onSize: undefined, // ({ cols, rows })
   onFontSize: undefined, // (pixels): after fingers changed it
   onFit: undefined, // ({ cols, rows }): what would fit, when `autofit` is off

@@ -25,7 +25,7 @@ export function typing(t) {
   const reset = () => { if (!isComposing) { box.value = known = FILLER; box.setSelectionRange(known.length, known.length) } }
   const takeSoon = t.timer()
   const hold = (bits) => { if (bits !== buttons) { buttons = bits; o.onModifiers?.(bits) } }
-  const typed = () => { t.overlay.active(); layout.follow = true; t.select.clear(); t.flush() }
+  const typed = () => { t.overlay.active(); layout.follow = true; t.select.clear(); t.flush('user') }
   const send = (text) => {
     if (!text || o.readOnly) return
     if (buttons && [...text].length === 1) { const k = buttons; hold(0); core.key(text, k); reset() } else core.typed(text)
@@ -97,7 +97,7 @@ export function typing(t) {
     if (press(e.key, k, e.repeat ? KEY.repeat : KEY.press)) { hold(0); e.preventDefault() }
   })
   t.listen(box, 'keyup', (e) => {
-    if (core.state().wantsReleases && !isComposing && !o.readOnly && o.onKey?.(e) !== false && core.key(e.key, held(e), KEY.release)) t.flush()
+    if (core.state().wantsReleases && !isComposing && !o.readOnly && o.onKey?.(e) !== false && core.key(e.key, held(e), KEY.release)) t.flush('user')
   })
 
   // What isn't text for the box. Returns whether it was that.

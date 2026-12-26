@@ -34,7 +34,7 @@ export function mouse(t) {
     if (forProgram) {
       core.mouse(e.button, MOUSE.press, held(e), layout.screenCell(e.clientX, e.clientY))
       down = { button: e.button }
-      t.flush()
+      t.flush('user')
     } else if (e.button === LEFT) {
       down = { spot, x: e.clientX, y: e.clientY, on: pickFrom(e, spot, s), block: e.altKey, link: hadPick ? null : link }
       t.schedule()
@@ -75,7 +75,7 @@ export function mouse(t) {
       if (cell.row === told.row && cell.col === told.col) return
       told = cell
       core.mouse(down ? down.button : NO_BUTTON, MOUSE.move, held(e), cell)
-      t.flush()
+      t.flush('user')
     }
   })
   t.listen(pane, 'mouseleave', () => { if (!t.links.asking && t.links.show(null)) t.schedule() })
@@ -84,7 +84,7 @@ export function mouse(t) {
     const was = down
     down = null
     if (!was) return
-    if (!was.spot) { core.mouse(was.button, MOUSE.release, held(e), layout.screenCell(e.clientX, e.clientY)); t.flush() }
+    if (!was.spot) { core.mouse(was.button, MOUSE.release, held(e), layout.screenCell(e.clientX, e.clientY)); t.flush('user') }
     else if (was.link && !was.on) t.links.open(was.link, e)
   })
 
@@ -98,11 +98,11 @@ export function mouse(t) {
     if (!n) return
     turned -= n * turn
     core.wheel(n, held(e), layout.screenCell(e.clientX, e.clientY))
-    t.flush()
+    t.flush('user')
   }, { passive: false })
 
   return {
     // A finger's tap, for a program that wants the mouse.
-    click(cell) { if (core.mouse(LEFT, MOUSE.press, 0, cell)) { core.mouse(LEFT, MOUSE.release, 0, cell); t.flush() } },
+    click(cell) { if (core.mouse(LEFT, MOUSE.press, 0, cell)) { core.mouse(LEFT, MOUSE.release, 0, cell); t.flush('user') } },
   }
 }

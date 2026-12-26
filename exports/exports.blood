@@ -67,6 +67,11 @@ pub fn bt_joins(h: u64, on_: u32) {
     on(h, (), { s => s.joins = on_ != 0; s.look_again() })
 }
 
+@export("bt_allow_pictures")
+pub fn bt_allow_pictures(h: u64, allowed: u32) {
+    on(h, (), { s => s.allow_pictures(allowed != 0) })
+}
+
 /// Takes a part of the program's output and returns how many bytes that was. See `part_of`.
 @export("bt_write")
 pub fn bt_write(h: u64, b: [u8]) -> u32 {

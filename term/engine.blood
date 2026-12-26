@@ -58,6 +58,13 @@ pub fn same_target(p: vt.Page, m: u64, q: vt.Page, n: u64) -> bool {
 pub fn Term.pictures(s: Term) -> view vt.KittyGraphicsStore { s.t.sink.kitty }
 pub fn Term.image_at(s: Term, id: u32) -> Option<u64> { s.t.sink.kitty.get_image(id) }
 
+/// Whether programs may show pictures. Those that are there go when it is turned off.
+pub fn Term.allow_pictures(mut s: Term, allowed: bool) {
+    s.t.sink.kitty.clear_all()
+    s.t.sink.kitty.max_bytes = if allowed { vt.KITTY_DEFAULT_MAX_BYTES } else { 0 }
+    s.look_again()
+}
+
 /// Rows of the main screen that are gone for good.
 pub fn Term.evicted(s: Term) -> u64 { s.t.primary.evicted_rows }
 

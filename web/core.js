@@ -113,6 +113,7 @@ export async function openCore({ cols, rows, history, wasm }) {
     // Latin and the like, 2 lines, 4 blocks.
     evenGroups: (groups) => e.bt_even(h, groups),
     joins: (on) => e.bt_joins(h, on ? 1 : 0),
+    allowPictures: (on) => e.bt_allow_pictures(h, on ? 1 : 0),
 
     // One object, filled again by each call.
     state: readState,

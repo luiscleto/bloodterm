@@ -27,7 +27,7 @@ export function program(t) {
   }
   const answer = async (which) => {
     const text = await o.readClipboard(which)
-    if (!t.closed && typeof text === 'string') o.onData?.(encoder.encode(`\x1b]52;${which || 'c'};${toBase64(text)}\x1b\\`))
+    if (!t.closed && typeof text === 'string') o.onData?.(encoder.encode(`\x1b]52;${which || 'c'};${toBase64(text)}\x1b\\`), 'terminal')
   }
   const hear = {
     bell() {

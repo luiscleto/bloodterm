@@ -1,5 +1,10 @@
 # Changes
 
+## 0.3.0
+
+- `pictures: false` keeps programs from showing pictures.
+- `onData(bytes, from)` says whether the `'user'` or the `'terminal'` itself sends the bytes.
+
 ## 0.2.0
 
 - Two fingers, on a phone or a trackpad, change the text's size, so it stays sharp. `pinchText: false` leaves pinching to the page; `onFontSize` tells the new size.
