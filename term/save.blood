@@ -189,6 +189,61 @@ priv fn Term.use_own_cursor(mut s: Term) {
     s.t.alt.cursor.blink = blink
 }
 
+/// Whether the last word about the cursor in `b` gave up the program's choice. For the engine, that is
+/// a still block, as if the program had chosen one.
+priv fn Term.cursor_was_reset(s: Term, b: [u8]) -> bool {
+    if !(s.t.cursor().shape is .Block) || s.t.modes.cursor_blink || s.own_cursor == 2 { return false }
+    if last_cursor_word(b) is .Some(reset) { return reset }
+    if s.cut.len() == 0 || s.cut.len() > CURSOR_WORD_MOST { return false }
+    // It may have started in an earlier part.
+    let joint = std.bytes.Bytes.new()
+    joint.push_bytes(s.cut.view_of())
+    joint.push_bytes(b[0..std.num.min(b.len(), CURSOR_WORD_MOST)])
+    last_cursor_word(joint.view_of()) ?? false
+}
+
+/// More than the longest sequence that `last_cursor_word` looks for.
+priv const CURSOR_WORD_MOST: u64 = 16
+
+/// The last sequence that resets the cursor (true) or chooses one (false).
+@overflow(wrap)
+priv fn last_cursor_word(b: [u8]) -> Option<bool> {
+    let last: Option<bool> = .None
+    let i: u64 = 0
+    while i + 33 <= b.len() {
+        let (a, next) = (std.simd.u8x32.load(b, i), std.simd.u8x32.load(b, i + 1))
+        let hits = (((a == std.simd.u8x32.splat(0x1b)) & (next == std.simd.u8x32.splat('c'))) | ((a == std.simd.u8x32.splat('!')) & (next == std.simd.u8x32.splat('p'))) | ((a == std.simd.u8x32.splat(' ')) & (next == std.simd.u8x32.splat('q'))) | ((a == std.simd.u8x32.splat('1')) & (next == std.simd.u8x32.splat('2')))).bitmask()
+        while hits != 0 {
+            if cursor_word(b, i + hits.trailing_zeros().to_u64()) is .Some(w) { last = .Some(w) }
+            hits &= hits - 1
+        }
+        i += 32
+    }
+    while i + 1 < b.len() {
+        if cursor_word(b, i) is .Some(w) { last = .Some(w) }
+        i += 1
+    }
+    last
+}
+
+/// What the sequence says whose last two bytes are at `i`: `ESC c`, `ESC [ ! p`, `ESC [ n SP q`. Or it
+/// is `ESC [ ? 12`, which goes on.
+priv fn cursor_word(b: [u8], i: u64) -> Option<bool> {
+    let before = b[0..i]
+    match (b[i], b[i + 1]) {
+        (0x1b, 'c') => .Some(true),
+        ('!', 'p') => if before.ends_with("\x1b[") { .Some(true) } else { .None },
+        ('1', '2') => if before.ends_with("\x1b[?") { .Some(false) } else { .None },
+        (' ', 'q') => {
+            let zero = true
+            let at = i
+            while at > 0 && b[at - 1] >= '0' && b[at - 1] <= '9' { at -= 1; zero = zero && b[at] == '0' }
+            if b[0..at].ends_with("\x1b[") { .Some(zero) } else { .None }
+        },
+        _ => .None,
+    }
+}
+
 priv fn own_shape(n: u32) -> vt.CursorShape { if n < 3 { .Block } else if n < 5 { .Underline } else { .Bar } }
 
 /// Takes a part of a program's output and returns how many bytes that was. See `part_of`.
@@ -199,12 +254,11 @@ pub fn Term.take(mut s: Term, b: [u8]) -> u64 {
     if head is .Some(h) { n = h.end }
     let resets = s.t.primary.reflow_gen
     s.feed_part(b[0..n])
+    if s.back is .None && s.cursor_was_reset(b[0..n]) { s.use_own_cursor() }
     if s.tmux.on { s.cut.clear() } else { s.keep_cut(b[0..n]) }
     if s.t.primary.reflow_gen != resets {
-        // Unless the program chose one right after it.
-        if s.t.cursor().shape is .Block && !s.t.modes.cursor_blink { s.use_own_cursor() }
         // A saved terminal has no reset in it, so this is somebody who wants the terminal back.
-        if s.back is .Some(k) { s.go_back(k); return n }
+        if s.back is .Some(k) { s.use_own_cursor(); s.go_back(k); return n }
     }
     if s.t.modes.reverse_video != s.reversed { s.reversed = s.t.modes.reverse_video; s.look_again() }
     s.collect()

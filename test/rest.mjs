@@ -15,4 +15,6 @@ export default async ({ open, ok }) => {
   if (!p.lacks.includes('focus')) ok('and blinks again when somebody comes back', await p.soon(`document.querySelector('.bt-cursor').classList.contains('blinks')`))
   await run('term.write("\\x1b[2 q")')
   ok('a program can keep it still', await p.soon(`!document.querySelector('.bt-cursor').classList.contains('blinks')`))
+  await run(`term.write('\\x1b[!p')`)
+  ok('until it resets the terminal', await p.soon('term.debug.state().cursorBlinks'))
 }

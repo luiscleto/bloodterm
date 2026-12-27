@@ -169,3 +169,24 @@ test "a program that claims to be a saved terminal can be got rid of" {
     t.write("rest\x1b\\shown")
     assert(line(t, 0) == "shown")
 }
+
+test "a program that resets the cursor brings back the terminal's own, wherever that is cut" {
+    // With a bar that blinks: what is written, and whether the bar is back.
+    let list = [
+        ("\x1b[2 q\x1b[!p", true), ("\x1b[4 q\x1b[0 q", true), ("\x1b[2 q\x1b[ q", true), ("\x1b[3 q\x1bc", true)
+        ("\x1b[!p\x1b[2 q", false), ("\x1bc\x1b[2 q", false), ("\x1b[2 q!p 0 q 12 c", false), ("\x1b[!p\x1b[?12l", false), ("\x1b[!p\x1b[1 q", false)
+        ("\x1b[!p\x1b[H 12 quick lines of text that say nothing about it, more than one look takes in\x1b[1;32mx", true)
+        ("\x1b[?1049h\x1b[2 q\x1b[0 q\x1b[?1049l", true)
+    ]
+    for (text, back) in list {
+        let b: [u8] = text
+        for cut in 0..=b.len() {
+            let s = Term.new(20, 5, 100)
+            s.set_cursor(5)
+            s.write(b[0..cut])
+            s.write(b[cut..])
+            let c = s.t.cursor()
+            assert((c.shape is .Bar && c.blink && s.t.modes.cursor_blink) == back)
+        }
+    }
+}

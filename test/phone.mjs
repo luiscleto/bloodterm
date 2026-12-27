@@ -26,7 +26,8 @@ export default async ({ open, ok, draw }) => {
   // The first row in view, and how far it sticks out above.
   const view = () => run(`const h = parseFloat(getComputedStyle(term.element).getPropertyValue('--bt-h')); return { row: term.debug.rowText(0), y: term.debug.pane.scrollTop % h, dropped: term.debug.state().dropped }`)
   const was = await view()
-  await run(`for (let i = 0; i < 30; i++) { term.write('more\\r\\n'.repeat(500)); await new Promise(requestAnimationFrame) }`)
+  // Fewer than are kept, so that the row in view isn't among those that go.
+  await run(`for (let i = 0; i < 30; i++) { term.write('more\\r\\n'.repeat(300)); await new Promise(requestAnimationFrame) }`)
   const is = await view()
   ok('the text stays in place while output arrives and old rows go', was.row === is.row && Math.abs(was.y - is.y) < 1 && is.dropped > was.dropped + 1000, { was, is })
   await tap(await middle('.bt-latest')); ok('a tap goes to the newest', await soon('term.following'))
