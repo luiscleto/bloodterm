@@ -18,6 +18,8 @@ const more = process.argv.find((a) => a.startsWith('--host='))?.slice(7)
 if (more && withShell) { console.error('--shell and --host together would give a shell to other computers.'); process.exit(1) }
 const hosts = more ? [more] : [], shells = new Map(), folders = []
 const known = (k) => Buffer.byteLength(k ?? '') === key.length && timingSafeEqual(Buffer.from(k), Buffer.from(key))
+// A page that asks for nothing this long is gone. One that is left while it waits is noticed at once.
+const GONE = 60000
 const number = (s, most) => Math.max(1, Math.min(most, Number(s) || 1))
 
 const answer = async (req, res) => {
@@ -37,22 +39,21 @@ const answer = async (req, res) => {
       shells.set(id, p)
       // It may end while something is on its way to it.
       for (const pipe of [p.stdin, p.stdio[3]]) pipe.on('error', () => {})
-      res.writeHead(200, { 'content-type': 'application/octet-stream', 'x-shell': id, 'cache-control': 'no-store' })
-      // This answer goes on for as long as the page and the shell are there.
-      res.write(' ')
-      for (const what of ['readable', 'end']) p.stdout.on(what, () => p.wake?.())
-      p.stdout.on('close', () => res.end())
-      res.on('close', () => { shells.delete(id); p.kill() })
-      p.on('exit', () => { rmSync(folder, { recursive: true, force: true }); folders.splice(folders.indexOf(folder), 1) })
-      return
+      p.stdout.on('readable', () => p.wake?.()).on('end', () => p.wake?.())
+      p.on('exit', () => { clearTimeout(p.alone); rmSync(folder, { recursive: true, force: true }); folders.splice(folders.indexOf(folder), 1) })
+      p.end = () => { shells.delete(id); p.kill() }
+      p.alone = setTimeout(p.end, GONE)
+      return res.writeHead(200, { 'x-shell': id, 'cache-control': 'no-store' }).end()
     }
     const p = shells.get(q.get('id')), body = Buffer.concat(await req.toArray())
     if (!p) return no(404)
     // What there is by now, or what comes next. As one answer that goes on, WebKit would keep its end until more comes.
     if (url.pathname === '/output') {
-      let b = p.stdout.read()
-      if (!b && !p.stdout.readableEnded) { await new Promise((r) => { p.wake = r; res.on('close', r) }); b = p.stdout.read() }
-      if (!b && p.stdout.readableEnded) return no(404)
+      clearTimeout(p.alone)
+      let left = false, b = p.stdout.read()
+      res.on('close', () => { if (res.writableFinished) p.alone = setTimeout(p.end, GONE); else { left = true; p.end(); p.wake?.() } })
+      while (!b && !left && !p.stdout.readableEnded) { await new Promise((r) => { p.wake = r }); b = p.stdout.read() }
+      if (!b) { shells.delete(q.get('id')); return no(404) }
       return res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' }).end(b)
     }
     if (url.pathname === '/input') p.stdin.write(body)

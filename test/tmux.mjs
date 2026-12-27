@@ -96,7 +96,8 @@ export default async ({ open, ok, live, base, draw, browser }) => {
     ok('a pane that tmux paused is fetched again', /^\n\n    full\n\nx{30}\n{1,2}below$/.test((await p.front()).replace(/ +$/gm, '').trimEnd()), await p.front())
     const looks = []
     for (const row of [3, 6, 7]) looks.push((await p.colour(await p.run(`const r = document.querySelector('.bt-tmux-pane:not([hidden]):not(.quiet)').getBoundingClientRect(); return [r.right - 40, r.y + ${row} * term.cell.height]`)))[2] > 120)
-    ok('with its colours, in the same rows', String(looks) === 'true,false,true', looks)
+    // tmux 3.3 doesn't tell of a background behind the last character.
+    ok('with its colours, in the same rows', String(looks) === (/ 3\.3/.test(tm('-V')) ? 'false,false,false' : 'true,false,true'), looks)
     await p.run(`term.setOptions({ onTmux: (e) => { if (e.text === '%pane-mode-changed %0') window.inMode = true } })`)
     tm('copy-mode', '-t', '%0'); ok('the page hears of it too', await p.soon('window.inMode'))
     await p.key('ArrowUp'); ok("with its program's modes", await soon(() => tm('capture-pane', '-p', '-t', '%0').includes('^[OA')), tm('capture-pane', '-p', '-t', '%0'))
@@ -245,7 +246,8 @@ export default async ({ open, ok, live, base, draw, browser }) => {
   // Pictures that programs send past tmux: placeholders in its rows show where they go. Once as tmux draws them itself, once in control mode.
   const pictured = async () => {
     const tm = startTmux(`bloodterm-test-${process.pid}-${draw}-pictured`), past = (s) => `\\ePtmux;${s.replaceAll('\\e', '\\e\\e')}\\e\\\\`
-    tm('set', '-g', 'allow-passthrough', 'on')
+    // Before 3.3 there was no such option, and all went through.
+    tm('set', '-gq', 'allow-passthrough', 'on')
     const dots = Buffer.from(Array.from({ length: 64 }, (_, i) => (i % 8 < 4 ? [255, 0, 0] : [0, 0, 255])).flat()).toString('base64')
     // 4 by 2 cells, each with its row and column.
     const marks = ['\u0305', '\u030d', '\u030e', '\u0310'], row = (y) => marks.map((x) => `\u{10eeee}${marks[y]}${x}`).join('')
@@ -257,6 +259,7 @@ export default async ({ open, ok, live, base, draw, browser }) => {
     const right = (p) => soon(async () => await seen(p) === '1redred,2blueblue,4redblue')
     const plain = await open(path, { width: 900, height: 500 })
     await plain.run('term.focus()'); await plain.shows('demo')
+    if (OTHER) { await plain.type(`PATH='${OTHER}':$PATH`); await plain.key('Enter') }
     await plain.type(`tmux -L ${tm.id} attach`); await plain.key('Enter'); await plain.shows('$')
     await soon(() => tm('list-clients') !== ''); tm('send-keys', '-t', 't', '. ./show', 'Enter'); await plain.shows('shown')
     ok('a picture sent past tmux is drawn where its placeholders are', await right(plain), [await seen(plain), await plain.text()])

@@ -9,7 +9,7 @@ export function liveShell(term, key, note) {
     id = out.headers.get('x-shell')
     // The size can have changed while the shell was being opened.
     if (term.size.cols !== cols || term.size.rows !== rows) size(term.size)
-    try { for (let r; (r = await fetch(`/output?key=${key}&id=${id}`)).ok;) term.write(new Uint8Array(await r.arrayBuffer())) } catch { /* the page is being left, or the server went */ }
+    try { for (let r; (r = await fetch(`/output?key=${key}&id=${id}`)).ok;) { const b = await r.arrayBuffer(); term.write(new Uint8Array(b)) } } catch { /* the page is being left, or the server went */ }
     note('The shell ended.')
   })()
   return { input: (text) => { if (id) post('/input', text) }, size }
