@@ -47,14 +47,22 @@ const answer = async (req, res) => {
     }
     const p = shells.get(q.get('id')), body = Buffer.concat(await req.toArray())
     if (!p) return no(404)
-    // What there is by now, or what comes next. As one answer that goes on, WebKit would keep its end until more comes.
+    // What comes next, until there is a pause. As one answer that goes on, WebKit would keep its end until more comes.
     if (url.pathname === '/output') {
       clearTimeout(p.alone)
       let left = false, b = p.stdout.read()
-      res.on('close', () => { if (res.writableFinished) p.alone = setTimeout(p.end, GONE); else { left = true; p.end(); p.wake?.() } })
+      const free = () => p.wake?.()
+      res.on('drain', free).on('close', () => { if (res.writableFinished) p.alone = setTimeout(p.end, GONE); else { left = true; p.end(); free() } })
       while (!b && !left && !p.stdout.readableEnded) { await new Promise((r) => { p.wake = r }); b = p.stdout.read() }
       if (!b) { shells.delete(q.get('id')); return no(404) }
-      return res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' }).end(b)
+      res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' })
+      while (b && !left) {
+        res.write(b)
+        while (res.writableNeedDrain && !left) await new Promise((r) => { p.wake = r })
+        b = p.stdout.read()
+        if (!b) { await new Promise((r) => { p.wake = r; setTimeout(r, 2) }); b = p.stdout.read() }
+      }
+      return res.end()
     }
     if (url.pathname === '/input') p.stdin.write(body)
     else { const [c, r] = body.toString().split(' '); p.stdio[3].write(`${number(c, 1000)} ${number(r, 1000)}\n`) }
