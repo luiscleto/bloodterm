@@ -10,7 +10,7 @@ const kind = ['webkit', 'firefox'].find((k) => words.includes(`--${k}`))
 const ROUNDS = (kind ? [
   // Firefox has WebGPU, but on Linux it is off by default.
   ...(kind === 'firefox' ? [{ gpu: true, beside: ['desk', 'look', 'host', 'shell', 'save', 'rest'], alone: ['harm'] }] : []),
-  { gpu: false, beside: ['desk', 'look', 'host', 'react', 'xterm', 'shell', 'live', 'save', 'rest'], alone: ['harm'] },
+  { gpu: false, beside: ['desk', 'look', 'host', 'react', 'xterm', 'shell', 'live', 'save', 'rest'], alone: ['tmux', 'harm'] },
 ] : [
   // The last ones measure time, end the graphics process or open pages on the live server, whose folders
   // `live` counts. So nothing else runs meanwhile.

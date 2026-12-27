@@ -21,7 +21,7 @@ const startTmux = (name) => {
 }
 const soon = async (is, ms = 5000) => { for (const t0 = Date.now(); Date.now() - t0 < ms; await sleep(40)) if (await is()) return true; return false }
 
-export default async ({ open, ok, live, base, draw }) => {
+export default async ({ open, ok, live, base, draw, browser }) => {
   const path = live.slice(base.length - 1)
   const attach = async (tm, size) => {
     const p = await open(path, size)
@@ -75,7 +75,7 @@ export default async ({ open, ok, live, base, draw }) => {
     await p.line(`printf '\\e[>4;0m'`)
 
     // Its pane comes only while its name is being typed.
-    await p.run(`const write = term.write, late = []; term.write = (b) => { if (document.querySelectorAll('.bt-tmux-tab').length < 2) write(b); else late.push(b) }; window.go = () => { term.write = write; late.forEach(write) }`)
+    await p.run(`const write = term.write, late = []; term.write = (b) => { if (document.querySelectorAll('.bt-tmux-tab').length < 2) write(b); else late.push(b) }; window.go = () => { term.write = write; late.forEach((b) => write(b)) }`)
     await p.click(await p.middle('.bt-tmux-add')); ok('a new window is a new tab', await soon(async () => (await p.tabs())[1]?.[0] === '*'), await p.tabs())
     const name = `a'; kill-server #(touch hacked) #{pid} $(touch hacked) "`
     await p.prefix(','); await p.soon(`document.activeElement.matches('.bt-tmux-name')`); await p.run('go()'); await p.soon(`document.querySelectorAll('.bt-tmux-pane:not([hidden]):not(.waiting)').length === 1`); await p.type(name); await p.key('Enter')
@@ -140,7 +140,7 @@ export default async ({ open, ok, live, base, draw }) => {
     const p = await open('/', { width: 800, height: 500 }); await p.shows('help')
     await p.run(`window.sent = []; term.setOptions({ onData: (b) => sent.push(new TextDecoder().decode(b)) }); term.focus(); window.had = document.activeElement; term.write('\\x1b]0;t\\x1bP1000p%begin 1 2 1\\n\\x07'); term.write('\\x1b[0mstill here\\r\\n')`)
     await p.type('ls'); await p.key('Enter'); await p.key('c', CTRL)
-    ok('a file that says it is tmux changes nothing', (await p.run('return sent.join()')) === 'ls,\r,\x03' && (await p.text()).includes('still here') && await p.run('return document.activeElement === had'), await p.run('return sent'))
+    ok('a file that says it is tmux changes nothing', (await p.run(`return sent.join('')`)) === 'ls\r\x03' && (await p.text()).includes('still here') && await p.run('return document.activeElement === had'), await p.run('return sent'))
 
     // With a view for it, one that never goes on is given up.
     const r = await open(path, { width: 800, height: 500 }); await r.shows('demo'); await r.run('term.focus()')
@@ -172,7 +172,7 @@ export default async ({ open, ok, live, base, draw }) => {
       window.meet = async (screen, options) => {
         window.term?.close(); window.sent = ''; let n = 0
         window.term = await openTerminal(document.getElementById('a'), { painter: '${draw}', ...options, onData(b) {
-          const text = new TextDecoder().decode(b); sent += text; let out = ''
+          const text = new TextDecoder().decode(b); window.sent += text; let out = ''
           for (const line of text.split('\\n').slice(0, -1)) for (const c of line.split(' ; ')) {
             n++; const bad = c.includes('-L -F -N')
             const says = c.startsWith('list-windows') ? '@0 1 %0 0 1 ${layout} ${layout} calm' : /-N -t %0$/.test(c) ? screen.replaceAll('N', n) : c.match(/'(bloodterm-[\\d-]+)/)?.[1] ?? ''
@@ -199,16 +199,17 @@ export default async ({ open, ok, live, base, draw }) => {
   const reload = async () => {
     const tm = startTmux(`bloodterm-test-${process.pid}-${draw}-reload`), kept = await openHeadless({ cols: 90, rows: 20, tmux: true })
     const shell = spawn('python3', [new URL('../demo/shell.py', import.meta.url).pathname, '90', '20'], { stdio: ['pipe', 'pipe', 'inherit', 'pipe'], env: { PATH: process.env.PATH, TERM: 'xterm-256color', LANG: 'C.UTF-8', PS1: '$ ' } })
+    let listening = true
     try {
       const p = await open('/test/page.html', { width: 900, height: 600 })
       let joined = false, late = '', said = '', order = Promise.resolve()
       const send = (b) => { order = order.then(() => p.run(`term.write(Uint8Array.from(atob('${Buffer.from(b).toString('base64')}'), (c) => c.charCodeAt(0)))`)).catch(() => {}); return order }
       shell.stdout.on('data', (b) => { kept.write(b); if (joined) send(b) })
-      p.hear('Runtime.bindingCalled', ({ payload }) => { said += payload; shell.stdin.write(late + (draw === 'gpu' ? payload.replace('-L -F -N -E 0', '-Q') : payload)); late = '' })
-      await p.cmd('Runtime.enable'); await p.cmd('Runtime.addBinding', { name: 'toShell' })
+      const hear = (payload) => { said += payload; shell.stdin.write(late + (draw === 'gpu' ? payload.replace('-L -F -N -E 0', '-Q') : payload)); late = '' }
+      void (async () => { for (; listening; await sleep(20)) (await p.run('return window.words?.splice(0) ?? []').catch(() => [])).forEach(hear) })()
       const join = async () => {
-        await p.run(`const { openTerminal } = await import('/web/tmux.js'), look = document.createElement('link'); look.rel = 'stylesheet'; look.href = '/web/tmux.css'; document.head.append(look); await new Promise((r) => { look.onload = r })
-          document.getElementById('a').style.height = '560px'; window.term = await openTerminal(document.getElementById('a'), { painter: '${draw}', onData: (b) => toShell(new TextDecoder().decode(b)) }); term.focus()`)
+        await p.run(`window.words = []; const { openTerminal } = await import('/web/tmux.js'), look = document.createElement('link'); look.rel = 'stylesheet'; look.href = '/web/tmux.css'; document.head.append(look); await new Promise((r) => { look.onload = r })
+          document.getElementById('a').style.height = '560px'; window.term = await openTerminal(document.getElementById('a'), { painter: '${draw}', onData: (b) => words.push(new TextDecoder().decode(b)) }); term.focus()`)
         joined = true; await p.run(`term.restore(Uint8Array.from(atob('${Buffer.from(kept.save()).toString('base64')}'), (c) => c.charCodeAt(0)))`)
       }
       const sees = (what) => soon(async () => (await p.run('return term.text()')).includes(what), 15000), shown = `document.querySelector('.bt-tmux-pane:not(.waiting)')`
@@ -234,7 +235,7 @@ export default async ({ open, ok, live, base, draw }) => {
       await join(); ok('for the next one', await p.soon(shown) && await sees('here-42'), await p.run('return term.text(5)'))
       await p.key('b', CTRL); await p.type('d'); ok('and detach', await p.soon(`!document.querySelector('.bt-tmux')`) && await sees('$ tmux'), await p.run('return term.text()'))
       ok('with nothing left over', !/bloodterm-\d|not found|unknown command/.test(await p.run('return term.text()')), await p.run('return term.text()'))
-    } finally { shell.kill(); kept.close(); tm.end() }
+    } finally { listening = false; shell.kill(); kept.close(); tm.end() }
   }
 
   // Pictures that programs send past tmux: placeholders in its rows show where they go. Once as tmux draws them itself, once in control mode.
@@ -265,6 +266,6 @@ export default async ({ open, ok, live, base, draw }) => {
   }
 
   // One that breaks off doesn't hide what the others find.
-  await Promise.all([strangers, forgers, ...(haveTmux() ? [desk, phone, reload, pictured] : [])].map((part) => part().catch((e) => ok(`${part.name} broke off`, false, String(e.stack)))))
+  await Promise.all([strangers, forgers, ...(haveTmux() ? [desk, ...(browser.lacks?.includes('touch') ? [] : [phone]), reload, pictured] : [])].map((part) => part().catch((e) => ok(`${part.name} broke off`, false, String(e.stack)))))
 }
 const haveTmux = () => { try { execFileSync('tmux', ['-V']); return true } catch { console.log('    tmux: not installed, left out'); return false } }

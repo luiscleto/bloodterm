@@ -25,7 +25,7 @@ const answer = async (req, res) => {
   // Another site could point its own name at this computer.
   if (!hosts.includes(req.headers.host)) return no(403)
   const url = new URL(req.url, `http://${req.headers.host}`), q = url.searchParams
-  if (['/shell', '/input', '/size'].includes(url.pathname)) {
+  if (['/shell', '/output', '/input', '/size'].includes(url.pathname)) {
     if (!withShell || !known(q.get('key'))) return no(403)
     if (url.pathname === '/shell') {
       const folder = mkdtempSync(join(tmpdir(), 'bloodterm-')), id = randomBytes(8).toString('hex')
@@ -38,13 +38,23 @@ const answer = async (req, res) => {
       // It may end while something is on its way to it.
       for (const pipe of [p.stdin, p.stdio[3]]) pipe.on('error', () => {})
       res.writeHead(200, { 'content-type': 'application/octet-stream', 'x-shell': id, 'cache-control': 'no-store' })
-      p.stdout.pipe(res)
-      res.on('close', () => p.kill())
-      p.on('exit', () => { shells.delete(id); rmSync(folder, { recursive: true, force: true }); folders.splice(folders.indexOf(folder), 1) })
+      // This answer goes on for as long as the page and the shell are there.
+      res.write(' ')
+      for (const what of ['readable', 'end']) p.stdout.on(what, () => p.wake?.())
+      p.stdout.on('close', () => res.end())
+      res.on('close', () => { shells.delete(id); p.kill() })
+      p.on('exit', () => { rmSync(folder, { recursive: true, force: true }); folders.splice(folders.indexOf(folder), 1) })
       return
     }
     const p = shells.get(q.get('id')), body = Buffer.concat(await req.toArray())
     if (!p) return no(404)
+    // What there is by now, or what comes next. As one answer that goes on, WebKit would keep its end until more comes.
+    if (url.pathname === '/output') {
+      let b = p.stdout.read()
+      if (!b && !p.stdout.readableEnded) { await new Promise((r) => { p.wake = r; res.on('close', r) }); b = p.stdout.read() }
+      if (!b && p.stdout.readableEnded) return no(404)
+      return res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' }).end(b)
+    }
     if (url.pathname === '/input') p.stdin.write(body)
     else { const [c, r] = body.toString().split(' '); p.stdio[3].write(`${number(c, 1000)} ${number(r, 1000)}\n`) }
     return no(204)
