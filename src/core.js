@@ -3,7 +3,7 @@
 //
 // Lists and texts are decoded or copied, except where a comment says that a result is valid only
 // until the next call: that one is a view into the module's memory, which the next call overwrites.
-const INTERFACE = 2
+const INTERFACE = 3
 
 // What `state()` returns, in the order of Term.state in term/term.blood.
 const STATE = [
@@ -126,6 +126,7 @@ export async function openCore({ cols, rows, history, wasm }) {
     joins: (words, signs) => e.bt_joins(h, (words ? 1 : 0) | (signs ? 2 : 0)),
     allowPictures: (on) => e.bt_allow_pictures(h, on ? 1 : 0),
     allowCopies: (on) => e.bt_allow_copies(h, on ? 1 : 0),
+    showsTmux: (on) => e.bt_shows_tmux(h, on ? 1 : 0),
 
     // One object, filled again by each call.
     state: readState,

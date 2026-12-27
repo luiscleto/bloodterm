@@ -4,7 +4,6 @@ export const FIXED = ['cols', 'rows', 'history', 'painter', 'words', 'wasm']
 const WORDS = {
   terminal: 'Terminal', output: 'Output', input: 'Terminal input',
   actions: 'Selection', copy: 'Copy', all: 'Select all', paste: 'Paste', openLink: 'Open link',
-  tmux: 'tmux is waiting for commands (control mode). Detach',
   link: 'Link', open: 'Open', latest: 'Latest ↓', sent: 'Copy what the program sent', more: '$n more rows',
   find: 'Find', matchCase: 'Match capitals', wholeWord: 'Whole words', pattern: 'Regular expression', above: 'Previous match', below: 'Next match', close: 'Close', none: 'none', noPattern: 'incomplete',
 }
