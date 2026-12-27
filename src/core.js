@@ -3,7 +3,7 @@
 //
 // Lists and texts are decoded or copied, except where a comment says that a result is valid only
 // until the next call: that one is a view into the module's memory, which the next call overwrites.
-const INTERFACE = 1
+const INTERFACE = 2
 
 // What `state()` returns, in the order of Term.state in term/term.blood.
 const STATE = [
@@ -41,7 +41,7 @@ const encoder = new TextEncoder(), decoder = new TextDecoder()
 
 // address -> the compiled module, shared by all terminals of a page and with preload.js, which is
 // built into a file of its own.
-const modules = globalThis[Symbol.for('bloodterm')] ??= new Map()
+export const modules = globalThis[Symbol.for('bloodterm')] ??= new Map()
 export const load = (url) => {
   const key = String(url)
   if (!modules.has(key)) modules.set(key, WebAssembly.compileStreaming(fetch(url)).catch((e) => { modules.delete(key); throw e }))
@@ -109,6 +109,8 @@ export async function openCore({ cols, rows, history, wasm }) {
     resize: (cols, rows, place) => { const low = e.bt_resize(h, cols, rows, place); readState(); return full(low) },
     // Text, background, cursor, and the sixteen colours of programs.
     theme(colors) { const at = inward.atLeast(colors.length * 4); numbers(at, colors.length).set(colors); e.bt_theme(h, at, colors.length) },
+    // The cursor until a program chooses one, by its DECSCUSR number.
+    cursor: (shape) => e.bt_cursor(h, shape),
     contrast: (ratio) => e.bt_contrast(h, Math.round(ratio * 10)),
     cellSize: (w, tall) => e.bt_cell(h, w, tall),
     // Which characters beside ASCII are exactly one cell wide in the page's font: 1 letters of
@@ -264,6 +266,8 @@ export async function openCore({ cols, rows, history, wasm }) {
 
     // ---- Everything as text, as output that draws it again, or as a page
     text: exported(0), output: exported(1), html: exported(2), pickedHtml: () => exported(3)(0),
+    // All of it as output that draws it again, for `write`.
+    save: (lines = 0xffffffff) => take((at, n) => e.bt_save(h, lines, at, n)).slice(),
     memory: () => e.memory.buffer.byteLength,
     close: () => e.bt_close(h),
   }

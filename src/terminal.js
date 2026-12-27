@@ -130,13 +130,13 @@ export async function openTerminal(host, options = {}) {
   // Works through the output that waits.
   const queue = [], pausing = t.timer()
   let waiting = 0, done = 0
-  const work = () => {
+  const work = (most = WORK_MOST) => {
     const from = performance.now()
     while (queue.length) {
       const n = core.write(queue[0], done)
       waiting -= n; done += n
       if (done >= queue[0].length) { queue.shift(); done = 0 }
-      if (queue.length && performance.now() - from > WORK_MOST) { pausing.set(work, 0); break }
+      if (queue.length && performance.now() - from > most) { pausing.set(work, 0); break }
     }
     t.links.wrote(); t.finder.changed(); flush(); t.reader.wrote()
   }
@@ -199,7 +199,7 @@ export async function openTerminal(host, options = {}) {
     if (o.cursorStyle && !CURSORS[o.cursorStyle]) throw new TypeError(`cursorStyle is one of ${Object.keys(CURSORS).join(', ')}`)
     if (o.cursorStyle || o.cursorBlink !== undefined) {
       const shape = CURSORS[o.cursorStyle ?? 'block'] - (o.cursorBlink ? 1 : 0)
-      core.write(encoder.encode(`\x1b[${shape} q`))
+      core.cursor(shape)
     }
   }
   const remeasure = () => { t.layout.measure(); t.painter?.remeasure(); t.layout.refit() }
@@ -248,6 +248,7 @@ export async function openTerminal(host, options = {}) {
     toPrompt: (by) => toPrompt(by > 0),
 
     text: core.text, output: core.output, html: core.html,
+    save({ history } = {}) { if (waiting && !life.closed) work(Infinity); return core.save(history) },
 
     setOptions, setTheme, get theme() { return theme },
     usePainter, get painter() { return t.painter?.name },

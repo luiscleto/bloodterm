@@ -12,7 +12,7 @@ namespace bloodterm.exports
 
 /// Goes up with every change to these calls or to what their numbers mean. The page refuses a
 /// module with another number: the two are loaded apart, and a cache can mix versions.
-pub const INTERFACE: u32 = 1
+pub const INTERFACE: u32 = 2
 
 @export("bt_interface")
 pub fn bt_interface() -> u32 { INTERFACE }
@@ -75,8 +75,19 @@ pub fn bt_allow_pictures(h: u64, allowed: u32) {
 /// Takes a part of the program's output and returns how many bytes that was. See `part_of`.
 @export("bt_write")
 pub fn bt_write(h: u64, b: [u8]) -> u32 {
-    let n = bloodterm.part_of(b)
-    on(h, b.len().to_u32(), { s => s.write(b[0..n]); n.to_u32() })
+    on(h, b.len().to_u32(), { s => s.take(b).to_u32() })
+}
+
+/// The cursor until a program chooses one, by its DECSCUSR number.
+@export("bt_cursor")
+pub fn bt_cursor(h: u64, shape: u32) {
+    on(h, (), { s => s.set_cursor(shape) })
+}
+
+/// The terminal as output, with up to `lines` rows above the screen.
+@export("bt_save")
+pub fn bt_save(h: u64, lines: u32, mut o: [u8]) -> u32 {
+    bytes(h, mut o, { s, b => b.push_bytes(s.save(lines.to_u64()).view_of()) })
 }
 
 @export("bt_resize")

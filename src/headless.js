@@ -1,0 +1,32 @@
+// A terminal without a page, for a server that keeps a session while nobody watches. It uses the
+// same core as the page. headless.d.ts describes it.
+import { readFile } from 'node:fs/promises'
+import { modules, openCore } from './core.js'
+
+const encoder = new TextEncoder()
+
+export async function openHeadless({ cols = 80, rows = 24, history = 10000, onData, wasm = new URL('./bloodterm.wasm', import.meta.url) } = {}) {
+  const key = String(wasm)
+  // `fetch` doesn't read files everywhere.
+  if (!modules.has(key)) modules.set(key, readFile(wasm).then((b) => WebAssembly.compile(b)).catch((e) => { modules.delete(key); throw e }))
+  const core = await openCore({ cols, rows, history, wasm })
+  let closed = false
+  // Taken out also when nobody wants them, so that they don't pile up.
+  const flush = () => {
+    const { saidBytes, eventBytes } = core.state()
+    if (eventBytes) core.events()
+    if (saidBytes) { const said = core.said(); onData?.(said) }
+  }
+  return {
+    write(b) {
+      if (closed) return
+      const bytes = typeof b === 'string' ? encoder.encode(b) : b
+      for (let at = 0; at < bytes.length;) { at += core.write(bytes, at); flush() }
+    },
+    resize(cols, rows) { if (!closed) { core.resize(cols, rows, 0); flush() } },
+    get size() { const { cols, rows } = core.state(); return { cols, rows } },
+    text: core.text,
+    save: ({ history } = {}) => core.save(history),
+    close() { if (!closed) { closed = true; core.close() } },
+  }
+}
