@@ -109,9 +109,10 @@ function tmuxView(host, own, o) {
     asked.shift()
     q.then?.(q.answers)
   }
-  // Before 3.8 tmux doesn't number the rows it captures. So a pane can show a line that ends the answer, and
-  // then speak as tmux. From such an answer on, nothing counts until tmux has said a word that no pane knows.
-  // tmux's own end of the answer comes in any case, and gives it away.
+  // Before tmux 3.8, captured rows aren't numbered, so a pane's content could include a fake `%end`
+  // line and spoof tmux replies. `fetch` follows `capture-pane` with a random sentinel (`q.word`)
+  // and buffers events here until that sentinel answer arrives. If tmux's real `%end`/`%error` leaks
+  // as news or the answer count doesn't match, detach.
   let held = null
   const hold = (e) => {
     held.push(e)
@@ -276,6 +277,7 @@ function tmuxView(host, own, o) {
       const arrow = text.match(/^\x1b[[O]([A-D])$/)?.[1]
       if (text !== prefix) {
         if (/^\d$/.test(text)) act(`select-window -t :${text}`)
+        // A-D in KEYS are arrow-key suffixes above, not literal capital letters.
         else if (arrow || !/[A-D]/.test(text)) KEYS[arrow ?? text]?.()
         return
       }
@@ -447,7 +449,7 @@ function tmuxView(host, own, o) {
     polite = !!o.readOnly
     tell([`refresh-client -f 'pause-after=${BEHIND}${polite ? ',ignore-size' : joined ? ',!ignore-size' : ''}'`])
     tell(["display-message -p '#{prefix}'"], ([{ ok, text }]) => { if (ok) prefix = prefixOf(text.trim()) })
-    // Since when tmux can number the rows it captures isn't worth knowing.
+    // Probe whether this tmux supports numbered capture (`-L -F -N`) instead of checking version strings.
     tell(['capture-pane -p -L -F -N -E 0'], ([{ ok }]) => { numbered = ok })
     Object.assign(own.element.style, { position: 'absolute', height: '0' })
     host.append(el)

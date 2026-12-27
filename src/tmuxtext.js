@@ -33,13 +33,13 @@ export function capture(id, numbered, history) {
     ...(history ? [`${rows} -S -${Math.min(history, MOST_HISTORY)} -E -1`] : [])]
 }
 
-const plain = (text) => text.replace(/\\(\\|[0-3][0-7]{2})/g, (_, c) => (c === '\\' ? c : String.fromCharCode(parseInt(c, 8))))
+const unescape = (text) => text.replace(/\\(\\|[0-3][0-7]{2})/g, (_, c) => (c === '\\' ? c : String.fromCharCode(parseInt(c, 8))))
 // A background, as tmux gives it: at the end of a sequence.
 const GROUND = /(?:^|;)(4[0-7]|10[0-7]|48[;:].+)$/
 
 // Captured rows as output that draws them, and whether the last one goes on in what follows.
 function rowsOf(text, numbered) {
-  let out = '', wraps = true, ground = '', turned = false
+  let out = '', wraps = true, ground = '', reversed = false
   for (const line of text.split('\n').slice(0, -1)) {
     let [, flags, row] = numbered ? line.match(/^-?\d+ (\S+) (.*)$/s) ?? [, '', ''] : [, '', line]
     // A new row would be filled with the background.
@@ -48,10 +48,10 @@ function rowsOf(text, numbered) {
     for (const [, looks] of row.matchAll(/\\033\[([\d;:]*)m/g)) {
       const ends = /^(0?|49)(;|$)/.test(looks)
       ground = looks.match(GROUND)?.[1] ?? (ends ? '' : ground)
-      turned = /(^|;)7$/.test(looks) || (turned && !ends && looks !== '27')
+      reversed = /(^|;)7$/.test(looks) || (reversed && !ends && looks !== '27')
     }
     // tmux fills up rows with spaces, which matter only where they are coloured.
-    out += plain(wraps || ground || turned ? row : row.replace(/ +$/, ''))
+    out += unescape(wraps || ground || reversed ? row : row.replace(/ +$/, ''))
   }
   return { out: `${out}\x1b[m\x1b]8;;\x1b\\`, wraps }
 }
@@ -77,5 +77,5 @@ export function redraw(answers, numbered) {
   text += `\x1b[${n('scroll_region_upper') + 1};${n('scroll_region_lower') + 1}r${go('cursor_x', 'cursor_y')}`
   if (s.wrap_flag === '0') text += '\x1b[?7l'
   if (s.cursor_flag === '0') text += '\x1b[?25l'
-  return { text: text + plain(begun.text.replace(/\n$/, '')), title: s.pane_title, mode: !['', '0'].includes(s.pane_in_mode) }
+  return { text: text + unescape(begun.text.replace(/\n$/, '')), title: s.pane_title, mode: !['', '0'].includes(s.pane_in_mode) }
 }

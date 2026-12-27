@@ -6,8 +6,8 @@ import { trail } from './trail.js'
 const SHAPES = ['block', 'under', 'bar']
 // A cursor stops blinking when nobody has typed or come back for this long, so that the computer can rest.
 const BLINKS = 12000
-// It is seen for this long and then gone for as long, as `bt-blink` in terminal.css has it. Blinking text keeps time with it.
-const BLINK = 550
+// Half-period of a blink in ms (visible, then hidden), matching `bt-blink` in terminal.css.
+const BLINK_HALF = 550
 // Marks need this much room beside the text.
 const MARK_ROOM = 8
 
@@ -90,10 +90,10 @@ export function overlay(t) {
 
   return {
     boxes,
-    // Whether blinking text is gone at the moment.
-    hidesText: (s) => textBlinks(s) && (performance.now() - activeAt) % (2 * BLINK) >= BLINK,
-    // Some is in view: draws once more when it is time for it to go or to come.
-    blinkOn(s) { if (textBlinks(s)) turning.set(t.schedule, BLINK - (performance.now() - activeAt) % BLINK + 1) },
+    // Whether blinking text is hidden at the moment.
+    hidesText: (s) => textBlinks(s) && (performance.now() - activeAt) % (2 * BLINK_HALF) >= BLINK_HALF,
+    // Some is in view: schedule the next redraw when it switches between visible and hidden.
+    blinkOn(s) { if (textBlinks(s)) turning.set(t.schedule, BLINK_HALF - (performance.now() - activeAt) % BLINK_HALF + 1) },
     // Somebody typed or came back. The cursor is seen at once, and blinks anew.
     active() { activeAt = performance.now(); for (const a of cursor.getAnimations()) a.currentTime = 0 },
     // `x` and `y` are how far the pane is scrolled.

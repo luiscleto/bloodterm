@@ -75,7 +75,7 @@ export function program(t) {
   }
   return {
     hear: ({ name, bytes }) => hear[name]?.(bytes),
-    // Whether bytes for the program have to stay here: tmux would take them for commands.
-    keeps: (events) => controlled && !events.some(({ name, bytes }) => name === 'tmux' && TMUX[bytes[0]] === 'end'),
+    // Whether terminal replies must be held back: while control mode is active, tmux would read them as commands.
+    holdsReplies: (events) => controlled && !events.some(({ name, bytes }) => name === 'tmux' && TMUX[bytes[0]] === 'end'),
   }
 }

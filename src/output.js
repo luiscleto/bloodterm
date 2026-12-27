@@ -5,12 +5,12 @@
 const MOST = 8, EACH = 4
 
 // Terminals whose output waits, the one that waited longest first.
-const line = new Set()
+const queue = new Set()
 let gate = null, asked = false
 // Between timers every browser draws; between messages Firefox often doesn't. But timers hardly run on
 // a page that nobody sees, and there is nothing to draw.
 const ask = () => {
-  if (asked || !line.size) return
+  if (asked || !queue.size) return
   asked = true
   if (!document.hidden) { setTimeout(turn, 0); return }
   if (!gate) { gate = new MessageChannel(); gate.port1.onmessage = turn }
@@ -21,7 +21,7 @@ const turn = () => {
   const until = performance.now() + MOST
   // One that throws has left its place at the front, so the others follow in the next turn.
   try {
-    for (const work of line) { work(Math.min(until, performance.now() + EACH)); if (performance.now() >= until) break }
+    for (const work of queue) { work(Math.min(until, performance.now() + EACH)); if (performance.now() >= until) break }
   } finally { ask() }
 }
 
@@ -30,9 +30,9 @@ const turn = () => {
 export function output(take, took) {
   const parts = []
   let waiting = 0, done = 0
-  const end = () => { parts.length = waiting = done = 0; line.delete(work) }
+  const end = () => { parts.length = waiting = done = 0; queue.delete(work) }
   const work = (until) => {
-    line.delete(work)
+    queue.delete(work)
     try {
       do {
         const n = take(parts[0], done)
@@ -40,13 +40,13 @@ export function output(take, took) {
         if (done >= parts[0].length) { parts.shift(); done = 0 }
       } while (parts.length && performance.now() < until)
     } catch (e) { end(); throw e } // The core has ended, and nothing will take the rest.
-    if (parts.length) { line.add(work); ask() }
+    if (parts.length) { queue.add(work); ask() }
     took()
   }
   return {
     get waiting() { return waiting },
     // Works at once if nothing waits.
-    add(bytes) { parts.push(bytes); waiting += bytes.length; if (!line.has(work)) work(performance.now() + MOST) },
+    add(bytes) { parts.push(bytes); waiting += bytes.length; if (!queue.has(work)) work(performance.now() + MOST) },
     // Works through all that waits, however long that takes.
     finish() { if (parts.length) work(Infinity) },
     end,

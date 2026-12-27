@@ -145,13 +145,13 @@ priv fn Term.push_names(s: Term, mut o: std.bytes.Bytes) {
 /// The modes that differ from a new terminal's, but for those that the engine's output has.
 // Until Blood's `format_vt` writes all modes, keys, colours, tab stops and names: then the `push_` functions can go.
 priv fn push_modes(m: vt.Modes, mut o: std.bytes.Bytes) {
-    let list: [(u64, bool); 20] = [
+    let list: [(u64, bool); 17] = [
         (1, m.app_cursor), (5, m.reverse_video), (80, m.sixel_display), (1004, m.focus_events), (2004, m.bracketed_paste)
         (2031, m.color_scheme_reports), (2048, m.in_band_resize), (9001, m.win32_input)
         (9, m.has_mouse_tracking_bit(9)), (1000, m.has_mouse_tracking_bit(1000)), (1002, m.has_mouse_tracking_bit(1002)), (1003, m.has_mouse_tracking_bit(1003))
         (1005, m.has_mouse_encoding_bit(1005)), (1006, m.has_mouse_encoding_bit(1006)), (1015, m.has_mouse_encoding_bit(1015)), (1016, m.has_mouse_encoding_bit(1016))
         // The last: from here on the page may wait for the rest of an update.
-        (2026, m.sync_output), (0, false), (0, false), (0, false)
+        (2026, m.sync_output)
     ]
     if !m.alt_scroll { o.push_str("\x1b[?1007l") }
     if m.insert_mode { o.push_str("\x1b[4h") }

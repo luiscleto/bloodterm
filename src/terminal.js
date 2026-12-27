@@ -134,7 +134,7 @@ export async function openTerminal(host, options = {}) {
   const flush = (from = 'terminal') => {
     const s = core.state(), { saidBytes, eventBytes } = s
     const said = saidBytes ? core.said() : null, events = eventBytes ? core.events() : []
-    if (said && !t.program.keeps(events)) o.onData?.(said, from)
+    if (said && !t.program.holdsReplies(events)) o.onData?.(said, from)
     // If the host throws, the others are still heard: one can be tmux's end.
     const errors = []
     for (const e of events) try { t.program.hear(e) } catch (error) { errors.push(error) }

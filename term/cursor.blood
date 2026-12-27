@@ -55,8 +55,9 @@ priv fn last_cursor_word(b: [u8]) -> Option<bool> {
     last
 }
 
-/// What the sequence says whose last two bytes are at `i`: `ESC c`, `ESC [ ! p`, `ESC [ n SP q`. Or it
-/// is `ESC [ ? 12`, which goes on.
+/// Whether the sequence whose last two bytes are at `i` resets the cursor (true) or sets a shape
+/// or blink state explicitly (false): `ESC c`, `ESC [ ! p`, `ESC [ n SP q`, or `ESC [ ? 12` (which
+/// begins a blink on/off sequence).
 priv fn cursor_word(b: [u8], i: u64) -> Option<bool> {
     let before = b[0..i]
     match (b[i], b[i + 1]) {

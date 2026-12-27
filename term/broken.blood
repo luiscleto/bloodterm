@@ -122,7 +122,8 @@ pub fn Term.broken(s: Term, row: u64) -> Option<Break> {
     if alone && (b.last == edge || (s.line_of(row + 2) is .Some(c) && c.first == start && b.cut_early(edge, c))) { return .Some(found) }
     if !is_piece(more.view_of(), alone) { return .None }
     if edge > end { return .Some(found) }
-    // The end of a sentence is no place where an address was cut.
+    // The end of a sentence is no place where an address was cut, except a trailing '?' which may
+    // start a query string that continues on the next line.
     let h = head.view_of()
     if uri_end(h, 0) < h.len() && h[h.len() - 1] != '?' { return .None }
     if s.fills(a, start) || s.others_end(row, end, start) { .Some(found) } else { .None }

@@ -114,8 +114,8 @@ export const graphics = () => card ??= (async () => {
   return { d, format, pipe }
 })().catch(() => null)
 
-// Signs that the font may join. See `is_sign` in cells.blood.
-const SIGNED = /^[!-~]{2}/
+// Multi-character printable ASCII runs only arrive here for ligature signs (see `is_sign` in cells.blood).
+const ASCII_SIGNS = /^[!-~]{2}/
 // The texture that characters are drawn into is at least this wide and tall.
 const TEXTURE = 2048
 const UNIFORM = 112 // bytes of `U` in the shader
@@ -212,7 +212,7 @@ export async function gpuPainter(t, onLost) {
     // What is clearly wider than its cells is made to fit, and signs drawn as a whole always, so that
     // each is in its cell. A narrower wide character stands in the
     // middle, and a word where it is read from.
-    const natural = brush.measureText(text).width, over = natural > w * 1.05 || SIGNED.test(text)
+    const natural = brush.measureText(text).width, over = natural > w * 1.05 || ASCII_SIGNS.test(text)
     if (over) brush.scale(w / natural, 1)
     const x = over || wide < 2 ? 0 : !JOINING.test(text) ? (w - natural) / 2 : RIGHT_TO_LEFT.test(text) ? w - natural : 0
     brush.fillText(text, x, layout.cell.baseline)
