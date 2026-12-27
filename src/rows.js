@@ -1,6 +1,6 @@
 // Draws with page text: one element per row, with a span for every run. The page scrolls the rows
 // itself, so rows beside the visible ones have to be ready before they come into view.
-import { BOLD, ITALIC, JOINING, OVERLINED, OWN_GROUND, RIGHT_TO_LEFT, STRUCK, UNDERLINE } from './core.js'
+import { BLINK, BOLD, ITALIC, JOINING, OVERLINED, OWN_GROUND, RIGHT_TO_LEFT, SIGNS, STRUCK, UNDERLINE } from './core.js'
 import { css } from './theme.js'
 import { make } from './dom.js'
 
@@ -14,15 +14,15 @@ const FAR = 50000
 //   resized      the pane has another size
 //   recolour     colours changed
 //   remeasure    the font or the size of a cell changed
-//   draw         brings the rows in view up to date
+//   draw         brings the rows in view up to date, and returns whether text in them blinks
 //   done         when what was drawn is on the screen
 export function rowsPainter(t) {
-  const { core, layout } = t, box = make('div', 'bt-rows')
+  const { o, core, layout } = t, box = make('div', 'bt-rows')
   // Screen readers get the text from reader.js.
   box.setAttribute('aria-hidden', 'true')
   t.el.content.prepend(box)
-  const shown = new Map() // place -> { el, id, gen, runs: [{ span, look, text }] }
-  let origin = 0, boxTop = '', lastTop = 0, lastAt = 0
+  const shown = new Map() // place -> { el, id, gen, cursor, blinks, runs: [{ span, look, name, text }] }
+  let origin = 0, boxTop = '', hidden = false, lastTop = 0, lastAt = 0
 
   const ruler = new OffscreenCanvas(1, 1).getContext('2d')
   const widthOf = (text, lines) => { ruler.font = layout.font(1, lines & BOLD, lines & ITALIC); return ruler.measureText(text).width }
@@ -48,10 +48,13 @@ export function rowsPainter(t) {
       // Slanted ones stick out of their cells.
       if (lines & ITALIC) style.push('box-sizing:content-box', 'padding:0 .25em', 'margin:0 -.25em', 'background-clip:content-box')
     }
+    // Exactly as wide as its cells, however the font joins them. Only as features do they join in every
+    // browser: letter-spacing, which fits the font to the cells, turns ligatures off.
+    if (lines & SIGNS) style.push('font-variant-ligatures:normal', 'font-feature-settings:"calt","liga"', `width:${cols * layout.cell.w}px`)
     if (JOINING.test(text)) {
       // Drawn as a whole, and smaller if it needs more room than its cells.
       const room = cols * layout.cell.w, needs = widthOf(text, lines)
-      style.push('letter-spacing:0', 'font-variant-ligatures:normal')
+      style.push('letter-spacing:0', 'font-variant-ligatures:normal', 'font-kerning:auto')
       if (RIGHT_TO_LEFT.test(text)) style.push('text-align:right')
       if (needs > room) style.push(`font-size:${100 * room / needs}%`)
     }
@@ -60,8 +63,11 @@ export function rowsPainter(t) {
   // Elements are used again, and only touched where something changed.
   const fill = (row, place) => {
     const runs = core.runs(place)
+    row.blinks = false
     runs.forEach((run, i) => {
-      const had = row.runs[i] ??= { span: make('span', '', row.el), look: '', text: '' }, look = lookOf(run)
+      const had = row.runs[i] ??= { span: make('span', '', row.el), look: '', name: '', text: '' }, look = lookOf(run), name = run.lines & BLINK ? 'blinks' : ''
+      if (name) row.blinks = true
+      if (had.name !== name) had.span.className = had.name = name
       if (had.look !== look) had.span.style.cssText = had.look = look
       if (had.text !== run.text) had.span.textContent = had.text = run.text
     })
@@ -72,7 +78,7 @@ export function rowsPainter(t) {
   return {
     name: 'rows', scrolls: true, paintsPick: false,
     resized() {}, recolour: forget, remeasure() { forget(); box.style.lineHeight = `${layout.cell.h}px` },
-    draw(s, { top, count }) {
+    draw(s, { top, count }, { hides }) {
       // The faster the text moves, the more rows are made ready where it is going: what the next
       // three pictures may need, up to four screens. Behind it, half a screen is enough.
       const { h } = layout.cell, now = performance.now()
@@ -88,7 +94,7 @@ export function rowsPainter(t) {
       if (at !== boxTop) box.style.top = boxTop = at
       for (const [place, r] of shown) if (place < from || place >= to) { r.el.remove(); shown.delete(place) }
       const keys = to > from ? core.rowKeys(from, to - from).slice() : []
-      let next = null
+      let next = null, blinks = false
       for (let place = to - 1; place >= from; place--) {
         const id = keys[(place - from) * 2], gen = keys[(place - from) * 2 + 1]
         let r = shown.get(place)
@@ -96,11 +102,16 @@ export function rowsPainter(t) {
           const el = make('div', 'bt-row')
           el.style.top = `${(place - origin) * h}px`
           box.insertBefore(el, next)
-          shown.set(place, r = { el, id: -1, gen: -1, runs: [] })
+          shown.set(place, r = { el, id: -1, gen: -1, cursor: -1, blinks: false, runs: [] })
         }
-        if (r.id !== id || r.gen !== gen) { fill(r, place); r.id = id; r.gen = gen }
+        // Signs under the cursor are drawn apart.
+        const cursor = o.ligatures && s.cursorShown && place === s.cursorPlace ? s.cursorCol : -1
+        if (r.id !== id || r.gen !== gen || r.cursor !== cursor) { fill(r, place); r.id = id; r.gen = gen; r.cursor = cursor }
+        if (r.blinks && place >= top && place < top + count) blinks = true
         next = r.el
       }
+      if (hidden !== (blinks && hides)) box.classList.toggle('hides', hidden = blinks && hides)
+      return blinks
     },
     async done() {},
     close() { box.remove() },

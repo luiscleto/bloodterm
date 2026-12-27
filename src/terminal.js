@@ -114,7 +114,8 @@ export async function openTerminal(host, options = {}) {
     const x = pane.scrollLeft, y = Math.max(0, pane.scrollTop), range = t.layout.range(y)
     const below = t.pictures.draw(s, range), { pick, pickStrength } = theme
     const pickColor = [(pick >> 16) / 255, (pick >> 8 & 255) / 255, (pick & 255) / 255, pickStrength]
-    t.painter.draw(s, range, { left: o.paddingX - x, pick: pickColor, through: below || !!backdrop })
+    const blinks = t.painter.draw(s, range, { left: o.paddingX - x, pick: pickColor, through: below || !!backdrop, hides: t.overlay.hidesText(s) })
+    if (blinks) t.overlay.blinkOn(s)
     // Over a canvas these have to move with what it shows.
     if (!t.painter.scrolls) over.style.transform = t.pictures.under.style.transform = `translate(${-x}px, ${-y}px)`
     t.overlay.draw(s, x, y, range)
@@ -202,6 +203,8 @@ export async function openTerminal(host, options = {}) {
       core.write(encoder.encode(`\x1b[${shape} q`))
     }
   }
+  // As in CSS, letters that are spaced out don't join.
+  const setJoins = () => core.joins(o.joinLetters, o.ligatures && !o.letterSpacing)
   const remeasure = () => { t.layout.measure(); t.painter?.remeasure(); t.layout.refit() }
   const setOptions = (more) => {
     checkOptions(more)
@@ -212,7 +215,7 @@ export async function openTerminal(host, options = {}) {
     if (has('minimumContrast')) core.contrast(o.minimumContrast)
     if (has('cursorStyle', 'cursorBlink')) setCursor()
     if (has('touchKeyboard')) t.typing.setKeyboard()
-    if (has('joinLetters')) core.joins(o.joinLetters)
+    if (has('joinLetters', 'ligatures', 'letterSpacing')) setJoins()
     if (has('pictures')) core.allowPictures(o.pictures)
     if (has(...MEASURED)) remeasure(); else if (has('autofit')) t.layout.refit(); else schedule()
   }
@@ -268,7 +271,7 @@ export async function openTerminal(host, options = {}) {
     t.listen(dark, 'change', () => setTheme(o.theme))
     setTheme(o.theme)
     core.contrast(o.minimumContrast)
-    core.joins(o.joinLetters)
+    setJoins()
     core.allowPictures(o.pictures)
     setCursor()
     // With whatever font there is. Listeners need sizes from the start.

@@ -12,7 +12,7 @@ namespace bloodterm.exports
 
 /// Goes up with every change to these calls or to what their numbers mean. The page refuses a
 /// module with another number: the two are loaded apart, and a cache can mix versions.
-pub const INTERFACE: u32 = 1
+pub const INTERFACE: u32 = 2
 
 @export("bt_interface")
 pub fn bt_interface() -> u32 { INTERFACE }
@@ -61,10 +61,10 @@ pub fn bt_even(h: u64, groups: u32) {
     on(h, (), { s => s.even = groups })
 }
 
-/// Whether words of scripts whose letters join are drawn whole.
+/// What is drawn whole: 1 words of scripts whose letters join, 2 signs that the font may join.
 @export("bt_joins")
-pub fn bt_joins(h: u64, on_: u32) {
-    on(h, (), { s => s.joins = on_ != 0; s.look_again() })
+pub fn bt_joins(h: u64, what: u32) {
+    on(h, (), { s => s.joins = what & 1 != 0; s.signs = what & 2 != 0; s.look_again() })
 }
 
 @export("bt_allow_pictures")

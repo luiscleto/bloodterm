@@ -1,8 +1,9 @@
 /* Every colour comes from the theme: --bt-ink, --bt-base, --bt-accent and so on, set by terminal.js. */
-.bt { position: relative; isolation: isolate; container-type: inline-size; overflow: hidden; width: 100%; height: 100%; background-color: var(--bt-base); color: var(--bt-ink); font-variant-ligatures: none; font-kerning: none; -webkit-text-size-adjust: none; text-size-adjust: none;
+.bt { position: relative; isolation: isolate; container-type: inline-size; overflow: hidden; width: 100%; height: 100%; background-color: var(--bt-base); color: var(--bt-ink); -webkit-text-size-adjust: none; text-size-adjust: none;
   --bt-line: color-mix(in srgb, var(--bt-ink) 14%, transparent); --bt-quiet: color-mix(in srgb, var(--bt-ink) 62%, var(--bt-base)); }
 .bt * { box-sizing: border-box; }
-.bt-stage { position: absolute; inset: var(--bt-pad-y) 0; }
+/* Not on .bt itself: the `font` it gets from layout.js would set these back. */
+.bt-stage { position: absolute; inset: var(--bt-pad-y) 0; font-variant-ligatures: none; font-kerning: none; }
 .bt-canvas { position: absolute; inset: 0 auto auto 0; pointer-events: none; }
 .bt-pane { position: absolute; inset: 0; overflow: auto; scrollbar-gutter: stable; overscroll-behavior: contain; touch-action: pan-x pan-y pinch-zoom; cursor: text; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--bt-ink) 22%, transparent) transparent; }
 .bt-pane.pinched { touch-action: pan-x pan-y; }
@@ -14,6 +15,7 @@
 .bt-rows, .bt-mirror { position: absolute; top: 0; left: 0; right: 0; height: 100%; white-space: pre; pointer-events: none; }
 .bt-row { position: absolute; left: 0; right: 0; height: var(--bt-h); padding-left: var(--bt-pad-x); overflow: hidden; contain: strict; }
 .bt-row span { display: inline-block; height: 100%; vertical-align: top; }
+.bt-rows.hides .blinks { color: transparent !important; text-decoration-color: transparent !important; }
 .bt-mirror { color: transparent; }
 .bt-pictures { position: absolute; inset: 0; pointer-events: none; }
 .bt-pictures canvas { position: absolute; }

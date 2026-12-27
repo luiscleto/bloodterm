@@ -69,6 +69,8 @@ export interface ChangingOptions {
 
   /** Draws words in Arabic, Hindi and other joining scripts whole, right to left where they are. */
   joinLetters?: boolean
+  /** Signs that the font joins, such as an arrow for `=>`, are drawn joined. Those under the cursor stay apart, and with `letterSpacing` all do. Default false. */
+  ligatures?: boolean
   /** Theme or dark/light pair; defaults to Blood. */
   theme?: Theme | ThemePair
   /** 1 to 21. 4.5 makes any text a program colours readable. */
@@ -79,6 +81,8 @@ export interface ChangingOptions {
   cursorBlink?: boolean
   /** Draws a short trail when a block cursor jumps. */
   cursorTrail?: boolean
+  /** Text that a program lets blink does so, until nobody has typed for a while, and never where the system asks for less motion. False draws it steady. Default true. */
+  blinkText?: boolean
   /** Shows beside prompts whether each command failed (OSC 133). */
   commandMarks?: boolean
   /** Flashes an edge glow when a program rings the bell. */

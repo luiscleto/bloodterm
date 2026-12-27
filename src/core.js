@@ -3,7 +3,7 @@
 //
 // Lists and texts are decoded or copied, except where a comment says that a result is valid only
 // until the next call: that one is a view into the module's memory, which the next call overwrites.
-const INTERFACE = 1
+const INTERFACE = 2
 
 // What `state()` returns, in the order of Term.state in term/term.blood.
 const STATE = [
@@ -14,7 +14,7 @@ const STATE = [
   'saidBytes', 'eventBytes',
   'inkColor', 'baseColor', 'cursorColor', 'looks',
   'glyphs', 'pictures',
-  'droppedHigh',
+  'droppedHigh', 'blinks',
 ]
 const EVENTS = ['', 'bell', 'title', 'folder', 'copy', 'ask', 'note', 'progress', 'mark', 'pointer']
 const PICK = { none: 0, from: 1, word: 2, line: 3, to: 4, first: 5, last: 6, all: 7, block: 8, output: 9 }
@@ -32,7 +32,9 @@ export const CELL = 5
 // A ground with this bit is the terminal's own background, not a colour a program chose.
 export const OWN_GROUND = 1 << 24
 // Lines of a cell or a run: the kind of underline (0 to 5) in the lowest three bits, then these.
-export const UNDERLINE = 7, STRUCK = 8, OVERLINED = 16, BOLD = 32, ITALIC = 64
+export const UNDERLINE = 7, STRUCK = 8, OVERLINED = 16, BOLD = 32, ITALIC = 64, BLINK = 128
+// Of a run: signs drawn as a whole, which the font may join.
+export const SIGNS = 256
 
 // The module takes output in parts of at most this many bytes.
 const PART = 16384
@@ -114,7 +116,8 @@ export async function openCore({ cols, rows, history, wasm }) {
     // Which characters beside ASCII are exactly one cell wide in the page's font: 1 letters of
     // Latin and the like, 2 lines, 4 blocks.
     evenGroups: (groups) => e.bt_even(h, groups),
-    joins: (on) => e.bt_joins(h, on ? 1 : 0),
+    // Whether words in Arabic and the like are drawn whole, and signs that the font may join.
+    joins: (words, signs) => e.bt_joins(h, (words ? 1 : 0) | (signs ? 2 : 0)),
     allowPictures: (on) => e.bt_allow_pictures(h, on ? 1 : 0),
 
     // One object, filled again by each call.

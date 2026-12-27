@@ -8,6 +8,9 @@ pub const LINE_OVER: u32 = 16
 priv const ANY_LINE: u32 = 7 | LINE_STRIKE | LINE_OVER
 pub const BOLD: u32 = 32
 pub const ITALIC: u32 = 64
+pub const BLINK: u32 = 128
+/// Of a run: signs that are drawn as a whole. See `is_sign`.
+pub const SIGNS: u32 = 256
 /// The background is the terminal's own, so it needn't be drawn.
 pub const CLEAR: u32 = 1 << 24
 /// Numbers per cell: glyph, text colour, background, lines, colour of the underline.
@@ -109,6 +112,7 @@ priv fn look(st: vt.Style, link: bool, p: vt.Palette, g: Ground) -> Look {
     if st.has_attr(vt.ATTR_OVERLINE) { lines |= LINE_OVER }
     if st.has_attr(vt.ATTR_BOLD) { lines |= BOLD }
     if st.has_attr(vt.ATTR_ITALIC) { lines |= ITALIC }
+    if st.has_attr(vt.ATTR_BLINK) { lines |= BLINK }
     Look { fg, bg: if clear { bg | CLEAR } else { bg }, lines, line: color(st.underline_color, p, fg) }
 }
 
@@ -166,6 +170,49 @@ priv fn word_end(p: vt.Page, at: RowAt, x: u64, cols: u64) -> u64 {
     std.num.min(y, cols)
 }
 
+/// Signs of ASCII. Fonts for programmers join some of them, such as an arrow for `=>`.
+priv fn is_sign(c: vt.Cell) -> bool {
+    if c.tag_bits() != vt.TAG_CODEPOINT { return false }
+    let cp = c.codepoint()
+    (cp > ' ' && cp < '0') || (cp > '9' && cp < 'A') || (cp > 'Z' && cp < 'a') || (cp > 'z' && cp < 0x7f)
+}
+
+/// More signs than this are drawn one by one.
+priv const MOST_SIGNS: u64 = 256
+
+/// What is drawn as a whole in a row: words whose letters join, and signs, but not those under the
+/// cursor, which is in column `cursor`.
+@derive(Copy)
+priv struct Whole { words: bool, signs: bool, cursor: u64 }
+
+priv fn Term.wholes(s: Term, place: u64) -> Whole {
+    let cursor = if s.cursor_on_signs() is .Some(p) && p.place == place { p.col } else { std.u64.MAX }
+    Whole { words: s.joins, signs: s.signs, cursor }
+}
+
+/// The cursor's cell, if signs under it are to be drawn apart.
+priv fn Term.cursor_on_signs(s: Term) -> Option<Spot> {
+    if !s.signs || !s.t.modes.cursor_visible { return .None }
+    .Some(Spot { place: s.cursor_place(), col: std.num.min(s.t.cursor().col, s.t.cols() - 1) })
+}
+
+/// Where the cells from `x` on end that are drawn as a whole; `x` if there are none. Signs before
+/// column `apart` are known to be drawn one by one.
+priv fn whole_end(p: vt.Page, at: RowAt, x: u64, cols: u64, how: Whole, mut apart: u64) -> u64 {
+    let first = cell_in(p, at, x)
+    if how.words && is_joining(p, first) { return word_end(p, at, x, cols) }
+    if !how.signs || x < apart || !is_sign(first) { return x }
+    let y = x + 1
+    while y < cols {
+        let c = cell_in(p, at, y)
+        if !is_sign(c) || c.style_id() != first.style_id() || c.has_hyperlink() != first.has_hyperlink() { break }
+        y += 1
+    }
+    if y - x <= MOST_SIGNS && (how.cursor < x || how.cursor >= y) { return y }
+    apart = y
+    x
+}
+
 /// Appends the text of the cells from `x` up to `end`.
 priv fn push_word(p: vt.Page, at: RowAt, x: u64, end: u64, mut o: std.bytes.Bytes) {
     for y in x..end {
@@ -188,6 +235,8 @@ pub fn Term.push_runs(s: Term, place: u64, mut o: std.bytes.Bytes) {
     let looks = Looks.new()
     let blanks: u64 = 0
     let ground = s.ground()
+    let how = s.wholes(place)
+    let apart: u64 = 0
     let x: u64 = 0
     while x < sc.cols {
         let c = cell_in(p, at, x)
@@ -195,6 +244,8 @@ pub fn Term.push_runs(s: Term, place: u64, mut o: std.bytes.Bytes) {
         let last = looks.of(p, c, s.t.palette, ground)
         let empty = c.tag_bits() != vt.TAG_GRAPHEME && (is_color_only(c) || c.codepoint() == 0 || c.codepoint() == ' ' || c.codepoint() == PLACEHOLDER)
         let plain = empty || (c.tag_bits() == vt.TAG_CODEPOINT && !wide && is_plain(c.codepoint(), s.even))
+        let end = if empty || (plain && !how.signs) { x } else { whole_end(p, at, x, sc.cols, how, mut apart) }
+        if plain && end > x + 1 { plain = false; last.lines |= SIGNS }
         let joins = plain && now is .Some(n) && n == last
         if !joins {
             if now is .Some(n) { push_run(mut o, n, from, x, mut text, 0) }
@@ -207,7 +258,6 @@ pub fn Term.push_runs(s: Term, place: u64, mut o: std.bytes.Bytes) {
             blanks += 1
             x += if wide { 2 } else { 1 }
         } else {
-            let end = if s.joins && !plain { word_end(p, at, x, sc.cols) } else { x }
             if end > x + 1 {
                 push_word(p, at, x, end, mut text)
                 x = end
@@ -254,6 +304,8 @@ pub fn Term.keys(s: Term, place: u64, mut o: [u32]) {
     }
 }
 
+priv const NO_ROW: vt.RowKey = vt.RowKey.new(vt.RowId.new(0), vt.RowGen.new(0))
+
 /// Brings `count` rows from `place` on up to date in `grid`, which has room for `slots` rows and
 /// keeps row `place` at `place % slots`. Lists the slots it wrote in `changed`, and returns how many.
 pub fn Term.paint(mut s: Term, place: u64, count: u64, mut grid: [u32], mut changed: [u32]) -> u64 {
@@ -263,8 +315,16 @@ pub fn Term.paint(mut s: Term, place: u64, count: u64, mut grid: [u32], mut chan
     if s.slots.len() != room || s.slot_cols != cols {
         s.slots.clear()
         s.slot_cols = cols
-        for _ in 0..room { s.slots.push(vt.RowKey.new(vt.RowId.new(0), vt.RowGen.new(0))) }
+        for _ in 0..room { s.slots.push(NO_ROW) }
+        s.slot_blinks = Vec.filled(room, false)
     }
+    // Signs are drawn apart where the cursor is, and as a whole again where it was.
+    let cursor = s.cursor_on_signs()
+    if cursor != s.cursor_was {
+        for c in [cursor, s.cursor_was] { if c is .Some(p) { s.slots[p.place % room] = NO_ROW } }
+        s.cursor_was = cursor
+    }
+    s.blinks = false
     let gone = s.dropped()
     let total = kept_rows(s.screen())
     let n: u64 = 0
@@ -274,16 +334,20 @@ pub fn Term.paint(mut s: Term, place: u64, count: u64, mut grid: [u32], mut chan
         let ok = y >= gone && y - gone < total
         // An empty row gets an id that no row has, so that it is drawn once.
         let key = if ok { s.screen().row_meta(y - gone).key() } else { vt.RowKey.new(vt.RowId.new(std.u64.MAX), vt.RowGen.new(0)) }
-        if s.slots[slot] == key { continue }
+        if s.slots[slot] == key { s.blinks = s.blinks || s.slot_blinks[slot]; continue }
         s.slots[slot] = key
+        let how = s.wholes(y)
+        let blinks = false
         let at = slot * cols * CELL_NUMBERS
         if !ok {
             put_empty(mut grid[at..at + cols * CELL_NUMBERS])
         } else if s.t.modes.screen is .Alternate {
-            put_cells(s.t.alt, s.t.palette, ground, s.joins, mut s.glyphs, y - gone, mut grid[at..at + cols * CELL_NUMBERS])
+            blinks = put_cells(s.t.alt, s.t.palette, ground, how, mut s.glyphs, y - gone, mut grid[at..at + cols * CELL_NUMBERS])
         } else {
-            put_cells(s.t.primary, s.t.palette, ground, s.joins, mut s.glyphs, y - gone, mut grid[at..at + cols * CELL_NUMBERS])
+            blinks = put_cells(s.t.primary, s.t.palette, ground, how, mut s.glyphs, y - gone, mut grid[at..at + cols * CELL_NUMBERS])
         }
+        s.slot_blinks[slot] = blinks
+        s.blinks = s.blinks || blinks
         changed[n] = slot.to_u32()
         n += 1
     }
@@ -295,15 +359,17 @@ priv fn put_empty(mut o: [u32]) {
 }
 
 /// Takes the parts it needs one by one. With the whole terminal as `mut`, every call would copy the
-/// engine's page of cells, 256 KB.
-priv fn put_cells(sc: vt.Screen, palette: vt.Palette, ground: Ground, joins: bool, mut glyphs: Glyphs, y: u64, mut o: [u32]) {
+/// engine's page of cells, 256 KB. Returns whether any text blinks.
+priv fn put_cells(sc: vt.Screen, palette: vt.Palette, ground: Ground, how: Whole, mut glyphs: Glyphs, y: u64, mut o: [u32]) -> bool {
     let cols = sc.cols
     let text = std.bytes.Bytes.new()
     let looks = Looks.new()
     let before: u32 = 0
-    // The word drawn whole that this cell belongs to: its picture for this cell, up to column `until`.
+    // The word or signs drawn whole that this cell belongs to: its picture for this cell, up to column `until`.
     let part: u32 = 0
     let until: u64 = 0
+    let apart: u64 = 0
+    let all: u32 = 0
     let at = row_at(sc, y)
     let p = page_of(sc, at)
     for x in 0..cols {
@@ -311,9 +377,10 @@ priv fn put_cells(sc: vt.Screen, palette: vt.Palette, ground: Ground, joins: boo
         let tag = c.tag_bits()
         let last = looks.of(p, c, palette, ground)
         let face = (last.lines >> 5) & 3
+        all |= last.lines
         let wide = c.width_bits() == vt.WIDE_PRIMARY
-        if joins && x >= until && is_joining(p, c) {
-            let end = word_end(p, at, x, cols)
+        if x >= until && (how.signs || (how.words && is_joining(p, c))) {
+            let end = whole_end(p, at, x, cols, how, mut apart)
             if end > x + 1 {
                 text.clear()
                 push_word(p, at, x, end, mut text)
@@ -342,6 +409,7 @@ priv fn put_cells(sc: vt.Screen, palette: vt.Palette, ground: Ground, joins: boo
         o[i + 3] = last.lines
         o[i + 4] = last.line
     }
+    all & BLINK != 0
 }
 
 /// Appends row `place` as plain text, without the spaces at its end.

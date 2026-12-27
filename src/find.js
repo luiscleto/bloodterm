@@ -70,6 +70,7 @@ export function finder(t) {
   }
 
   const f = {
+    get any() { return count > 0 },
     // Goes to the nearest match above the view's end, as the newest output matters most; else to the
     // first below.
     find(next, more = {}) {
