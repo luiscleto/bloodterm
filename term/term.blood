@@ -148,8 +148,8 @@ priv fn Term.feed_text(mut s: Term, b: [u8]) {
 /// Takes a part of a program's output that `part_of` gave: tmux's control mode is only noticed where
 /// one starts.
 fn Term.feed_part(mut s: Term, b: [u8]) {
-    // Until Blood reads what is between %begin and %end as an answer, whatever it looks like, and hands
-    // on its bytes, control mode is read in tmux.blood. Then `.TmuxControl` in `collect` could do. Today
+    // Until Blood reads what is between %begin and %end as an answer, whatever it looks like
+    // (anomalyco/blood#9114), control mode is read in tmux.blood. Then `.TmuxControl` in `collect` could do. Today
     // "\x1bP1000p%begin 1 2 1\r\n%exit\r\n" gives `Exit()`, though a pane may just show that word.
     let at: u64 = 0
     while at < b.len() {
