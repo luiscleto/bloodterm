@@ -4,7 +4,6 @@ export const FIXED = ['cols', 'rows', 'history', 'painter', 'words', 'wasm']
 const WORDS = {
   terminal: 'Terminal', output: 'Output', input: 'Terminal input',
   actions: 'Selection', copy: 'Copy', all: 'Select all', paste: 'Paste', openLink: 'Open link',
-  tmux: 'tmux is waiting for commands (control mode). Detach',
   link: 'Link', open: 'Open', latest: 'Latest ↓', sent: 'Copy what the program sent', more: '$n more rows',
   find: 'Find', matchCase: 'Match capitals', wholeWord: 'Whole words', pattern: 'Regular expression', above: 'Previous match', below: 'Next match', close: 'Close', none: 'none', noPattern: 'incomplete',
 }
@@ -43,7 +42,7 @@ const DEFAULTS = {
   touchKeyboard: true, // a tap opens the phone's keyboard; false for programs that are only tapped
   linkClick: 'plain', // 'ctrl': only with Ctrl or Command
   schemes: ['http', 'https', 'mailto'], // what a program's own links may lead to. In plain text only these three are found
-  pictures: true, // programs may show pictures (Kitty, Sixel)
+  pictures: true, // programs may show pictures (Kitty, Sixel, iTerm2)
   programCopies: true, // programs may put text into the clipboard (OSC 52)
   readClipboard: undefined, // (which) => text, or a promise of it: lets programs read the clipboard
 

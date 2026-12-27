@@ -55,7 +55,8 @@ export function layout(t) {
     },
     measurePane() {
       l.seen = { width: pane.clientWidth, height: pane.clientHeight }
-      l.fits = { cols: Math.max(2, Math.floor((l.seen.width - 2 * o.paddingX) / l.cell.w)), rows: Math.max(1, Math.floor(l.seen.height / l.cell.h)) }
+      // Without a bar to scroll sideways: there is none when the columns fit.
+      l.fits = { cols: Math.max(2, Math.floor((l.seen.width - 2 * o.paddingX) / l.cell.w)), rows: Math.max(1, Math.floor(pane.offsetHeight / l.cell.h)) }
       t.painter?.resized({ ...l.seen, count: l.range().count })
     },
 

@@ -34,6 +34,9 @@ export default async ({ open, ok, draw }) => {
   const drawnTo = (cols) => run(`const pane = document.querySelector('#a .bt-pane'); t.resize(${cols}, 7); await t.debug.drawNow(); await new Promise((r) => setTimeout(r, 100)); await t.debug.drawNow(); return { bar: pane.offsetHeight - pane.clientHeight, short: ${draw === 'gpu'} ? Math.round(pane.clientHeight - document.querySelector('#a canvas').getBoundingClientRect().height) : 0 }`)
   const wide = await drawnTo(300), narrow = await drawnTo(33)
   ok('a bar to scroll sideways leaves no gap behind', !wide.short && !narrow.short, { wide, narrow })
+  await run(`t.setOptions({ autofit: true }); window.fit = t.fits.rows; t.resize(300, 7); await new Promise((r) => setTimeout(r, 200))`)
+  await is('nor does it take back the size that the host set', 'return [t.size, t.fits.rows === fit]', [{ cols: 300, rows: 7 }, true])
+  await run(`t.setOptions({ autofit: false }); t.resize(33, 7)`)
   await run(`t.write('text'); t.resize(300, 7); await t.debug.drawNow(); t.selectAll()`)
   const bar = await run(`const p = t.debug.pane, r = p.getBoundingClientRect(); return p.offsetHeight > p.clientHeight ? [r.x + 60, r.bottom - 4] : null`)
   if (bar) { await click(bar); await is('the scroll bar below is not the text', `return t.selection().includes('text')`, true) }
@@ -75,6 +78,27 @@ export default async ({ open, ok, draw }) => {
     const png = (side) => { const b = new Uint8Array(33); b.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]); new DataView(b.buffer).setUint32(16, side); new DataView(b.buffer).setUint32(20, side); b[24] = 8; b[25] = 6; return btoa(String.fromCharCode(...b)) }
     const show = async (side) => { asked = 0; t.write('\\x1b_Ga=T,i=9,f=100;' + png(side) + '\\x1b\\\\'); await t.debug.drawNow(); await t.debug.drawNow(); return [asked, t.heard('Data').at(-1).slice(1, 11)] }
     const said = [await show(5000), await show(16)]; window.createImageBitmap = real; return said`, [[0, '_Gi=9;ENOS'], [1, '_Gi=9;OK\x1b\\']])
+  // Files, as iTerm2 takes them: the left half is red, the right one blue. Each is told by its size on the page and two of its dots.
+  await run(`t.write('\\x1bc'); window.base64 = (b) => { let s = ''; for (const c of b) s += String.fromCharCode(c); return btoa(s) }
+    window.file = async (type) => { const c = new OffscreenCanvas(60, 40), g = c.getContext('2d'); g.fillStyle = '#f00'; g.fillRect(0, 0, 30, 40); g.fillStyle = '#00f'; g.fillRect(30, 0, 30, 40); return new Uint8Array(await (await c.convertToBlob({ type: 'image/' + type, quality: 1 })).arrayBuffer()) }
+    window.drawn = async (b, how = '') => {
+      t.write('\\x1b[2J\\x1b[H\\x1b]1337;File=inline=1' + how + ':' + (typeof b === 'string' ? b : base64(b)) + '\\x07'); await t.debug.drawNow()
+      const near = (c, x, y) => { const d = c.getContext('2d').getImageData(x * (c.width - 1), y * (c.height - 1), 1, 1).data; return d[3] < 200 ? '-' : d[0] > 200 && d[2] < 60 ? 'red' : d[2] > 200 && d[0] < 60 ? 'blue' : [...d].join() }
+      for (let i = 0; i < 100; i++) { const c = document.querySelector('#a .bt-pictures canvas'); if (c && near(c, 0, 0) !== '-') { const r = c.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), near(c, 0, 0), near(c, 1, 0), near(c, 0, 1)].join(' ') } await new Promise((r) => setTimeout(r, 20)) }
+      return 'nothing'
+    }`)
+  // Safari makes no WebP.
+  for (const type of ['png', 'jpeg', 'webp']) await is(`a file is shown: ${type}`, `return drawn(await file('${type}'))`, '60 40 red blue red')
+  await is('a GIF too', `return drawn('R0lGODlhHgAUAPAAAP8AAAAAACH5BAAAAAAALAAAAAAeABQAAAIXhI+py+0Po5y02ouz3rz7D4biSJZmUgAAOw==')`, '30 20 red red red')
+  await is('a photo that lies on its side stands up', `const b = await file('jpeg'), exif = [255, 225, 0, 34, 69, 120, 105, 102, 0, 0, 77, 77, 0, 42, 0, 0, 0, 8, 0, 1, 1, 18, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0]; return drawn(new Uint8Array([...b.slice(0, 2), ...exif, ...b.slice(2)]))`, '40 60 red red blue')
+  await is('stretched if asked', `const h = parseFloat(getComputedStyle(t.element).getPropertyValue('--bt-h')) * 5, s = await drawn(await file('png'), ';width=5;height=5;preserveAspectRatio=0'), n = s.split(' '); return [n[1] === String(Math.round(h)), Number(n[0]) < h, ...n.slice(2)]`, [true, true, 'red', 'blue', 'red'])
+  await is('few are decoded at once, and all in the end', `const real = createImageBitmap, b = base64(await file('png')); let now = 0, most = 0
+    window.createImageBitmap = async (...a) => { most = Math.max(most, ++now); await new Promise((r) => setTimeout(r, 30)); now--; return real(...a) }
+    t.write('\\x1b[2J\\x1b[H' + ('\\x1b]1337;File=inline=1;width=2;doNotMoveCursor=1:' + b + '\\x07\\x1b[3C').repeat(12)); await t.debug.drawNow()
+    const full = () => [...document.querySelectorAll('#a .bt-pictures canvas')].filter((c) => c.getContext('2d').getImageData(0, 0, 1, 1).data[0] > 200).length
+    for (let i = 0; i < 100 && full() < 12; i++) await new Promise((r) => setTimeout(r, 20))
+    window.createImageBitmap = real; return [full(), most]`, [12, 4])
+  await run(`t.write('\\x1bc${dot}${sixel}')`)
   await run('t.setOptions({ pictures: false })'); await is('turned off, those there go', canvases, none)
   await run(`t.write('${dot}${sixel}')`); await is('and none come', canvases, none)
   await is('nor does an answer', `t.write('${asks}'); return t.heard('Data').at(-1)`, '\x1b[?62;22c')

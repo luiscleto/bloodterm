@@ -1,0 +1,345 @@
+/// iTerm2's pictures: whole files as base64, in one sequence or in parts, and the questions that
+/// programs ask to find out about them.
+///
+///   ESC ] 1337 ; File = inline=1 ; width=20 : base64 BEL
+///   ESC ] 1337 ; MultipartFile = inline=1 BEL, then FilePart = base64 as often as needed, then FileEnd
+///   ESC ] 1337 ; ReportCellSize BEL        ESC ] 1337 ; Capabilities BEL
+///
+/// The engine keeps no more than 16 KB of an OSC. So it is left where the text of this one starts, and
+/// the text is collected here. A picture is then handed to it as a program would send one by Kitty's
+/// protocol, and from there on it is a picture like any other.
+namespace bloodterm
+
+priv const OURS: [u8; 5] = b"1337;"
+/// As much base64 as the engine takes for one picture, less what is put before it.
+priv const MOST_FILE: u64 = vt.KITTY_MAX_CHUNK_BYTES - 256
+/// A picture says how large it is somewhere in this many bytes, or isn't shown.
+pub const MOST_HEAD: u64 = 3 << 18
+/// As in iTerm2. It also bounds how far one picture scrolls.
+priv const TALLEST: u64 = 255
+
+pub struct Files {
+    /// The text of the sequence that is arriving.
+    text: std.bytes.Bytes
+    /// It is too long, and its rest is left out.
+    lost: bool
+    /// Between MultipartFile and FileEnd: what the first said, and the file so far.
+    many: bool
+    how: std.bytes.Bytes
+    parts: std.bytes.Bytes
+}
+
+pub fn Files.new() -> Files {
+    Files { text: std.bytes.Bytes.new(), lost: false, many: false, how: std.bytes.Bytes.new(), parts: std.bytes.Bytes.new() }
+}
+
+/// Where a sequence starts that the engine doesn't get as it is: the letter after its escape. That is
+/// `ESC k` or `ESC ] 1337 ;`. If the end of `b` cuts the latter, `feed_files` finds it in the next part.
+@overflow(wrap)
+pub fn own_start(b: [u8], from: u64) -> u64 {
+    let i = from
+    while i + 33 <= b.len() {
+        let (a, next) = (std.simd.u8x32.load(b, i), std.simd.u8x32.load(b, i + 1))
+        let hits = (((a == std.simd.u8x32.splat(0x1b)) & (next == std.simd.u8x32.splat('k'))) | ((a == std.simd.u8x32.splat(']')) & (next == std.simd.u8x32.splat('1')))).bitmask()
+        while hits != 0 {
+            let at = i + hits.trailing_zeros().to_u64()
+            if b[at] == 0x1b { return at + 1 }
+            if is_1337(b, at) { return at }
+            hits &= hits - 1
+        }
+        i += 32
+    }
+    while i + 1 < b.len() {
+        if b[i] == 0x1b && b[i + 1] == 'k' { return i + 1 }
+        if b[i] == ']' && is_1337(b, i) { return i }
+        i += 1
+    }
+    b.len()
+}
+
+priv fn is_1337(b: [u8], at: u64) -> bool { at > 0 && b[at - 1] == 0x1b && b[at + 1..].starts_with(OURS) }
+
+/// Goes on in an OSC that is 1337 or may become it. Returns where in `b` the rest starts.
+pub fn Term.feed_files(mut s: Term, b: [u8], from: u64) -> u64 {
+    let i = from
+    while i < b.len() && s.in_osc(OURS) is .Some(false) { s.t.feed(b[i..i + 1]); i += 1 }
+    if i == b.len() || s.pictures().max_bytes == 0 || !(s.in_osc(OURS) is .Some(true)) { return i }
+    let done = i
+    while i < b.len() {
+        let c = b[i]
+        // Control characters inside mean nothing. These four end it, the last two without effect.
+        if c < 0x20 {
+            s.files.push(b[done..i])
+            done = i + 1
+            if c == 0x07 || c == 0x1b || c == 0x18 || c == 0x1a { return s.end_file(b, i) }
+        }
+        i += 1
+    }
+    s.files.push(b[done..i])
+    i
+}
+
+priv fn Files.push(mut f: Files, b: [u8]) {
+    if f.text.len() + f.parts.len() + b.len() > MOST_FILE { f = Files { lost: true, ..Files.new() } }
+    if !f.lost { f.text.push_bytes(b) }
+}
+
+/// The sequence ends with the character at `i`. Returns where the engine goes on.
+priv fn Term.end_file(mut s: Term, b: [u8], i: u64) -> u64 {
+    let text = std.mem.replace(mut s.files.text, std.bytes.Bytes.new())
+    let lost = std.mem.replace(mut s.files.lost, false)
+    if lost || b[i] == 0x18 || b[i] == 0x1a { return i }
+    s.t.feed("\x1b\\")
+    if !s.obey(text.view_of()) {
+        s.t.feed("\x1b]1337;")
+        s.t.feed(text.view_of())
+        return i
+    }
+    if b[i] == 0x07 { i + 1 } else { i }
+}
+
+/// Returns false if it isn't about files: the engine knows some others.
+priv fn Term.obey(mut s: Term, text: [u8]) -> bool {
+    if after(text, "FilePart=") is .Some(part) {
+        if s.files.many { s.files.parts.push_bytes(part) }
+    } else if after(text, "File=") is .Some(file) {
+        let colon = std.bytes.find_byte(file, 0, file.len(), ':')
+        if colon < file.len() { s.show_file(file[0..colon], file[colon + 1..]) }
+    } else if after(text, "MultipartFile=") is .Some(how) {
+        s.files = Files.new()
+        s.files.many = Wish.of(how).inline
+        if s.files.many { s.files.how.push_bytes(how) }
+    } else if std.bytes.eq(text, "FileEnd") {
+        let f = std.mem.replace(mut s.files, Files.new())
+        if f.many { s.show_file(f.how.view_of(), f.parts.view_of()) }
+    } else if std.bytes.eq(text, "ReportCellSize") {
+        // In the screen's dots, as all sizes here, so one of them is one of the picture's.
+        if s.cell_w > 0 && s.cell_h > 0 { s.answer("ReportCellSize=${s.cell_h}.0;${s.cell_w}.0;1.0") }
+    } else if std.bytes.eq(text, "Capabilities") {
+        // See iterm2.com/feature-reporting. Fi are these files, Sx is Sixel.
+        s.answer("Capabilities=T3${if s.copies { "Cw" } else { "" }}MSc7BFGsGoSyHNoSxFiP")
+    } else { return false }
+    true
+}
+
+priv fn after(b: [u8], word: [u8]) -> Option<[u8]> { if b.starts_with(word) { .Some(b[word.len()..]) } else { .None } }
+
+priv fn Term.answer(mut s: Term, text: str) {
+    // Those to earlier questions first.
+    s.collect()
+    if !s.restoring { s.said.push_str("\x1b]1337;$text\x1b\\") }
+}
+
+@derive(Copy)
+priv enum Length { Auto, Cells(u64), Dots(u64), Percent(u64) }
+
+/// How a program wants a file shown.
+priv struct Wish { inline: bool, width: Length, height: Length, stretch: bool, stays: bool }
+
+priv fn Wish.of(how: [u8]) -> Wish {
+    let w = Wish { inline: false, width: .Auto, height: .Auto, stretch: false, stays: false }
+    let from: u64 = 0
+    while from < how.len() {
+        let end = std.bytes.find_byte(how, from, how.len(), ';')
+        let word = how[from..end]
+        if std.bytes.eq(word, "inline=1") { w.inline = true }
+        else if std.bytes.eq(word, "preserveAspectRatio=0") { w.stretch = true }
+        else if std.bytes.eq(word, "doNotMoveCursor=1") { w.stays = true }
+        else if after(word, "width=") is .Some(n) { w.width = length_of(n) }
+        else if after(word, "height=") is .Some(n) { w.height = length_of(n) }
+        from = end + 1
+    }
+    w
+}
+
+/// `20`, `300px` or `50%`. Anything else, such as `auto`, leaves it to the picture.
+priv fn length_of(b: [u8]) -> Length {
+    let n: u64 = 0
+    let i: u64 = 0
+    while i < b.len() && b[i] >= '0' && b[i] <= '9' { n = std.num.min(n * 10 + (b[i] - '0').to_u64(), 100000); i += 1 }
+    if n == 0 { return .Auto }
+    let unit = b[i..]
+    if unit.len() == 0 { .Cells(n) } else if std.bytes.eq(unit, "px") { .Dots(n) } else if std.bytes.eq(unit, "%") { .Percent(std.num.min(n, 100)) } else { .Auto }
+}
+
+/// A length in dots, where a cell has `cell` of them and the screen `cells` cells.
+priv fn Length.dots(l: Length, cell: u64, cells: u64) -> Option<u64> {
+    match l {
+        .Auto => .None,
+        .Cells(n) => .Some(n * cell),
+        .Dots(n) => .Some(n),
+        .Percent(n) => .Some(std.num.max(cells * cell * n / 100, 1)),
+    }
+}
+
+priv fn up(n: u64, by: u64) -> u64 { std.num.max((n + by - 1) / by, 1) }
+
+priv fn Term.show_file(mut s: Term, how: [u8], file: [u8]) {
+    let wish = Wish.of(how)
+    if !wish.inline { return }
+    let start = file[0..std.num.min(file.len(), MOST_HEAD / 3 * 4)]
+    let head = std.enc.base64_decode_vec(start, .Standard) catch { _ => return }
+    let .Some((w, h)) = size_of(head.view_of()) else { return }
+    // Without a page nobody knows a cell's size, and only the cursor needs one.
+    let (cw, ch): (u64, u64) = if s.cell_w == 0 || s.cell_h == 0 { (10, 20) } else { (s.cell_w.to_u64(), s.cell_h.to_u64()) }
+    let room = s.t.cols() - std.num.min(s.t.cursor().col, s.t.cols() - 1)
+    let fit = fit_in(w.to_u64(), h.to_u64(), wish.width.dots(cw, s.t.cols()), wish.height.dots(ch, s.t.rows()), wish.stretch, cw, ch, room)
+
+    // One that a program started by Kitty's protocol and didn't end would swallow this one.
+    if s.t.kitty_has_pending() { s.t.feed("\x1b_Ga=d,d=!\x1b\\") }
+    let before = s.t.kitty_revision()
+    s.t.feed("\x1b_Ga=T,f=100,q=2,C=1")
+    if fit.own_cols { s.t.feed(",c=${fit.cols}") }
+    if fit.own_rows { s.t.feed(",r=${fit.rows}") }
+    s.t.feed(";")
+    if file_kind(head.view_of()) != KIND_PNG { s.t.feed(png_head(w, h)) }
+    s.t.feed(file)
+    s.t.feed("\x1b\\")
+    if s.t.kitty_revision() == before || wish.stays { return }
+    // To its last row, beside it. The engine would go down one screen at most.
+    let go = std.bytes.Bytes.new()
+    for _ in 1..fit.rows { go.push_str("\x1bD") }
+    go.push_str("\x1b[${fit.cols}C")
+    s.t.feed(go.view_of())
+}
+
+/// The cells a picture takes, and which of both numbers the engine is told: with one of them it keeps
+/// the picture's shape, with none its size.
+priv struct Fit { cols: u64, rows: u64, own_cols: bool, own_rows: bool }
+
+/// A picture of `w` by `h` dots in the box asked for, but no wider than `room` columns.
+priv fn fit_in(w: u64, h: u64, width: Option<u64>, height: Option<u64>, stretch: bool, cw: u64, ch: u64, room: u64) -> Fit {
+    if stretch && width is .Some(bw) && height is .Some(bh) {
+        return Fit { cols: std.num.min(up(bw, cw), room), rows: std.num.min(up(bh, ch), TALLEST), own_cols: true, own_rows: true }
+    }
+    // Whether the width decides, or else the height.
+    let wide = match (width, height) { (.Some(bw), .Some(bh)) => bw * h <= bh * w, (.None, .Some(_)) => false, _ => true }
+    let bw = if wide { width ?? w } else { std.num.max((height ?? h) * w / h, 1) }
+    let bh = if wide { std.num.max(bw * h / w, 1) } else { height ?? h }
+    if up(bw, cw) > room {
+        wide = true
+        bw = room * cw
+        bh = std.num.max(bw * h / w, 1)
+    }
+    if up(bh, ch) > TALLEST {
+        wide = false
+        bh = TALLEST * ch
+        bw = std.num.max(bh * w / h, 1)
+    }
+    if bw == w && bh == h { return Fit { cols: up(w, cw), rows: up(h, ch), own_cols: false, own_rows: false } }
+    // The engine counts in whole cells, and the other side follows.
+    if wide {
+        let cols = up(bw, cw)
+        return Fit { cols, rows: std.num.min(up(cols * cw * h, w * ch), TALLEST), own_cols: true, own_rows: false }
+    }
+    let rows = up(bh, ch)
+    Fit { cols: std.num.min(up(rows * ch * w, h * cw), room), rows, own_cols: false, own_rows: true }
+}
+
+pub const KIND_PNG: u32 = 3
+priv const KIND_JPEG: u32 = 4
+priv const KIND_GIF: u32 = 5
+priv const KIND_WEBP: u32 = 6
+
+/// What kind of picture a file is, by its first bytes. 0 is none that is shown.
+pub fn file_kind(b: [u8]) -> u32 {
+    if b.starts_with(b"\x89PNG") { KIND_PNG }
+    else if b.starts_with(b"\xff\xd8\xff") { KIND_JPEG }
+    else if b.starts_with("GIF8") { KIND_GIF }
+    else if b.starts_with("RIFF") && b.len() > 16 && b[8..].starts_with("WEBPVP8") { KIND_WEBP }
+    else { 0 }
+}
+
+/// The engine stores PNG and looks only at its first 24 bytes. So a file of another kind is stored
+/// behind those of a PNG of its size, and `push_data` takes them off again.
+pub const PNG_HEAD: u64 = 24
+
+/// These bytes, as base64. That is 32 characters without a rest, so the file's own can follow.
+priv fn png_head(w: u32, h: u32) -> std.bytes.Bytes {
+    let b = std.bytes.Bytes.new()
+    b.push_bytes(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR")
+    for n in [w, h] { for k in 0..4 { b.push_byte(((n >> (24 - k.to_u32() * 8)) & 0xff).to_u8()) } }
+    let text: [u8; 32] = [0; 32]
+    let _ = std.enc.base64_encode_into(b.view_of(), .Standard, mut text)
+    let o = std.bytes.Bytes.new()
+    o.push_bytes(text)
+    o
+}
+
+/// Width and height of a picture in dots, by its head. Whoever draws it must not trust that it is true.
+pub fn size_of(b: [u8]) -> Option<(u32, u32)> {
+    let (w, h): (u32, u32) = match file_kind(b) {
+        KIND_PNG => return vt.kitty_parse_png_dims(b),
+        KIND_JPEG => jpeg_size(b),
+        KIND_GIF => gif_size(b),
+        KIND_WEBP => webp_size(b),
+        _ => (0, 0),
+    }
+    if w == 0 || h == 0 { .None } else { .Some((w, h)) }
+}
+
+/// The number in up to four bytes at `at`, the lowest first if `little`. What lies behind the end is 0.
+priv fn read(b: [u8], at: u64, bytes: u64, little: bool) -> u32 {
+    let n: u32 = 0
+    for k in 0..bytes {
+        let i = at + if little { bytes - 1 - k } else { k }
+        n = (n << 8) | (if i < b.len() { b[i].to_u32() } else { 0 })
+    }
+    n
+}
+
+/// Goes from segment to segment, to the one that starts the picture.
+priv fn jpeg_size(b: [u8]) -> (u32, u32) {
+    let i: u64 = 2
+    let turned = false
+    while i + 1 < b.len() && b[i] == 0xff {
+        let kind = b[i + 1]
+        // One 0xff more is allowed, and some have nothing in them.
+        if kind == 0xff { i += 1; continue }
+        i += 2
+        if kind == 0x01 || (kind >= 0xd0 && kind <= 0xd7) { continue }
+        let end = i + read(b, i, 2, false).to_u64()
+        if end < i + 2 || end > b.len() || kind == 0xda { return (0, 0) }
+        if kind >= 0xc0 && kind <= 0xcf && kind != 0xc4 && kind != 0xc8 && kind != 0xcc {
+            let (h, w) = (read(b, i + 3, 2, false), read(b, i + 5, 2, false))
+            return if turned { (h, w) } else { (w, h) }
+        }
+        if kind == 0xe1 && b[i + 2..end].starts_with("Exif\0\0") { turned = is_turned(b[i + 8..end]) }
+        i = end
+    }
+    (0, 0)
+}
+
+/// Whether a photo lies on its side, by what the camera noted (Exif). Browsers put it upright.
+priv fn is_turned(b: [u8]) -> bool {
+    let little = b.starts_with("II")
+    let list = read(b, 4, 4, little).to_u64()
+    for k in 0..std.num.min(read(b, list, 2, little), 200).to_u64() {
+        let at = list + 2 + k * 12
+        if read(b, at, 2, little) == 0x112 { let n = read(b, at + 8, 2, little); return n >= 5 && n <= 8 }
+    }
+    false
+}
+
+/// Browsers make room for the first picture if that is larger than the whole.
+priv fn gif_size(b: [u8]) -> (u32, u32) {
+    let (w, h) = (read(b, 6, 2, true), read(b, 8, 2, true))
+    let looks = read(b, 10, 1, true)
+    let i: u64 = 13 + if looks & 0x80 != 0 { 6 << (looks & 7).to_u64() } else { 0 }
+    while i < b.len() && b[i] == 0x21 {
+        i += 2
+        while i < b.len() && b[i] != 0 { i += b[i].to_u64() + 1 }
+        i += 1
+    }
+    if i >= b.len() || b[i] != 0x2c { return (0, 0) }
+    (std.num.max(w, read(b, i + 1, 2, true) + read(b, i + 5, 2, true)), std.num.max(h, read(b, i + 3, 2, true) + read(b, i + 7, 2, true)))
+}
+
+priv fn webp_size(b: [u8]) -> (u32, u32) {
+    match b[15] {
+        ' ' => (read(b, 26, 2, true) & 0x3fff, read(b, 28, 2, true) & 0x3fff),
+        'L' => { let n = read(b, 21, 4, true); ((n & 0x3fff) + 1, ((n >> 14) & 0x3fff) + 1) },
+        'X' => (read(b, 24, 3, true) + 1, read(b, 27, 3, true) + 1),
+        _ => (0, 0),
+    }
+}

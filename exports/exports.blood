@@ -12,7 +12,7 @@ namespace bloodterm.exports
 
 /// Goes up with every change to these calls or to what their numbers mean. The page refuses a
 /// module with another number: the two are loaded apart, and a cache can mix versions.
-pub const INTERFACE: u32 = 3
+pub const INTERFACE: u32 = 5
 
 @export("bt_interface")
 pub fn bt_interface() -> u32 { INTERFACE }
@@ -70,6 +70,12 @@ pub fn bt_joins(h: u64, what: u32) {
 @export("bt_allow_pictures")
 pub fn bt_allow_pictures(h: u64, allowed: u32) {
     on(h, (), { s => s.allow_pictures(allowed != 0) })
+}
+
+/// Whether the page shows tmux's windows. Otherwise control mode is never entered.
+@export("bt_shows_tmux")
+pub fn bt_shows_tmux(h: u64, shows: u32) {
+    on(h, (), { s => s.shows_tmux = shows != 0 })
 }
 
 /// Whether the page copies what programs send for the clipboard.

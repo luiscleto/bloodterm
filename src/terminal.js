@@ -274,7 +274,7 @@ export async function openTerminal(host, options = {}) {
     usePainter, get painter() { return t.painter?.name },
     close() {
       if (life.closed) return
-      life.end(); incoming.end(); sizes?.disconnect(); picks.endEdge(); t.pictures.close(); t.painter?.close(); core.close(); frame.remove()
+      life.end(); incoming.end(); sizes?.disconnect(); inner?.disconnect(); picks.endEdge(); t.pictures.close(); t.painter?.close(); core.close(); frame.remove()
     },
     // For tests and measuring; not part of the interface.
     debug: {
@@ -283,7 +283,7 @@ export async function openTerminal(host, options = {}) {
       async drawNow() { draw(); await t.painter.done() },
     },
   }
-  let sizes
+  let sizes, inner
   try {
     dark = matchMedia('(prefers-color-scheme: dark)')
     t.listen(dark, 'change', () => setTheme(o.theme))
@@ -292,6 +292,7 @@ export async function openTerminal(host, options = {}) {
     setJoins()
     core.allowPictures(o.pictures)
     core.allowCopies(o.programCopies)
+    core.showsTmux(!!o.onTmux)
     setCursor()
     // With whatever font there is. Listeners need sizes from the start.
     l.measure()
@@ -306,8 +307,10 @@ export async function openTerminal(host, options = {}) {
     if (!t.painter) paintWith(rowsPainter(t))
     sizes = new ResizeObserver(l.refit)
     sizes.observe(frame)
-    // It gets smaller by itself when a bar to scroll sideways comes, and larger when that goes.
-    sizes.observe(pane)
+    // It gets smaller by itself when a bar to scroll sideways comes, and larger when that goes. That is no
+    // reason to fit the columns and rows again: the host may have set them.
+    inner = new ResizeObserver(() => { l.measurePane(); schedule() })
+    inner.observe(pane)
     // When the page is zoomed, or moves to another screen.
     const watchDots = () => t.listen(matchMedia(`(resolution: ${devicePixelRatio}dppx)`), 'change', () => { remeasure(); watchDots() }, { once: true })
     watchDots()
