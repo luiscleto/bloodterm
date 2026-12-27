@@ -4,10 +4,13 @@ export default async ({ open, ok }) => {
   const p = await open('/', { width: 900, height: 640 }), { run } = p, blinks = () => run(`return document.querySelector('.bt-cursor').classList.contains('blinks')`)
   await run('term.focus()')
   ok('the cursor blinks', await p.soon(`document.querySelector('.bt-cursor').classList.contains('blinks')`))
+  // Blinking text must have come to rest too, and be seen.
+  await run(`term.write('\\x1b[s\\x1b[1;1H\\x1b[5;31;41;97m\u2588\\x1b[0m\\x1b[u')`)
   await sleep(12300)
   const n = await run('return term.debug.stats.draws')
   await sleep(1000)
   ok('and rests when nobody types, as does everything else', !await blinks() && await run('return term.debug.stats.draws') === n)
+  ok('blinking text rests where it can be seen', (await p.colour(await p.cell(0, 0))).every((v) => v > 200))
   await run('document.activeElement.blur()'); await run('term.focus()')
   if (!p.lacks.includes('focus')) ok('and blinks again when somebody comes back', await p.soon(`document.querySelector('.bt-cursor').classList.contains('blinks')`))
   await run('term.write("\\x1b[2 q")')

@@ -6,13 +6,15 @@ import { trail } from './trail.js'
 const SHAPES = ['block', 'under', 'bar']
 // A cursor stops blinking when nobody has typed or come back for this long, so that the computer can rest.
 const BLINKS = 12000
+// It is seen for this long and then gone for as long, as `bt-blink` in terminal.css has it. Blinking text keeps time with it.
+const BLINK = 550
 // Marks need this much room beside the text.
 const MARK_ROOM = 8
 
 export function overlay(t) {
   const { o, core, layout } = t, { over, stage } = t.el
   const picks = [0, 1, 2].map(() => make('div', 'bt-pick', over)), cursor = make('div', 'bt-cursor', over, { 'aria-hidden': 'true' })
-  const tail = trail({ make, stage }), resting = t.timer(), marks = []
+  const tail = trail({ make, stage }), resting = t.timer(), turning = t.timer(), calm = matchMedia('(prefers-reduced-motion: reduce)'), marks = []
   let activeAt = performance.now(), cursorAt = '', cursorLook = ''
 
   // The corners that are the shape's own, and not where two boxes meet, are round.
@@ -83,8 +85,15 @@ export function overlay(t) {
     t.typing.moveTo(p.x - x, p.y - y)
   }
 
+  // Text that is selected or searched stays, to be read.
+  const textBlinks = (s) => o.blinkText && !calm.matches && !s.hasPick && !t.finder.any && performance.now() - activeAt < BLINKS
+
   return {
     boxes,
+    // Whether blinking text is gone at the moment.
+    hidesText: (s) => textBlinks(s) && (performance.now() - activeAt) % (2 * BLINK) >= BLINK,
+    // Some is in view: draws once more when it is time for it to go or to come.
+    blinkOn(s) { if (textBlinks(s)) turning.set(t.schedule, BLINK - (performance.now() - activeAt) % BLINK + 1) },
     // Somebody typed or came back. The cursor is seen at once, and blinks anew.
     active() { activeAt = performance.now(); for (const a of cursor.getAnimations()) a.currentTime = 0 },
     // `x` and `y` are how far the pane is scrolled.

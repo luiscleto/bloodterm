@@ -20,6 +20,9 @@ pub struct Term {
     /// Which row each slot of the graphics card's grid holds.
     slots: Vec<vt.RowKey>
     slot_cols: u64
+    /// Whether text in that row blinks, and whether any does in the rows painted last.
+    slot_blinks: Vec<bool>
+    blinks: bool
     fling: Fling
     /// The last row a screen reader was told about, counted as `place` counts.
     told: u64
@@ -30,6 +33,9 @@ pub struct Term {
     even: u32
     /// Whether words of scripts whose letters join are drawn whole. See `word_end`.
     joins: bool
+    /// Whether signs that the font may join are drawn whole, and where the cursor kept them apart. See `is_sign`.
+    signs: bool
+    cursor_was: Option<Spot>
     queue: Vec<vt.Event>
     /// Goes up whenever colours change, so that everything is drawn again.
     looks: u32
@@ -59,7 +65,7 @@ pub fn Term.new(cols: u64, rows: u64, lines: u64) -> Term {
     t.modes.grapheme_cluster = true
     Term {
         t, said: std.bytes.Bytes.new(), events: std.bytes.Bytes.new(), news: std.bytes.Bytes.new(), glyphs: Glyphs.new()
-        slots: Vec.new<vt.RowKey>(), slot_cols: 0, fling: Fling.new(), told: 0, told_top: 0, told_text: std.bytes.Bytes.new(), even: 0, joins: true, queue: Vec.new<vt.Event>()
+        slots: Vec.new<vt.RowKey>(), slot_cols: 0, slot_blinks: Vec.new<bool>(), blinks: false, fling: Fling.new(), told: 0, told_top: 0, told_text: std.bytes.Bytes.new(), even: 0, joins: true, signs: false, cursor_was: .None, queue: Vec.new<vt.Event>()
         looks: 0, reversed: false, contrast: 10, found: Vec.new<Found>(), note_title: "", note_body: "", cell_w: 0, cell_h: 0, lines, copies: false, tmux: Tmux.new()
     }
 }
@@ -355,7 +361,7 @@ pub fn rgb(n: u32) -> vt.Rgb {
 pub fn number(c: vt.Rgb) -> u32 { (c.r.to_u32() << 16) | (c.g.to_u32() << 8) | c.b.to_u32() }
 
 /// How many numbers `state` writes.
-pub const STATE_NUMBERS: u64 = 31
+pub const STATE_NUMBERS: u64 = 32
 
 /// Everything the page needs to know before it draws, in the order of `STATE` in src/core.js.
 /// Returns how many numbers that was, or 0 if they didn't fit.
@@ -369,7 +375,7 @@ pub fn Term.state(s: Term, mut o: [u32]) -> u64 {
     let none = Spot { place: 0, col: 0 }
     let picked = s.picked()
     let pick = picked ?? Picked { from: none, to: none }
-    let list: [u32; 31] = [
+    let list: [u32; 32] = [
         // The grid
         s.t.cols().to_u32(), s.t.rows().to_u32(), s.t.total_rows().to_u32(), low(s.dropped()), bit(alt)
         // The cursor
@@ -389,6 +395,8 @@ pub fn Term.state(s: Term, mut o: [u32]) -> u64 {
         s.glyphs.next, s.t.kitty_placement_count().to_u32()
         // The upper 32 bits of `dropped`
         (s.dropped() >> 32).to_u32()
+        // Whether any text painted for the graphics card blinks
+        bit(s.blinks)
     ]
     for i in 0..list.len() { o[i] = list[i] }
     STATE_NUMBERS

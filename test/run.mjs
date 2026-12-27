@@ -9,13 +9,13 @@ const words = process.argv.slice(2), only = words.filter((w) => w[0] !== '-')
 const kind = ['webkit', 'firefox'].find((k) => words.includes(`--${k}`))
 const ROUNDS = (kind ? [
   // Firefox has WebGPU, but on Linux it is off by default.
-  ...(kind === 'firefox' ? [{ gpu: true, beside: ['desk', 'host', 'shell', 'rest'], alone: ['harm'] }] : []),
-  { gpu: false, beside: ['desk', 'host', 'react', 'shell', 'live', 'rest'], alone: ['harm'] },
+  ...(kind === 'firefox' ? [{ gpu: true, beside: ['desk', 'look', 'host', 'shell', 'rest'], alone: ['harm'] }] : []),
+  { gpu: false, beside: ['desk', 'look', 'host', 'react', 'shell', 'live', 'rest'], alone: ['harm'] },
 ] : [
   // The last ones measure time, end the graphics process or open pages on the live server, whose folders
   // `live` counts. So nothing else runs meanwhile.
-  { gpu: true, beside: ['phone', 'games', 'shell', 'desk', 'host', 'react', 'live', 'rest'], alone: ['tmux', 'harm', 'crash'] },
-  { gpu: false, beside: ['phone', 'desk', 'tmux'], alone: ['harm'] },
+  { gpu: true, beside: ['phone', 'games', 'shell', 'desk', 'look', 'host', 'react', 'live', 'rest'], alone: ['tmux', 'harm', 'crash'] },
+  { gpu: false, beside: ['phone', 'desk', 'look', 'tmux'], alone: ['harm'] },
 ]).filter((r) => !(words.includes('--rows') && r.gpu) && !(words.includes('--gpu') && !r.gpu))
 // What is tested is web/, so it has to be what src/ gives.
 if (spawnSync(process.execPath, [new URL('../build.mjs', import.meta.url).pathname, '--check'], { stdio: 'inherit' }).status) process.exit(1)

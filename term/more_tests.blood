@@ -170,7 +170,7 @@ test "an erased screen leaves no prompts behind" {
 test "colours a program changes, and a reversed screen, draw everything again" {
     let s = Term.new(4, 2, 10)
     s.write("a")
-    let o: [u32; 31] = [0; 31]
+    let o: [u32; 32] = [0; 32]
     s.state(mut o)
     let was = o[27]
     let ink = o[24]
@@ -384,4 +384,68 @@ test "screen's titles are titles, wherever they are cut" {
     let line = std.bytes.Bytes.new()
     s.push_line(0, mut line)
     assert(std.text.from_utf8_lossy(line.view_of()) == "after")
+}
+
+/// A row's runs as "text" with "*" behind those whose signs are drawn whole, and "~" behind those that blink.
+priv fn shown(s: Term, place: u64) -> str {
+    let b = std.bytes.Bytes.new()
+    s.push_runs(place, mut b)
+    let v = b.view_of()
+    let out = ""
+    let at: u64 = 0
+    while at < v.len() {
+        let size = v[at + 24].to_u64() | (v[at + 25].to_u64() << 8)
+        let lines = v[at + 8].to_u32() | (v[at + 9].to_u32() << 8)
+        out.push("[${std.text.from_utf8_lossy(v[at + 28..at + 28 + size])}]${if lines & SIGNS != 0 { "*" } else { "" }}${if lines & BLINK != 0 { "~" } else { "" }}")
+        at += 28 + (size + 3) / 4 * 4
+    }
+    out
+}
+
+test "signs are drawn whole if asked for, up to another look and not under the cursor" {
+    let s = Term.new(20, 3, 0)
+    s.write("a => b, \x1b[31m=\x1b[32m=\x1b[0m\u{672c}!=\r\n")
+    let grid: Vec<u32> = Vec.filled(300, 0)
+    let changed: Vec<u32> = Vec.filled(3, 0)
+    let _ = s.paint(0, 3, mut grid[..], mut changed[..])
+    let next = s.glyphs.next
+    // An a, =, >, b, a comma, a wide character over two cells and an exclamation mark.
+    assert(next == 9 && shown(s, 0).starts_with("[a => b, ]"))
+    s.signs = true
+    s.look_again()
+    assert(shown(s, 0) == "[a ][=>]*[ b, ][=][=][\u{672c}][!=]*")
+    let _ = s.paint(0, 3, mut grid[..], mut changed[..])
+    assert(grid[2 * 5] >= next && grid[3 * 5] == grid[2 * 5] + 1)
+    // The cursor on one sign, then beside them. Its row is painted anew each time.
+    s.write("\x1b[1;4H")
+    assert(shown(s, 0).starts_with("[a => b, ]"))
+    assert(s.paint(0, 3, mut grid[..], mut changed[..]) == 2 && grid[2 * 5] < next)
+    s.write("\x1b[1;5H")
+    assert(s.paint(0, 3, mut grid[..], mut changed[..]) == 1 && grid[2 * 5] >= next)
+    s.write("\x1b[1;4H\x1b[?25l")
+    assert(shown(s, 0).starts_with("[a ][=>]*"))
+}
+
+test "a very long row of signs is drawn one by one, to its end" {
+    let s = Term.new(300, 2, 0)
+    s.signs = true
+    s.write("=".repeat(280))
+    s.write("\r\n")
+    assert(shown(s, 0) == "[${"=".repeat(280)}]")
+}
+
+test "it is known whether text in view blinks" {
+    let s = Term.new(10, 2, 20)
+    s.write("\x1b[5ma\x1b[25mb\x1b[6mc\x1b[0md")
+    assert(shown(s, 0) == "[a]~[b][c]~[d]")
+    let grid: Vec<u32> = Vec.filled(200, 0)
+    let changed: Vec<u32> = Vec.filled(4, 0)
+    let _ = s.paint(0, 2, mut grid[..], mut changed[..])
+    assert(s.blinks)
+    // Also when nothing had to be painted, but not once it has left the view.
+    let _ = s.paint(0, 2, mut grid[..], mut changed[..])
+    assert(s.blinks)
+    s.write("\r\n1\r\n2\r\n3")
+    let _ = s.paint(2, 2, mut grid[..], mut changed[..])
+    assert(!s.blinks)
 }

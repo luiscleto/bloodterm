@@ -1,7 +1,7 @@
 // Draws with WebGPU: one rectangle per visible cell, in one call. A canvas lies behind the element
 // that scrolls and is redrawn at every new scroll position. Rows live in a ring on the graphics
 // card, so scrolling only sends the rows that came into view.
-import { CELL, JOINING, RIGHT_TO_LEFT } from './core.js'
+import { BLINK, CELL, JOINING, RIGHT_TO_LEFT } from './core.js'
 import { make } from './dom.js'
 
 // How far a character may stick out of its cell on either side, in cells. The texture has room for that.
@@ -9,7 +9,7 @@ const SPILL = 0.25
 // `lines` in the shader has the bits of core.js.
 const SHADER = `
 struct U { size: vec2f, cell: vec2f, origin: vec2f, cols: u32, first: u32, slots: u32, wide: u32, ground: u32, picked: u32,
-  from_: vec2i, to_: vec2i, pick: vec4f, line: f32, baseline: f32, round: f32, through: f32 }
+  from_: vec2i, to_: vec2i, pick: vec4f, line: f32, baseline: f32, round: f32, through: f32, hides: u32 }
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var<storage, read> cells: array<u32>;
 @group(0) @binding(2) var atlas: texture_2d<f32>;
@@ -48,10 +48,13 @@ fn picked(col: i32, row: i32) -> bool {
 }
 fn rgb(c: u32) -> vec3f { return vec3f(f32((c >> 16u) & 255u), f32((c >> 8u) & 255u), f32(c & 255u)) / 255.0; }
 
+// Whether cell i has text that blinks and is hidden just now.
+fn gone(i: u32) -> bool { return u.hides == 1u && (cells[i + 3u] & ${BLINK}u) != 0u; }
+
 // Lays the character of cell i over a colour. x counts from that cell's left edge.
 fn inked(under: vec4f, i: u32, x: f32, y: f32) -> vec4f {
   let glyph = cells[i];
-  if (glyph == 0u) { return under; }
+  if (glyph == 0u || gone(i)) { return under; }
   let slot = vec2i(i32(glyph % u.wide), i32(glyph / u.wide)); let size = vec2i(vec2f(u.cell.x + 2.0 * spill(), u.cell.y));
   let t = textureLoad(atlas, slot * size + clamp(vec2i(floor(vec2f(x + spill(), y))), vec2i(0), size - 1), 0);
   // Coloured pictures are kept with their colours, letters as white.
@@ -61,7 +64,7 @@ fn inked(under: vec4f, i: u32, x: f32, y: f32) -> vec4f {
 
 @fragment fn fs(v: V) -> @location(0) vec4f {
   let beside = v.px.x < 0.0 || v.px.x >= u.cell.x;
-  let ink = rgb(cells[v.i + 1u]); let lines = select(cells[v.i + 3u], 0u, beside);
+  let ink = rgb(cells[v.i + 1u]); let lines = select(cells[v.i + 3u], 0u, beside || gone(v.i));
   let own_ground = select(cells[v.i + 2u], 0x1000000u, beside);
   var c = rgb(select(own_ground, u.ground, (own_ground & 0x1000000u) != 0u));
   // How much of the dot the selection covers: less than all only at a round corner.
@@ -111,6 +114,8 @@ export const graphics = () => card ??= (async () => {
   return { d, format, pipe }
 })().catch(() => null)
 
+// Signs that the font may join. See `is_sign` in cells.blood.
+const SIGNED = /^[!-~]{2}/
 // The texture that characters are drawn into is at least this wide and tall.
 const TEXTURE = 2048
 const UNIFORM = 112 // bytes of `U` in the shader
@@ -204,9 +209,10 @@ export async function gpuPainter(t, onLost) {
     if (text.codePointAt(0) > 126 && !document.fonts.check(layout.font(1, bold, italic), text)) document.fonts.load(layout.font(1, bold, italic), text).catch(() => {})
     brush.font = layout.font(layout.cell.dpr, bold, italic)
     brush.textBaseline = 'alphabetic'
-    // What is clearly wider than its cells is made to fit. A narrower wide character stands in the
+    // What is clearly wider than its cells is made to fit, and signs drawn as a whole always, so that
+    // each is in its cell. A narrower wide character stands in the
     // middle, and a word where it is read from.
-    const natural = brush.measureText(text).width, over = natural > w * 1.05
+    const natural = brush.measureText(text).width, over = natural > w * 1.05 || SIGNED.test(text)
     if (over) brush.scale(w / natural, 1)
     const x = over || wide < 2 ? 0 : !JOINING.test(text) ? (w - natural) / 2 : RIGHT_TO_LEFT.test(text) ? w - natural : 0
     brush.fillText(text, x, layout.cell.baseline)
@@ -244,7 +250,7 @@ export async function gpuPainter(t, onLost) {
       slots = Math.max(slots, count * 2)
     },
     recolour() {}, remeasure: newAtlas,
-    draw(s, { top, count, offset }, { left, pick, through }) {
+    draw(s, { top, count, offset }, { left, pick, through, hides }) {
       if (through !== clear) { clear = through; ctx.configure({ device: d, format, alphaMode: clear ? 'premultiplied' : 'opaque' }) }
       if (slots < count) slots = count * 2
       const size = slots * s.cols * CELL * 4, taller = count > rows
@@ -266,11 +272,13 @@ export async function gpuPainter(t, onLost) {
       uf.set([canvas.width, canvas.height, cw, ch, Math.round(left * dpr), Math.round(-offset * dpr)])
       uu.set([cols, top % slots, slots, across, b, pickKind, s.fromCol, s.fromPlace - top, s.toCol, s.toPlace - top], 6)
       uf.set([...pick, line, baseline, round, clear ? 1 : 0], 16)
+      uu[24] = hides ? 1 : 0
       d.queue.writeBuffer(uniform, 0, u)
       const commands = d.createCommandEncoder(), view = ctx.getCurrentTexture().createView()
       const pass = commands.beginRenderPass({ colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store', clearValue: clear ? [0, 0, 0, 0] : [(b >> 16 & 255) / 255, (b >> 8 & 255) / 255, (b & 255) / 255, 1] }] })
       pass.setPipeline(pipe); pass.setBindGroup(0, bind); pass.draw(4, cols * count); pass.end()
       d.queue.submit([commands.finish()])
+      return !!s.blinks
     },
     done: () => d.queue.onSubmittedWorkDone(),
     close() { closed = true; canvas.remove(); cells?.destroy(); atlas?.destroy(); uniform.destroy() },
