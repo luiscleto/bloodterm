@@ -214,6 +214,7 @@ export async function openTerminal(host, options = {}) {
     if (has('touchKeyboard')) t.typing.setKeyboard()
     if (has('joinLetters')) core.joins(o.joinLetters)
     if (has('pictures')) core.allowPictures(o.pictures)
+    if (has('programCopies')) core.allowCopies(o.programCopies)
     if (has(...MEASURED)) remeasure(); else if (has('autofit')) t.layout.refit(); else schedule()
   }
 
@@ -270,6 +271,7 @@ export async function openTerminal(host, options = {}) {
     core.contrast(o.minimumContrast)
     core.joins(o.joinLetters)
     core.allowPictures(o.pictures)
+    core.allowCopies(o.programCopies)
     setCursor()
     // With whatever font there is. Listeners need sizes from the start.
     l.measure()

@@ -88,6 +88,13 @@ export default async ({ open, ok, draw }) => {
   await sleep(500); await button('Open')
   ok('and opens then', await soon(`document.getElementById('note').textContent.includes('would open src/main.blood:12:3')`))
 
+  // One that a program broke over lines, from its second half.
+  await run(`const n = term.size.cols - 4, a = 'https://a.test/' + 'y2-'.repeat(40); term.write('\\x1b[2J\\x1b[H* ' + a.slice(0, n) + '\\r\\n  ' + a.slice(n, n + 13) + 'z=1 and more\\r\\n'); window.whole = a.slice(0, n + 13) + 'z=1'`); await p.drawn()
+  await tap(await p.cell(1, 6))
+  ok('an address broken over lines is asked about whole', await soon(`document.querySelector('.bt-address').textContent === whole`), await run(`return [document.querySelector('.bt-address').textContent, whole]`))
+  await sleep(650); await run(`navigator.clipboard.writeText = async (x) => { window.wrote = x }`); await button('Copy')
+  ok('and copied whole', await soon('window.wrote === whole'), await run('return window.wrote'))
+
   // What is at the bottom keeps out of each other's way, however long the address.
   const box = (sel) => run(`const e = document.querySelector(${JSON.stringify(sel)}); if (!e || e.hidden) return null; const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]`)
   const apart = (a, b) => !!a && !!b && (a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1])

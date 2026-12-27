@@ -64,7 +64,7 @@ export function links(t) {
     close() { if (l.asking) moved = performance.now(); card.hidden = true; if (l.show(null)) t.schedule() },
     // What the link was on may have changed.
     wrote() { version++; if (now && !l.asking) l.show(null) },
-    draw(s) { t.overlay.boxes(lines, now && [now.from, now.to], s.cols) },
+    draw(s) { t.overlay.boxes(lines, now && [now.from, now.to], now?.right ?? s.cols, false, now?.left) },
   }
   t.button(card, o.words.open, (e) => { if (!l.settled) return; const link = now; l.close(); if (link) l.open(link, e) })
   t.button(card, o.words.copy, () => { if (!l.settled) return; const link = now; l.close(); if (link) void t.select.copyText(link.uri) })

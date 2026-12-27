@@ -1,0 +1,189 @@
+/// Addresses that a program broke over lines itself, with a line break and the same indentation on
+/// the next line, also inside a box. Nothing says that these belong together, so all of this has to hold:
+/// the address runs to where the lines around it end, it is too long for one line, and what follows
+/// at the indentation is no ordinary word.
+namespace bloodterm
+
+/// Lines shorter than this are too often as long as each other by chance.
+priv const NARROWEST: u64 = 20
+/// How far a block's lines may end from the border or the terminal's edge.
+priv const PADDING: u64 = 2
+/// How many rows above and below are asked where the block's lines end.
+priv const AROUND: u64 = 8
+
+/// A row's characters, and the columns of its text: `left` and `right` are where the room between its
+/// borders begins and ends, `first` and `last` its outermost characters.
+priv struct Line { chars: Vec<u32>, left: u64, first: u64, last: u64, right: u64 }
+
+/// Where a row's address ends, and the column where it goes on in the next row.
+@derive(Copy)
+pub struct Break { end: u64, start: u64 }
+
+priv fn is_border(n: u32) -> bool { n == '|' || (n >= 0x2500 && n < 0x25a0) }
+
+/// A row between its borders, or nothing if it is empty or has several columns.
+priv fn Term.line_of(s: Term, row: u64) -> Option<Line> {
+    if row >= s.t.total_rows() { return .None }
+    let chars = Vec.new<u32>()
+    for x in 0..s.t.cols() { chars.push(s.char_at(row, x)) }
+    let left: u64 = 0
+    let right = chars.len()
+    let first: u64 = 0
+    let end = right
+    while first < end && chars[first] == ' ' { first += 1 }
+    while end > first && chars[end - 1] == ' ' { end -= 1 }
+    if first < end && is_border(chars[first]) {
+        first += 1
+        left = first
+        while first < end && chars[first] == ' ' { first += 1 }
+    }
+    if first < end && is_border(chars[end - 1]) {
+        end -= 1
+        right = end
+        while end > first && chars[end - 1] == ' ' { end -= 1 }
+    }
+    if first >= end { return .None }
+    for x in first..end { if is_border(chars[x]) { return .None } }
+    .Some(Line { chars, left, first, last: end - 1, right })
+}
+
+/// Whether the text of a line starts at `col`, perhaps after the sign of a list: "- ", "1. ".
+priv fn Line.starts_at(l: Line, col: u64) -> bool {
+    if l.first == col { return true }
+    if l.first > col || col - l.first > 5 || l.chars[col] == ' ' { return false }
+    let x = l.first
+    while x < col && l.chars[x] != ' ' { x += 1 }
+    if x == col || x - l.first > 3 { return false }
+    while x < col { if l.chars[x] != ' ' { return false }; x += 1 }
+    true
+}
+
+/// Where the characters of an address begin that end at the line's end.
+priv fn Line.tail(l: Line, from: u64) -> u64 {
+    let x = l.last + 1
+    while x > from && holds(l.chars[x - 1]) { x -= 1 }
+    x
+}
+
+/// The characters from one column up to another as bytes, others than ASCII as 255.
+priv fn Line.bytes(l: Line, from: u64, to: u64) -> std.bytes.Bytes {
+    let b = std.bytes.Bytes.new()
+    for x in from..to { b.push_byte(if l.chars[x] < 128 { l.chars[x].to_u8() } else { 255 }) }
+    b
+}
+
+priv fn has_address(t: [u8]) -> bool {
+    for i in 0..t.len() { if starts(t, i) && (i == 0 || !letter(t[i - 1])) { return true } }
+    false
+}
+
+/// Whether a line's address was cut after a hyphen, before the block's edge: some programs break
+/// there. The next piece had no room then.
+priv fn Line.cut_early(l: Line, edge: u64, next: Line) -> bool {
+    if l.last >= edge || l.chars[l.last] != '-' { return false }
+    let x = next.first
+    while x < next.last && next.chars[x] != '-' && next.chars[x + 1] != ' ' { x += 1 }
+    l.last + (x + 1 - next.first) > edge
+}
+
+/// Whether the address at the end of a row goes on in the next one.
+pub fn Term.broken(s: Term, row: u64) -> Option<Break> {
+    if row + 1 >= s.t.total_rows() || s.screen().row_meta(row).is_wrapped() { return .None }
+    let .Some(a) = s.line_of(row) else { return .None }
+    if !holds(a.chars[a.last]) { return .None }
+    let .Some(b) = s.line_of(row + 1) else { return .None }
+    let end = a.last
+    let start = b.first
+    if a.left != b.left || a.right != b.right || end < start || !a.starts_at(start) { return .None }
+    if s.cell(row, end).has_hyperlink() || s.cell(row + 1, start).has_hyperlink() { return .None }
+    // What the row above ends with, and what this one begins with.
+    let from = a.tail(start)
+    let head = a.bytes(from, end + 1)
+    let begins = has_address(head.view_of())
+    let edge = if a.chars[end] == '-' { std.num.max(end, b.last) } else { end }
+    if !begins {
+        // It began further up, so it fills this row and the one above.
+        if from != start || row == 0 { return .None }
+        let .Some(up) = s.line_of(row - 1) else { return .None }
+        if a.chars[end] == '-' { edge = std.num.max(edge, up.last) }
+        if up.left != a.left || up.right != a.right || !holds(up.chars[up.last]) || !(up.last == edge || up.cut_early(edge, a)) { return .None }
+    }
+    if b.last > edge || edge + 1 < start + NARROWEST || (edge > end && !a.cut_early(edge, b)) { return .None }
+    let to = start
+    while to <= b.last && holds(b.chars[to]) { to += 1 }
+    let more = b.bytes(start, to)
+    if !goes_on_with(more.view_of()) { return .None }
+    // A program breaks only what doesn't fit into a line of its own.
+    if end + 1 - from + to - start <= edge + 1 - start { return .None }
+    let found = Break { end, start }
+    // Where it fills several rows, it hardly ends just at the edge.
+    if !begins { return .Some(found) }
+    let alone = to > b.last
+    if alone && (b.last == edge || (s.line_of(row + 2) is .Some(c) && c.first == start && b.cut_early(edge, c))) { return .Some(found) }
+    if !is_piece(more.view_of(), alone) { return .None }
+    if edge > end { return .Some(found) }
+    // The end of a sentence is no place where an address was cut.
+    let h = head.view_of()
+    if uri_end(h, 0) < h.len() && h[h.len() - 1] != '?' { return .None }
+    if s.fills(a, start) || s.others_end(row, end, start) { .Some(found) } else { .None }
+}
+
+/// Whether a line ends at the terminal's edge, with no more room than its indentation leaves on the
+/// other side. A box counts if it is as wide as the terminal: others are as wide as their longest line.
+priv fn Term.fills(s: Term, l: Line, start: u64) -> bool {
+    let room = std.num.min(start - l.left, PADDING)
+    l.right - 1 - l.last <= room && s.t.cols() - l.right <= PADDING + 1
+}
+
+/// Whether the lines around a row are words that end where it ends, and none goes further.
+priv fn Term.others_end(s: Term, row: u64, end: u64, start: u64) -> bool {
+    let same = false
+    for down in [false, true] {
+        for i in 1..AROUND + 1 {
+            if !down && i > row { break }
+            let .Some(l) = s.line_of(if down { row + 1 + i } else { row - i }) else { break }
+            if !(l.first >= start || l.starts_at(start)) { break }
+            if l.last > end { return false }
+            let from = l.tail(l.first)
+            if l.last == end && from > l.first && !has_address(l.bytes(from, end + 1).view_of()) { same = true }
+        }
+    }
+    same
+}
+
+/// Whether an address can go on with this: it is no address itself, no ruler and no other script.
+priv fn goes_on_with(t: [u8]) -> bool {
+    let some = false
+    for i in 0..t.len() {
+        if t[i] > 127 { return false }
+        if letter(t[i]) { some = true }
+    }
+    let word: u64 = 0
+    while word < t.len() && letter(t[word]) { word += 1 }
+    some && !opens(t) && !t.starts_with("www.") && !t.starts_with("mailto:") && !(word > 0 && t[word..].starts_with("://"))
+}
+
+/// Whether the text after a break is a piece of an address and no ordinary word, number, name of
+/// somebody or prompt. Not everything can be told apart; then it is none.
+priv fn is_piece(t: [u8], alone: bool) -> bool {
+    let n = uri_end(t, 0)
+    let first = t[0]
+    let last = t[t.len() - 1]
+    if last == '$' || last == '#' || first == '-' || first == '+' || first == '*' || first == '@' || first == '\'' { return false }
+    let digits: u64 = 0
+    let dashes: u64 = 0
+    let signs = false
+    let at = false
+    let dots = false
+    for i in 0..n {
+        let b = t[i]
+        if b >= '0' && b <= '9' { digits += 1 }
+        if b == '-' { dashes += 1 }
+        if b == '@' && !signs { at = true }
+        if b == '/' || b == '=' || b == '&' || b == '%' || b == '_' || b == '?' || b == '#' { signs = true }
+        if b == '.' && i > 1 && i + 2 < n { dots = true }
+    }
+    if at { return false }
+    if digits == n { return alone && n == t.len() }
+    signs || dots || dashes > 1 || (digits > 0 && n > 3) || n >= NARROWEST
+}

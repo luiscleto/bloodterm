@@ -45,6 +45,8 @@ pub struct Term {
     cell_h: u32
     /// Rows to keep above the screen.
     lines: u64
+    /// Whether the host copies what programs send for the clipboard.
+    copies: bool
 }
 
 pub fn Term.new(cols: u64, rows: u64, lines: u64) -> Term {
@@ -57,7 +59,7 @@ pub fn Term.new(cols: u64, rows: u64, lines: u64) -> Term {
     Term {
         t, said: std.bytes.Bytes.new(), events: std.bytes.Bytes.new(), news: std.bytes.Bytes.new(), glyphs: Glyphs.new()
         slots: Vec.new<vt.RowKey>(), slot_cols: 0, fling: Fling.new(), told: 0, told_top: 0, told_text: std.bytes.Bytes.new(), even: 0, joins: true, queue: Vec.new<vt.Event>()
-        looks: 0, reversed: false, contrast: 10, found: Vec.new<Found>(), note_title: "", note_body: "", cell_w: 0, cell_h: 0, lines
+        looks: 0, reversed: false, contrast: 10, found: Vec.new<Found>(), note_title: "", note_body: "", cell_w: 0, cell_h: 0, lines, copies: false
     }
 }
 
@@ -95,17 +97,39 @@ priv const PART: u64 = 16384
 /// before a command that carries data (APC and DCS): those can take longer than text.
 pub fn part_of(b: [u8]) -> u64 {
     let most = std.num.min(b.len(), PART)
-    let i: u64 = 1
-    while i + 1 < most {
-        if b[i] == 0x1b && (b[i + 1] == '_' || b[i + 1] == 'P') { return i }
+    escape_to(b[0..most], 1, '_', 'P')
+}
+
+/// Where the next escape is that one of two letters follows, or the end.
+@overflow(wrap)
+priv fn escape_to(b: [u8], from: u64, x: u8, y: u8) -> u64 {
+    let i = from
+    while i + 33 <= b.len() {
+        let next = std.simd.u8x32.load(b, i + 1)
+        let hits = ((std.simd.u8x32.load(b, i) == std.simd.u8x32.splat(0x1b)) & ((next == std.simd.u8x32.splat(x)) | (next == std.simd.u8x32.splat(y)))).bitmask()
+        if hits != 0 { return i + hits.trailing_zeros().to_u64() }
+        i += 32
+    }
+    while i + 1 < b.len() {
+        if b[i] == 0x1b && (b[i + 1] == x || b[i + 1] == y) { return i }
         i += 1
     }
-    most
+    b.len()
 }
 
 /// Takes a program's output.
 pub fn Term.write(mut s: Term, b: [u8]) {
-    s.t.feed(b)
+    // Until Blood knows screen's titles, `ESC k text ESC \` (anomalyco/blood#8972): the engine gets them as
+    // its own, `ESC ] 2 ; text ESC \`, and so finds their end and bounds them. Then `s.t.feed(b)` will do.
+    let from: u64 = 0
+    let at = if b.len() > 0 && b[0] == 'k' { 0 } else { escape_to(b, 0, 'k', 'k') + 1 }
+    while at < b.len() {
+        s.t.feed(b[from..at])
+        from = at
+        if s.after_escape() { s.t.feed("]2;"); from += 1 }
+        at = escape_to(b, at, 'k', 'k') + 1
+    }
+    s.t.feed(b[from..])
     if s.t.modes.reverse_video != s.reversed { s.reversed = s.t.modes.reverse_video; s.look_again() }
     s.collect()
 }
@@ -209,6 +233,19 @@ pub fn push_u32(mut to: std.bytes.Bytes, n: u32) {
     for i in 0..4 { to.push_byte(((n >> (i.to_u32() * 8)) & 0xff).to_u8()) }
 }
 
+/// The engine's answer to "what are you" (`CSI c`): a VT220 with colours.
+priv const ENGINE_IS: str = "\x1b[?62;22c"
+
+/// Adds 4 for Sixel and 52 for programs that copy, as far as they are allowed. Until Blood names Sixel
+/// itself (anomalyco/blood#8971): then only the 52, which depends on the host, is left to add.
+priv fn Term.say_what_it_is(mut s: Term) {
+    s.said.push_str("\x1b[?62;")
+    if s.pictures().max_bytes > 0 { s.said.push_str("4;") }
+    s.said.push_str("22")
+    if s.copies { s.said.push_str(";52") }
+    s.said.push_byte('c')
+}
+
 /// Sorts what the engine reported into answers for the program and events for the host.
 priv fn Term.collect(mut s: Term) {
     if !s.has_events() { return }
@@ -217,7 +254,7 @@ priv fn Term.collect(mut s: Term) {
     for e in queue {
         match e {
             // A program that asks for pictures where there are none hears nothing, as from any terminal without them.
-            .Reply(b) => if s.pictures().max_bytes > 0 || !b.view_of().starts_with("\x1b_G") { s.said.push_bytes(b.view_of()) },
+            .Reply(b) => if std.bytes.eq(b.view_of(), ENGINE_IS) { s.say_what_it_is() } else if s.pictures().max_bytes > 0 || !b.view_of().starts_with("\x1b_G") { s.said.push_bytes(b.view_of()) },
             .Bell => s.event(EVENT_BELL, ""),
             .Title(t) => s.event(EVENT_TITLE, t),
             .Cwd(t) => s.event(EVENT_FOLDER, t),

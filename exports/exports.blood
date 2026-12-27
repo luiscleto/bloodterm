@@ -12,7 +12,7 @@ namespace bloodterm.exports
 
 /// Goes up with every change to these calls or to what their numbers mean. The page refuses a
 /// module with another number: the two are loaded apart, and a cache can mix versions.
-pub const INTERFACE: u32 = 1
+pub const INTERFACE: u32 = 2
 
 @export("bt_interface")
 pub fn bt_interface() -> u32 { INTERFACE }
@@ -70,6 +70,12 @@ pub fn bt_joins(h: u64, on_: u32) {
 @export("bt_allow_pictures")
 pub fn bt_allow_pictures(h: u64, allowed: u32) {
     on(h, (), { s => s.allow_pictures(allowed != 0) })
+}
+
+/// Whether the page copies what programs send for the clipboard.
+@export("bt_allow_copies")
+pub fn bt_allow_copies(h: u64, allowed: u32) {
+    on(h, (), { s => s.copies = allowed != 0 })
 }
 
 /// Takes a part of the program's output and returns how many bytes that was. See `part_of`.
@@ -303,12 +309,13 @@ pub fn bt_prompt(h: u64, place: u32, later: u32) -> f64 {
     on(h, -1.0, { s => if s.prompt(s.full_place(place), later == 1) is .Some(n) { bloodterm.low(n).to_f64() } else { -1.0 } })
 }
 
-/// The link at a cell: its first and last place and column as u32, then its address.
+/// The link at a cell: its first and last place and column, and where the rows between begin and
+/// end, as u32, then its address.
 @export("bt_link")
 pub fn bt_link(h: u64, place: u32, col: u32, mut o: [u8]) -> u32 {
     bytes(h, mut o, { s, b =>
         if s.link_at(bloodterm.Spot { place: s.full_place(place), col: col.to_u64() }) is .Some(l) {
-            for n in [l.from.place, l.from.col, l.to.place, l.to.col] { bloodterm.push_u32(mut b, bloodterm.low(n)) }
+            for n in [l.from.place, l.from.col, l.to.place, l.to.col, l.left, l.right] { bloodterm.push_u32(mut b, bloodterm.low(n)) }
             b.push_str(l.uri)
         }
     })

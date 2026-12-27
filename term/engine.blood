@@ -67,6 +67,12 @@ pub fn Term.allow_pictures(mut s: Term, allowed: bool) {
 /// Rows of the main screen that are gone for good.
 pub fn Term.evicted(s: Term) -> u64 { s.t.primary.evicted_rows }
 
+/// Whether the last byte was an escape, so that the next one says what it begins. In a string it may
+/// also be the first half of the string's end.
+pub fn Term.after_escape(s: Term) -> bool {
+    match s.t.parser.state { .Escape | .DcsEsc | .SosPmApcEsc => true, _ => false }
+}
+
 pub fn Term.has_events(s: Term) -> bool { s.t.sink.events.len() > 0 }
 
 pub fn Term.fit_grid(mut s: Term, rows: u64, cols: u64) {

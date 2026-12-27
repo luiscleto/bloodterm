@@ -16,6 +16,12 @@ export default async ({ open, ok, draw }) => {
   ok('a click opens it, and links of the page', await soon(`document.getElementById('note').textContent.includes('main.blood:12:3')`) && JSON.stringify(await run('return went')) === '["https://example.com/a_(b)?c=d"]', await run('return went'))
   await p.drag([await find('https://example', 0), await find('https://example', 4)])
   ok('dragging over a link selects and opens nothing', await picked() === 'https' && await run('return went.length') === 1, await picked())
+  // A program broke this one itself, in a box. It is marked within the box.
+  await run(`const n = term.size.cols - 4, a = 'https://a.test/' + 'x1/'.repeat(99), row = (t) => '\\u2502 ' + t.padEnd(n) + ' \\u2502\\r\\n'; term.write('\\x1b[2J\\x1b[H' + row(a.slice(0, n)) + row(a.slice(n, 2 * n)) + row(a.slice(2 * n, 2 * n + 9) + ' after') + '\\r\\n'); window.whole = a.slice(0, 2 * n + 9)`); await p.drawn()
+  for (const y of [0, 1, 2]) ok(`an address broken in a box is one, from row ${y}`, await tip(await p.cell(y, 5)) === await run('return whole'))
+  const marks = await run(`const all = [...document.querySelectorAll('.bt-link')].map((e) => e.getBoundingClientRect()); return all.map((r) => [r.left, r.right])`)
+  ok('and marked without the borders', marks[0][0] === marks[1][0] && marks[1][0] === marks[2][0] && marks[0][1] === marks[1][1] && marks[2][1] < marks[1][1] && marks[0][0] > (await p.cell(0, 0))[0] && marks[0][1] < (await p.cell(0, await run('return term.size.cols - 1')))[0], marks)
+  await does('')
   await run(`term.write('\\x1b]8;;javascript:alert(1)\\x1b\\\\bad\\x1b]8;;\\x1b\\\\')`)
   ok('an address that runs something is no link', await tip(await find('bad', 1)) === '')
 
