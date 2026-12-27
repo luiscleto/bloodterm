@@ -248,7 +248,7 @@ export async function openTerminal(host, options = {}) {
     restore(saved) {
       if (life.closed) return
       if (!core.restore(saved)) throw new TypeError(NOT_SAVED)
-      incoming.end(); took()
+      incoming.end(); took(); t.finder.moved()
     },
 
     setOptions, setTheme, get theme() { return theme },

@@ -96,7 +96,26 @@ export default async ({ open, ok, draw }) => {
   await is('its output draws the same again', `t.write('\\x1bc\\x1b[3J\\x1b[31mred\\x1b[0m plain'); const again = t.output(); t.write('\\x1bc'); t.write(again); return [t.debug.rowText(0), again.includes('\\x1b['), t.text().trim(), /<\\w+/.test(t.html())]`, ['red plain', true, 'red plain', true])
   await is('capitals and whole words count if asked', `t.write('\\r\\nError ERR'); return [t.find('err').count, t.find('ERR', { matchCase: true }).count, t.find('ERR', { wholeWord: true }).count, t.find('zzz').count]`, [2, 1, 1, 0])
   await is('a pattern finds over wrapped lines, by word, and an impossible one says so', `t.write('\\x1bc\\x1b[3J' + 'x'.repeat(t.size.cols - 3) + ' ab1234 AB56 日本9\\r\\n'); const f = (s, o) => t.find(s, { pattern: true, ...o }).count; return [f('ab\\\\d+'), f('ab\\\\d+', { matchCase: true }), f('\\\\d', { wholeWord: true }), f('日.9$'), f('q*'), t.find('(', { pattern: true })]`, [2, 1, 0, 1, 0, { count: 0, index: -1, wrong: true }])
+  await is('plain text is no pattern, and whole words may begin with a sign', `t.write('\\r\\nf(x) f(xy) a.c abc'); const f = (s, o) => t.find(s, o).count; return [f('(x'), f('a.c'), f('(x)', { wholeWord: true }), f('(x', { wholeWord: true }), f('[')]`, [2, 1, 1, 1, 0])
   await run('t.clearFind()')
+  // A long history is searched in pieces. The nearest matches come first, and the last word is right.
+  await run(`window.l = await open_('b', { painter: '${draw}', history: 60000, autofit: false, cols: 200, rows: 10 }); l.write(Array.from({ length: 60000 }, (_, i) => 'line ' + i + ' ' + 'x'.repeat(150)).join('\\r\\n')); while (l.waiting) await new Promise((r) => setTimeout(r, 5)); await l.debug.drawNow()
+    window.last = () => l.heard('Find').at(-1); window.ended = async () => { for (let i = 0; i < 1000 && (l.findNext(0).searching || last()?.searching); i++) await new Promise((r) => setTimeout(r, 5)); return last() }`)
+  const first = await run(`const f = l.find('LINE \\\\d+', { pattern: true }); return f`)
+  ok('a long search says that it goes on, and has the newest at once', first.searching && first.count > 100 && first.count < 60000 && first.index === first.count - 1, first)
+  await is('and tells when it has all', `return await ended()`, { count: 60000, index: 59999 })
+  await is('another search ends it', `l.find('line'); l.find('line 7 '); const f = await ended(); await new Promise((r) => setTimeout(r, 100)); return [f, last()]`, [{ count: 1, index: 0 }, { count: 1, index: 0 }])
+  await is('so does clearing it', `l.find('line'); l.clearFind(); await new Promise((r) => setTimeout(r, 150)); return last()`, { count: 0, index: -1 })
+  await is('a step stays on its match while others come', `l.toLatest(); await l.debug.drawNow(); l.find('line \\\\d+', { pattern: true }); l.findNext(-1); await ended(); return last().index`, 59998)
+  // Places must be right whatever happens while it goes on.
+  const marked = `await l.debug.drawNow(); const e = document.querySelector('#b .bt-match.now'), h = parseFloat(getComputedStyle(l.element).getPropertyValue('--bt-h')); return e && l.debug.rowText(Math.floor((e.getBoundingClientRect().top - l.debug.pane.getBoundingClientRect().top) / h + 0.01)).slice(0, 11)`
+  for (const [what, act] of [['output', `l.write('more\\r\\n'.repeat(3000))`], ['a new size', 'l.resize(90, 12)'], ['restore', 'l.restore(l.save())']]) {
+    await run(`l.toLatest(); l.find('line 59000 '); ${act}; while (l.waiting) await new Promise((r) => setTimeout(r, 5)); await new Promise((r) => setTimeout(r, 400)); await ended()`)
+    const shown = await run(marked), count = await run('return last().count')
+    ok(`${what} meanwhile gives no wrong places`, count === 1 && shown === 'line 59000 ', [count, shown])
+  }
+  const longest = await run(`l.write('\\x1bc\\x1b[3J' + ' '.repeat(200000) + 'x'); while (l.waiting) await new Promise((r) => setTimeout(r, 5)); let most = 0; for (const s of ['\\\\s+$', '.*error.*']) { const a = performance.now(); l.find(s, { pattern: true }); most = Math.max(most, performance.now() - a); await ended() } l.close(); return most`)
+  ok('a pattern on one endless line does not hold the page', longest < 400, longest)
 
   // Moving
   await run(`t.write('\\x1bc\\x1b[3J' + Array.from({ length: 200 }, (_, i) => 'row ' + i).join('\\r\\n')); await t.debug.drawNow(); t.scrollPages(-2)`); await run('await t.debug.drawNow()')

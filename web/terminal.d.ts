@@ -43,10 +43,10 @@ export type Bytes = ReturnType<typeof Uint8Array.from>
 /** Grid size in columns and rows. */
 export interface Size { cols: number, rows: number }
 
-/** Search result: total match count, 0-based active match index (`-1` if none), and `wrong` if a regex pattern is invalid. */
-export interface Found { count: number, index: number, wrong?: boolean }
+/** Search result: total match count, 0-based active match index (`-1` if none), and `wrong` if a regex pattern is invalid. `searching` while a long search goes on: matches near the view come first, `count` and `index` still grow, and `onFind` tells the end. */
+export interface Found { count: number, index: number, wrong?: boolean, searching?: boolean }
 
-/** Options for `find()`. All default to `false`. When `pattern` is `true`, `text` is a regular expression that runs in linear time. */
+/** Options for `find()`. All default to `false`. When `pattern` is `true`, `text` is a JavaScript regular expression, matched line by line. A few, such as `(a+)+$`, can take very long on some lines, so don't take patterns from others. */
 export interface FindOptions { matchCase?: boolean, wholeWord?: boolean, pattern?: boolean }
 
 /** A custom link returned by `findLinks`: UTF-16 character range (`to` exclusive) within the line and its target URI. */
@@ -144,7 +144,7 @@ export interface ChangingOptions {
   onMark?: (mark: { kind: 'prompt' | 'command' | 'output' | 'end', code: number | null }) => void
   /** Called after text is copied to the clipboard. */
   onCopy?: (text: string) => void
-  /** Called when search results or the active match change. */
+  /** Called when search results or the active match change, and now and then during a long search. */
   onFind?: (found: Found) => void
   /** Called when the selection changes; `false` when cleared. */
   onSelection?: (selected: boolean) => void
@@ -227,7 +227,7 @@ export interface Terminal {
   /** Select the output of the command currently in view, when the shell emits OSC 133 prompt marks. */
   selectOutput(): boolean
 
-  /** Find all matches and jump to the nearest match above the bottom of the view. */
+  /** Find all matches and jump to the nearest match above the bottom of the view. In a long history the result is not final yet, see `searching`. */
   find(text: string, options?: FindOptions): Found
   /** Move to the next (`1`, default) or previous (`-1`) search match, wrapping around at the ends. */
   findNext(by?: 1 | -1): Found

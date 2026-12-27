@@ -2,7 +2,7 @@ namespace bloodterm
 
 priv fn all(s: Term) -> str {
     let out = ""
-    for f in s.found { out.push("${f.at.place}:${f.at.col}+${f.cells} ") }
+    for i in 0..s.found.len() { let f = s.found.at(i); out.push("${f.at.place}:${f.at.col}+${f.cells} ") }
     out
 }
 
@@ -41,11 +41,88 @@ test "places the page's matches over wrapped rows and wide characters" {
     let s = Term.new(10, 4, 100)
     s.write("ab12 cd345 ef6\r\n\u{1f388}\u{672c}7 AB\r\n")
     let b = std.bytes.Bytes.new()
-    s.push_lines(mut b)
+    s.seek(4, false)
+    s.push_piece(mut b)
     assert(std.text.from_utf8_lossy(b.view_of()) == "ab12 cd345 ef6\n\u{1f388}\u{672c}7 AB\n\n")
     let hits: [u32; 18] = [0, 0, 4, 0, 5, 10, 0, 9, 13, 1, 0, 4, 1, 5, 7, 2, 0, 1]
-    assert(s.take_found(hits[0..18]) == 5)
+    s.take_found(hits[0..18])
     assert(all(s) == "0:0+4 0:5+5 0:9+4 2:0+5 2:6+2 ")
+}
+
+/// Does what the page does with one piece: finds a plain text in it. False at the end.
+priv fn seek_on(mut s: Term, needle: str) -> bool {
+    let b = std.bytes.Bytes.new()
+    s.push_piece(mut b)
+    let hits = Vec.new<u32>()
+    let (line, col): (u32, u32) = (0, 0)
+    let v = b.view_of()
+    let word = std.bytes.of_str(needle)
+    for i in 0..v.len() {
+        if v[i] == '\n' { line += 1; col = 0; continue }
+        if v[i..].starts_with(word.view_of()) { for n in [line, col, col + needle.len().to_u32()] { hits.push(n) } }
+        col += 1
+    }
+    s.take_found(hits.view_of())
+    v.len() > 0
+}
+
+test "a search in pieces begins at a row, and its matches keep their order and places while rows go" {
+    let s = Term.new(1000, 2, 100)
+    for i in 0..100 { s.write("row $i\r\n") }
+    let place = s.dropped() + s.t.total_rows() - 40
+    s.seek(place, false)
+    assert(seek_on(mut s, "row"))
+    // The piece above it: the nearest eight rows.
+    assert(s.found.above.len() == 8 && s.found.below.len() == 0 && s.found.at(7).at.place == place - 1)
+    let gone = s.dropped()
+    let i: u64 = 100
+    while s.dropped() == gone { s.write("row $i\r\n"); i += 1 }
+    while seek_on(mut s, "row") {}
+    let right = true
+    for k in 0..s.found.len() {
+        let m = s.found.at(k)
+        if k > 0 && s.found.at(k - 1).at.place + 1 != m.at.place { right = false }
+        if m.at.place < s.dropped() { continue }
+        let b = std.bytes.Bytes.new()
+        s.push_line(m.at.place, mut b)
+        if std.text.from_utf8_lossy(b.view_of()) != "row ${m.at.place}" { right = false }
+    }
+    // Rows that came after the search began are for the next one.
+    assert(right && s.found.at(s.found.len() - 1).at.place == 100)
+    // Until a quiet one has ended, the matches of the last stay.
+    let n = s.found.len()
+    s.seek(place, true)
+    assert(seek_on(mut s, "row 9") && s.found.len() == n)
+    while seek_on(mut s, "row 9") {}
+    assert(s.found.len() > 0 && s.found.len() < n)
+}
+
+test "a search ends when places mean other rows" {
+    for change in ["\x1b[?1049h", "\x1bc"] {
+        let s = Term.new(1000, 2, 100)
+        for i in 0..(if change == "\x1bc" { 5000u64 } else { 50 }) { s.write("row $i\r\n") }
+        s.seek(s.dropped() + 20, false)
+        assert(seek_on(mut s, "row") && s.found.len() > 0)
+        s.write(change)
+        assert(!seek_on(mut s, "row") && s.found.len() == 0)
+    }
+}
+
+test "a very long line is searched in parts, and what lies over their ends is found once" {
+    let s = Term.new(100, 4, 1000)
+    for _ in 0..1000 { s.write("needle+++++++") }
+    for place in [0u64, 60, 1000] {
+        s.seek(place, false)
+        let b = std.bytes.Bytes.new()
+        s.push_piece(mut b)
+        let (most, now): (u64, u64) = (0, 0)
+        for c in b.view_of() { now = if c == '\n' { 0 } else { now + 1 }; most = std.num.max(most, now) }
+        assert(most <= 2304)
+        while seek_on(mut s, "needle") {}
+        let right = s.found.len() == 1000
+        for i in 0..s.found.len() { let m = s.found.at(i); if m.at.place * 100 + m.at.col != i * 13 { right = false } }
+        assert(right)
+    }
 }
 
 test "words whose letters join are one run and one picture, others are not" {
@@ -83,7 +160,7 @@ test "matches keep their place when old rows are dropped" {
     let s = Term.new(10, 2, 100)
     for i in 0..5000 { s.write("row $i\r\n") }
     assert(s.find("row 4999", 0) == 1)
-    let was = s.found[0].at.place
+    let was = s.found.at(0).at.place
     let before = s.dropped()
     for _ in 0..20000 { if s.dropped() == before { s.write("x\r\n") } }
     assert(s.dropped() > before && s.dropped() < was)

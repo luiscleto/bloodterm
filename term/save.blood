@@ -170,6 +170,7 @@ pub fn Term.restore(mut s: Term, b: [u8]) -> bool {
     if s.tmux.on { s.tell_printed(); s.tell_tmux(TMUX_END, "", "") }
     s.tmux = Tmux.new()
     s.cut.clear()
+    s.forget_found()
     s.t.reset()
     s.use_own_cursor()
     // The size it was made for, so that every row wraps as it did.

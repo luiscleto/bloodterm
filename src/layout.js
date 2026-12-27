@@ -121,7 +121,7 @@ export function layout(t) {
       l.base = next.dropped
       if (!l.follow) { fill(next); setTop((now - l.base) * l.cell.h) }
       t.links.close()
-      t.finder.changed(true)
+      t.finder.moved()
       t.flush()
       if (held) held.size = true; else o.onSize?.({ cols, rows })
     },

@@ -8,13 +8,65 @@ pub struct Found { at: Spot, cells: u64 }
 pub const FIND_CASE: u32 = 1
 pub const FIND_WORD: u32 = 2
 
-/// No more matches than this are kept, the newest. One letter can match a million times.
+/// No more matches than this are kept, those nearest to where the search began. One letter can match a
+/// million times.
 pub const MOST_FOUND: u64 = 100000
+
+/// A search goes on in pieces of about so many cells.
+const PIECE: u64 = 8192
+/// A line longer than so many cells is searched in parts, each together with the next cells after it.
+/// On a longer one a harmless pattern such as `\s+$` would take seconds: the browser's regular
+/// expressions can take the square of a line's length. So a match that reaches further over the end
+/// of a part is cut short or not found, and `^` and `$` also match at the ends of parts.
+const LONG: u64 = 2048
+const LAP: u64 = 256
+
+/// Matches in the order of their places. A search adds to both ends.
+pub struct Hits {
+    /// Those above the row where the search began, the nearest first.
+    above: Vec<Found>
+    below: Vec<Found>
+}
+
+pub fn Hits.new() -> Hits { Hits { above: Vec.new<Found>(), below: Vec.new<Found>() } }
+pub fn Hits.len(h: Hits) -> u64 { h.above.len() + h.below.len() }
+pub fn Hits.at(h: Hits, i: u64) -> Found {
+    let n = h.above.len()
+    if i < n { h.above[n - 1 - i] } else { h.below[i - n] }
+}
+pub fn Hits.clear(mut h: Hits) { h.above.clear(); h.below.clear() }
+
+/// A line of the piece that the page looks through: its first row, its rows, and how many characters it
+/// has if each is one cell, else 0.
+@derive(Copy)
+struct Part { y: u64, rows: u64, chars: u64 }
+
+/// A search under way. It has seen the rows from place `up` to `down`, and ends at `first` and `end`.
+pub struct Search {
+    on: bool
+    /// Shows its matches only when it has them all; until then those of the last search stay.
+    quiet: bool
+    fresh: Hits
+    from: u64
+    up: u64
+    down: u64
+    end: u64
+    alt: bool
+    gone: u64
+    /// The piece that the page has now.
+    parts: Vec<Part>
+    upwards: bool
+    next: u64
+}
+
+pub fn Search.new() -> Search {
+    Search { on: false, quiet: false, fresh: Hits.new(), from: 0, up: 0, down: 0, end: 0, alt: false, gone: 0, parts: Vec.new<Part>(), upwards: false, next: 0 }
+}
 
 /// Finds `needle` and returns how many matches there are. The places stay right while output arrives;
 /// after a new size, or to see new output, the page finds again.
 pub fn Term.find(mut s: Term, needle: str, how: u32) -> u64 {
-    s.found.clear()
+    s.forget_found()
     if needle.len() == 0 { return 0 }
     let list = if how & FIND_CASE != 0 { vt.search_find_all(s.screen(), needle) } else { vt.search_find_all_icase(s.screen(), needle) }
     let gone = s.dropped()
@@ -22,86 +74,175 @@ pub fn Term.find(mut s: Term, needle: str, how: u32) -> u64 {
     for m in list[skip..] {
         let cells = m.end_col - m.start_col
         if how & FIND_WORD != 0 && !s.whole(m.abs_row, m.start_col, cells) { continue }
-        s.found.push(Found { at: Spot { place: m.abs_row + gone, col: m.start_col }, cells })
+        s.found.below.push(Found { at: Spot { place: m.abs_row + gone, col: m.start_col }, cells })
     }
     s.found.len()
 }
 
-/// Appends the line that begins at row `y`, over all the rows it wraps to, and returns the row after
-/// it. `cells` gets the cell of each of its characters, counted from the line's first; two for those
-/// that JavaScript counts as two.
-priv fn Term.push_whole(s: Term, y: u64, mut line: std.bytes.Bytes, mut cells: Vec<u32>) -> u64 {
-    let cols = s.t.cols()
-    let end = y
-    let written = line.len()
-    let filled: u64 = 0
-    loop {
-        let page = page_of(s.screen(), row_at(s.screen(), end))
-        for x in 0..cols {
-            let c = s.cell(end, x)
-            if c.width_bits() == vt.WIDE_TAIL || s.is_gap(end, x) { continue }
-            let was = line.len()
-            push_cell_text(page, c, mut line)
-            let blank = line.len() == was
-            if blank { line.push_byte(' ') } else { written = line.len() }
-            for i in was..line.len() {
-                let b = line.byte(i)
-                if b & 0xc0 == 0x80 { continue }
-                let at = ((end - y) * cols + x).to_u32()
-                cells.push(at)
-                if b >= 0xf0 { cells.push(at) }
-            }
-            if !blank { filled = cells.len() }
-        }
-        end += 1
-        if end >= s.t.total_rows() || !s.screen().row_meta(end - 1).is_wrapped() { break }
+/// Ends a search, and forgets what was found.
+pub fn Term.forget_found(mut s: Term) {
+    s.search.on = false
+    s.search.fresh.clear()
+    s.found.clear()
+}
+
+/// Begins a search that the page does, as it has regular expressions: it takes pieces of text with
+/// `push_piece` and says with `take_found` what it found in each. Rows near `place` come first.
+pub fn Term.seek(mut s: Term, place: u64, quiet: bool) {
+    if !quiet { s.found.clear() }
+    let gone = s.dropped()
+    let most = s.rows_of(LONG)
+    let y = std.num.min(if place > gone { place - gone } else { 0 }, s.t.total_rows())
+    // Not in the middle of a line.
+    if y > 0 { y = s.line_end(y - 1, most) }
+    s.search.fresh.clear()
+    s.search.on = true
+    s.search.quiet = quiet
+    s.search.from = y + gone
+    s.search.up = y + gone
+    s.search.down = y + gone
+    // Output that arrives meanwhile is for the next search, or this one might never end.
+    s.search.end = s.t.total_rows() + gone
+    s.search.alt = s.t.modes.screen is .Alternate
+    s.search.gone = gone
+}
+
+/// Appends the next piece of what is kept, one line of text for each line. Nothing if all was seen:
+/// then the search has ended.
+pub fn Term.push_piece(mut s: Term, mut o: std.bytes.Bytes) {
+    s.search.parts.clear()
+    if !s.search.on { return }
+    let gone = s.dropped()
+    // Places mean other rows now.
+    if gone < s.search.gone || s.search.alt != (s.t.modes.screen is .Alternate) { s.forget_found(); return }
+    s.search.gone = gone
+    let end = std.num.min(s.search.end, gone + s.t.total_rows())
+    let down = std.num.max(s.search.down, gone)
+    let (more_up, more_down) = (s.search.up > gone, down < end)
+    if s.found_by_search() >= MOST_FOUND || !more_up && !more_down {
+        s.search.on = false
+        if s.search.quiet { std.mem.swap(mut s.found, mut s.search.fresh); s.search.fresh.clear() }
+        return
     }
-    // Cells after the line's end that nothing was written in.
-    line.truncate(written)
-    cells.truncate(filled)
+    let (most, piece) = (s.rows_of(LONG), s.rows_of(PIECE))
+    let upwards = more_up && (!more_down || s.search.from - s.search.up <= down - s.search.from)
+    s.search.upwards = upwards
+    let y = down - gone
+    let to = std.num.min(y + piece, end - gone)
+    if upwards {
+        to = s.search.up - gone
+        y = if to > piece { to - piece } else { 0 }
+        // From the start of a line on, if it isn't too far.
+        for _ in 0..most { if y > 0 && s.wraps(y - 1) { y -= 1 } else { break } }
+        s.search.next = y + gone
+    }
+    let none = Vec.new<u32>()
+    while y < to {
+        let next = s.line_end(y, most)
+        if upwards { next = std.num.min(next, to) }
+        let was = o.len()
+        let even = s.push_whole(y, s.line_end(y, next - y + s.rows_of(LAP)), mut o, mut none, false)
+        s.search.parts.push(Part { y, rows: next - y, chars: if even { o.len() - was } else { 0 } })
+        o.push_byte('\n')
+        y = next
+    }
+    if !upwards { s.search.next = y + gone }
+}
+
+/// Takes the page's matches in the lines of the last piece, in order: for each its line, and its first
+/// and last character plus one.
+pub fn Term.take_found(mut s: Term, hits: [u32]) {
+    let cols = s.t.cols()
+    let gone = s.dropped()
+    let upwards = s.search.upwards
+    let text = std.bytes.Bytes.new()
+    let cells = Vec.new<u32>()
+    let known: Option<u64> = .None
+    let n = hits.len() / 3
+    for k in 0..n {
+        if s.found_by_search() >= MOST_FOUND { break }
+        let i = (if upwards { n - 1 - k } else { k }) * 3
+        let number = hits[i].to_u64()
+        let (from, to) = (hits[i + 1].to_u64(), hits[i + 2].to_u64())
+        if number >= s.search.parts.len() || to <= from { continue }
+        let part = s.search.parts[number]
+        let (first, past) = (from, to)
+        if to > part.chars {
+            if known != .Some(number) {
+                text.clear()
+                cells.clear()
+                let _ = s.push_whole(part.y, s.line_end(part.y, part.rows + s.rows_of(LAP)), mut text, mut cells, true)
+                known = .Some(number)
+            }
+            if to > cells.len() { continue }
+            first = cells[from].to_u64()
+            let last = cells[to - 1].to_u64()
+            past = last + if s.cell(part.y + last / cols, last % cols).width_bits() == vt.WIDE_PRIMARY { 2 } else { 1 }
+        }
+        // The next part has it.
+        if first >= part.rows * cols { continue }
+        let m = Found { at: Spot { place: part.y + gone + first / cols, col: first % cols }, cells: past - first }
+        if s.search.quiet { s.search.fresh.add(m, upwards) } else { s.found.add(m, upwards) }
+    }
+    if upwards { s.search.up = s.search.next } else { s.search.down = s.search.next }
+}
+
+priv fn Hits.add(mut h: Hits, m: Found, above: bool) { if above { h.above.push(m) } else { h.below.push(m) } }
+
+priv fn Term.found_by_search(s: Term) -> u64 { if s.search.quiet { s.search.fresh.len() } else { s.found.len() } }
+
+/// How many rows so many cells are, at least one.
+priv fn Term.rows_of(s: Term, cells: u64) -> u64 { std.num.max(cells / s.t.cols(), 1) }
+
+priv fn Term.wraps(s: Term, y: u64) -> bool { s.screen().row_meta(y).is_wrapped() }
+
+/// The row after the line that row `y` is in, but not more than `most` rows on.
+priv fn Term.line_end(s: Term, y: u64, most: u64) -> u64 {
+    let end = y + 1
+    while end < s.t.total_rows() && end - y < most && s.wraps(end - 1) { end += 1 }
     end
 }
 
-/// Everything that is kept, one line of text for each line, for the page to look for a pattern in.
-/// A regular expression engine here would make this module half as large again.
-pub fn Term.push_lines(s: Term, mut o: std.bytes.Bytes) {
-    let cells = Vec.new<u32>()
-    let y: u64 = 0
-    while y < s.t.total_rows() {
-        cells.clear()
-        y = s.push_whole(y, mut o, mut cells)
-        o.push_byte('\n')
-    }
-}
-
-/// Takes the page's matches in the lines of `push_lines`, in order: for each its line, and its first
-/// and last character plus one.
-pub fn Term.take_found(mut s: Term, hits: [u32]) -> u64 {
-    s.found.clear()
+/// Appends the text of a line's rows from `y` to `end`, and returns whether each character is one cell.
+/// If `wanted`, `cells` gets the cell of each of them, counted from the first; two for those that
+/// JavaScript counts as two.
+priv fn Term.push_whole(s: Term, y: u64, end: u64, mut line: std.bytes.Bytes, mut cells: Vec<u32>, wanted: bool) -> bool {
+    let sc = s.screen()
     let cols = s.t.cols()
-    let gone = s.dropped()
-    let line = std.bytes.Bytes.new()
-    let cells = Vec.new<u32>()
-    let y: u64 = 0
-    let number: u32 = 0
-    let i: u64 = 0
-    while i + 2 < hits.len() && y < s.t.total_rows() {
-        line.clear()
-        cells.clear()
-        let next = s.push_whole(y, mut line, mut cells)
-        while i + 2 < hits.len() && hits[i] == number {
-            let (from, to) = (hits[i + 1].to_u64(), hits[i + 2].to_u64())
-            i += 3
-            if to <= from || to > cells.len() { continue }
-            let first = cells[from].to_u64()
-            let last = cells[to - 1].to_u64()
-            let wide: u64 = if s.cell(y + last / cols, last % cols).width_bits() == vt.WIDE_PRIMARY { 2 } else { 1 }
-            s.found.push(Found { at: Spot { place: y + gone + first / cols, col: first % cols }, cells: last + wide - first })
+    let written = line.len()
+    let even = true
+    for row in y..end {
+        let at = row_at(sc, row)
+        let page = page_of(sc, at)
+        let first = (row - y) * cols
+        let many = cols
+        // Most rows end long before the screen does.
+        if row + 1 == end { while many > 0 && cell_in(page, at, many - 1).is_empty() { many -= 1 } }
+        for x in 0..many {
+            let c = cell_in(page, at, x)
+            let was = line.len()
+            if c.tag_bits() == vt.TAG_CODEPOINT && c.codepoint() > 0 && c.codepoint() < 0x80 {
+                line.push_byte(c.codepoint().to_u8())
+                written = was + 1
+            } else {
+                if c.width_bits() == vt.WIDE_TAIL { continue }
+                if x + 1 == cols && c.width_bits() == vt.WIDE_HEAD { even = false; continue }
+                push_cell_text(page, c, mut line)
+                if line.len() == was { line.push_byte(' ') } else { written = line.len(); even = false }
+            }
+            if wanted {
+                for i in was..line.len() {
+                    let b = line.byte(i)
+                    if b & 0xc0 == 0x80 { continue }
+                    cells.push((first + x).to_u32())
+                    if b >= 0xf0 { cells.push((first + x).to_u32()) }
+                }
+            }
         }
-        y = next
-        number += 1
     }
-    s.found.len()
+    // Cells after the line's end that nothing was written in.
+    line.truncate(written)
+    even
 }
 
 priv fn Term.whole(s: Term, y: u64, x: u64, cells: u64) -> bool {
@@ -126,7 +267,7 @@ pub fn Term.found_from(s: Term, place: u64) -> u64 {
     let hi = s.found.len()
     while lo < hi {
         let mid = (lo + hi) / 2
-        if s.found[mid].at.place < place { lo = mid + 1 } else { hi = mid }
+        if s.found.at(mid).at.place < place { lo = mid + 1 } else { hi = mid }
     }
     lo
 }

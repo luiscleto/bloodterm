@@ -3,7 +3,7 @@
 //
 // Lists and texts are decoded or copied, except where a comment says that a result is valid only
 // until the next call: that one is a view into the module's memory, which the next call overwrites.
-const INTERFACE = 2
+const INTERFACE = 3
 
 // What `state()` returns, in the order of Term.state in term/term.blood.
 const STATE = [
@@ -22,11 +22,13 @@ const PICTURE = ['id', 'gen', 'place', 'col', 'dx', 'dy', 'sx', 'sy', 'sw', 'sh'
 export const KEY = { press: 0, repeat: 1, release: 2 }
 export const MOUSE = { press: 0, release: 1, move: 2 }
 export const NO_BUTTON = 3
-// Only this many matches are counted, the newest.
+// Only this many matches are counted, those nearest to where the search began.
 export const MOST_FOUND = 100000
 // Scripts whose words are drawn whole, as `is_joining` in cells.blood has them, and which of them run
 // from right to left.
 export const JOINING = /[\u0590-\u0dff\u0f00-\u109f\u1780-\u18af\u{11000}-\u{11fff}]/u, RIGHT_TO_LEFT = /[\u0590-\u08ff]/
+// What whole words are made of.
+const LETTER = '[\\p{L}\\p{N}_]'
 // A cell for the graphics card is five numbers: character, ink, ground, lines, colour of the line.
 export const CELL = 5
 // A ground with this bit is the terminal's own background, not a colour a program chose.
@@ -92,7 +94,6 @@ export async function openCore({ cols, rows, history, wasm }) {
   let dropped = 0
   const full = (low) => Math.max(0, dropped + ((low - dropped) | 0))
 
-  const findText = (text, matchCase, wholeWord) => giveText(text, (at, n) => e.bt_find(h, at, n, (matchCase ? 1 : 0) | (wholeWord ? 2 : 0))) >>> 0
   const pick = (how, place = 0, col = 0) => e.bt_pick(h, how, place, col) >>> 0
   const exported = (how) => (lines = 0xffffffff) => takeText((at, n) => e.bt_export(h, how, lines, at, n))
   const state = {}
@@ -105,6 +106,7 @@ export async function openCore({ cols, rows, history, wasm }) {
     for (const k of ['cursorPlace', 'fromPlace', 'toPlace']) state[k] = full(state[k])
     return state
   }
+  let look = null
   let grid = 0, gridBytes = 0, changed = 0, changedRows = 0
 
   return {
@@ -212,17 +214,30 @@ export async function openCore({ cols, rows, history, wasm }) {
     picked: () => takeText((at, n) => e.bt_picked(h, at, n)),
 
     // ---- Finding
-    // Returns how many, or -1 if the text is no regular expression.
-    find(text, { matchCase = false, wholeWord = false, pattern = false } = {}) {
-      if (!pattern || !text) return findText(text, matchCase, wholeWord)
-      let look
-      try { look = new RegExp(wholeWord ? `(?<![\\p{L}\\p{N}_])(?:${text})(?![\\p{L}\\p{N}_])` : text, matchCase ? 'gu' : 'giu') } catch { findText('', false, false); return -1 }
-      const hits = []
-      takeText((at, n) => e.bt_lines(h, at, n)).split('\n').forEach((line, i) => { for (const m of line.matchAll(look)) if (m[0]) hits.push(i, m.index, m.index + m[0].length) })
-      const some = hits.slice(-MOST_FOUND * 3), at = inward.atLeast(some.length * 4)
-      numbers(at, some.length).set(some)
-      return e.bt_take_found(h, at, some.length) >>> 0
+    // Begins to look for a text from a row on, the nearest rows first. If it is quiet, the matches of the
+    // last search stay until this one has ended. False if the text is no regular expression.
+    seek(text, { matchCase = false, wholeWord = false, pattern = false }, place, quiet) {
+      if (!pattern) text = text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')
+      if (wholeWord) text = pattern ? `(?<!${LETTER})(?:${text})(?!${LETTER})` : `(?<!${LETTER}(?=${LETTER}))${text}(?!(?<=${LETTER})${LETTER})`
+      try { look = new RegExp(text, matchCase ? 'gu' : 'giu') } catch { e.bt_forget_found(h); return false }
+      e.bt_seek(h, place, quiet ? 1 : 0)
+      return true
     },
+    // Goes on with that until a time. Returns whether there is more to do.
+    seekOn(until) {
+      do {
+        const text = takeText((at, n) => e.bt_piece(h, at, n)), hits = []
+        if (!text) return false
+        text.split('\n').forEach((line, i) => { for (const m of line.matchAll(look)) if (m[0]) hits.push(i, m.index, m.index + m[0].length) })
+        const at = inward.atLeast(hits.length * 4)
+        numbers(at, hits.length).set(hits)
+        e.bt_take_found(h, at, hits.length)
+      } while (performance.now() < until)
+      return true
+    },
+    forgetFound: () => e.bt_forget_found(h),
+    // How many there are, and how many of them above the row where the search began.
+    tally: () => ({ count: e.bt_count(h, 0) >>> 0, above: e.bt_count(h, 1) >>> 0 }),
     // Up to `most` matches from `place` on.
     found(place, most) {
       const v = list(most * 4, (at, n) => e.bt_found(h, place, at, n) * 4), all = []

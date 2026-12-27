@@ -36,9 +36,10 @@ export function findBar(t, finder) {
     open(text) { bar.hidden = false; if (text) box.value = text; box.focus({ preventScroll: true }); box.select(); again() },
     tell(r) {
       if (!box.value) count.value = ''
-      else if (r.count) count.value = `${r.index + 1}/${r.count}${r.count >= MOST_FOUND ? '+' : ''}`
+      else if (r.count) count.value = `${r.index + 1}/${r.count}${r.searching || r.count >= MOST_FOUND ? '+' : ''}`
+      else if (r.searching) count.value = '…'
       else count.value = r.wrong ? o.words.noPattern : o.words.none
-      bar.classList.toggle('none', !!box.value && !r.count)
+      bar.classList.toggle('none', !!box.value && !r.count && !r.searching)
     },
   }
 }

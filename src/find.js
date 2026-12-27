@@ -2,9 +2,12 @@
 // marked beside the scroll bar.
 import { make } from './dom.js'
 import { findBar } from './findbar.js'
+import { MOST, lineOut, lineUp } from './output.js'
 
 // Output may keep coming, so matches are looked up again only this long after it, in ms.
 const AFTER_OUTPUT = 250
+// While a long search is under way, what it has so far is told this often, in ms.
+const SO_FAR = 100
 // Marks beside the scroll bar: more than these couldn't be told apart.
 const MOST_MARKS = 8192
 // A match can start this many rows above the view and still reach into it.
@@ -15,24 +18,55 @@ export function finder(t) {
   const ruler = make('canvas', 'bt-ruler', frame, { 'aria-hidden': 'true' })
   ruler.hidden = true
   // `ruled` says what the ruler shows; null draws it again.
-  let text = '', how = {}, count = 0, wrong = false, index = -1, current = null, ruled = null
+  let text = '', how = {}, count = 0, wrong = false, index = -1, current = null, ruled = null, target = 0, stale = false
 
-  const result = () => (wrong ? { count, index, wrong } : { count, index })
-  const look = () => { count = core.find(text, how); wrong = count < 0; if (wrong) count = 0 }
-  const settle = () => { current = index < 0 ? null : core.match(index); ruled = null; bar.tell(result()); o.onFind?.(result()) }
+  // The search under way: 'new' shows its matches as they come, 'again' only when it has them all.
+  let seeking = '', above = 0, told = 0
+
+  const result = () => ({ count, index, ...(wrong && { wrong }), ...(seeking === 'new' && { searching: true }) })
+  const tally = () => { const was = above; ({ count, above } = core.tally()); return above - was }
+  const settle = () => { told = performance.now(); current = index < 0 ? null : core.match(index); ruled = null; bar.tell(result()); o.onFind?.(result()); t.schedule() }
   // The number of the match at or after a cell.
   const from = (place, col) => {
     const near = core.found(place, 512)
     return near.find((m) => m.place > place || m.col >= col)?.index ?? (near.length ? near.at(-1).index + 1 : count)
   }
-  const again = () => {
-    const was = current
-    look()
-    // The one that was current still is, if it is still there.
-    if (!count) index = -1
-    else index = Math.min(was ? from(was.place, was.col) : count - 1, count - 1)
-    settle()
-    t.schedule()
+  const viewEnd = () => layout.topPlace() + layout.whole()
+  // Goes to the nearest match above the view's end, as the newest output matters most; else to the
+  // first below.
+  const choose = () => {
+    if (!count || (!above && seeking)) return
+    index = Math.max(0, from(target, 0) - 1)
+    current = core.match(index)
+    layout.reveal(current.place)
+  }
+  const work = (until) => {
+    lineOut(work)
+    if (!seeking || t.closed) return
+    const kind = seeking, more = core.seekOn(until)
+    if (!more) seeking = ''
+    if (kind === 'new') {
+      // Those found above come before it.
+      const by = tally()
+      if (index >= 0) index += by; else choose()
+    } else if (!more) {
+      tally()
+      // The one that was current still is, if it is still there.
+      index = !count ? -1 : Math.min(current ? from(current.place, current.col) : count - 1, count - 1)
+    }
+    if (more) lineUp(work)
+    if (!more || (kind === 'new' && performance.now() - told >= SO_FAR)) settle()
+    if (!more && stale) f.changed()
+  }
+  const stop = () => { seeking = ''; stale = false; lineOut(work) }
+  const begin = (kind) => {
+    stop()
+    if (kind === 'new') { index = -1; current = null; count = above = 0; target = viewEnd(); told = performance.now() }
+    wrong = !!text && !core.seek(text, how, viewEnd(), kind === 'again')
+    if (!text) core.forgetFound()
+    if (!text || wrong) { index = -1; count = 0; settle(); return }
+    seeking = kind
+    work(performance.now() + MOST)
   }
 
   const drawRuler = (first, end) => {
@@ -45,7 +79,8 @@ export function finder(t) {
     ruler.width = 12; ruler.height = h * 2
     const y = (place) => Math.floor((place - first) / (end - first) * (h * 2 - 4))
     g.fillStyle = style.getPropertyValue('--bt-match')
-    for (const m of core.found(first, MOST_MARKS)) g.fillRect(4, y(m.place), 8, 3)
+    let last = -1
+    for (const m of core.found(first, MOST_MARKS)) { const at = y(m.place); if (at !== last) g.fillRect(4, last = at, 8, 3) }
     g.fillStyle = style.getPropertyValue('--bt-accent')
     if (current) g.fillRect(0, y(current.place) - 2, 12, 7)
   }
@@ -71,26 +106,22 @@ export function finder(t) {
 
   const f = {
     get any() { return count > 0 },
-    // Goes to the nearest match above the view's end, as the newest output matters most; else to the
-    // first below.
-    find(next, more = {}) {
-      text = next; how = more
-      look()
-      index = !count ? -1 : Math.max(0, from(layout.topPlace() + layout.whole(), 0) - 1)
-      settle()
-      if (current) layout.reveal(current.place); else t.schedule()
-      return result()
-    },
-    // 1 goes to the next match below, -1 to the next above; round at the ends.
+    find(next, more = {}) { text = next; how = more; later.clear(); begin('new'); return result() },
+    // 1 goes to the next match below, -1 to the next above; round at the ends, once these are known.
     step(by) {
-      if (count) { index = (index + by + count) % count; settle(); layout.reveal(current.place) }
+      if (index < 0) return result()
+      index = seeking === 'new' ? Math.max(0, Math.min(count - 1, index + by)) : (index + by + count) % count
+      settle()
+      layout.reveal(current.place)
       return result()
     },
     clear() { f.find('') },
     open() { const picked = core.picked(); bar.open(picked.length < 100 && !picked.includes('\n') ? picked : '') },
     close: () => bar.close(),
-    // After output, or a new size.
-    changed(atOnce = false) { if (text) later.set(again, atOnce ? 0 : AFTER_OUTPUT) },
+    // After output. A search under way goes on first, or while output keeps coming none would ever end.
+    changed() { if (seeking) stale = true; else if (text) { stale = false; later.set(() => begin('again'), AFTER_OUTPUT) } },
+    // After a new size, or when all is new: every place is another.
+    moved() { if (text) { const kind = seeking === 'new' ? 'new' : 'again'; stop(); later.set(() => begin(kind), 0) } },
     draw(s, range) { drawRuler(s.dropped, layout.end(s)); drawMatches(s, range) },
   }
   const bar = findBar(t, f)
