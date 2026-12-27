@@ -6,10 +6,10 @@ import { fileURLToPath } from 'node:url'
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url))
 const { outputFiles } = await build({
-  entryPoints: ['terminal.js', 'preload.js', 'theme.js', 'themes.js', 'react.js', 'tmux.js', 'terminal.css', 'tmux.css', 'fonts.css'].map((f) => here(`src/${f}`)),
+  entryPoints: ['terminal.js', 'headless.js', 'preload.js', 'theme.js', 'themes.js', 'react.js', 'tmux.js', 'terminal.css', 'tmux.css', 'fonts.css'].map((f) => here(`src/${f}`)),
   outdir: here('web'), bundle: true, minify: true, format: 'esm', target: 'esnext', write: false, logLevel: 'warning',
   // The others fetch the terminal itself instead of holding a second one.
-  external: ['./terminal.js', 'react', '*.woff2'],
+  external: ['./terminal.js', 'react', '*.woff2', 'node:*'],
   banner: { js: '// bloodterm, MIT. Readable in src/ at https://github.com/luiscleto/bloodterm' },
 })
 const old = outputFiles.filter(({ path, text }) => { try { return readFileSync(path, 'utf8') !== text } catch { return true } })

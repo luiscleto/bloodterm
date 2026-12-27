@@ -79,3 +79,31 @@ test "a tmux that can't start says why" {
     assert(line(s, 0) == "no sessions")
     assert(line(s, 1) == "$$")
 }
+
+test "a terminal saved in control mode goes on in it, wherever that is cut" {
+    let all = "shell\x1bP1000p%begin 1 2 1\r\n%exit\r\n%end 1 2 1\r\n%output %1 a\\033b\r\n%window-add @2\r\n%exit\r\n\x1b\\ after"
+    let b: [u8] = all
+    let start = "shell\x1bP1000p".len()
+    let whole = Term.new(40, 5, 100)
+    whole.write(b[0..start])
+    let _ = told(mut whole)
+    whole.write(b[start..])
+    let rest = told(mut whole)
+    for cut in start..b.len() - 7 {
+        let s = Term.new(40, 5, 100)
+        s.write(b[0..cut])
+        let before = told(mut s)
+        let saved = s.save(100)
+        let r = Term.new(40, 5, 100)
+        r.write(saved.view_of())
+        assert(r.tmux.on)
+        r.write(b[cut..])
+        // The new one hears that it starts, and then what had no end yet.
+        let after = told(mut r)
+        assert(after.len() + before.len() == rest.len() + 2)
+        for i in 1..after.len() { assert(after[i] == rest[before.len() - 1 + i - 1]) }
+        let line = std.bytes.Bytes.new()
+        r.push_line(0, mut line)
+        assert(std.text.from_utf8_lossy(line.view_of()) == "shell after")
+    }
+}

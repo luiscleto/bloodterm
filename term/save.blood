@@ -1,0 +1,289 @@
+/// The whole terminal as output that draws it again, and taking that back.
+///
+/// The engine writes a screen as output. Here is what it leaves out: the shell's screen under a
+/// full-screen program, prompt marks, modes, keys, colours, tab stops, names, and a sequence that
+/// was cut in the middle. Pictures are left out.
+///
+/// Before all that stands the size it was made for, in a command that only this terminal knows. While
+/// the bytes it announces arrive, the terminal has that size, so every row wraps as it did, and it
+/// answers and reports nothing.
+namespace bloodterm
+
+priv const HEAD: str = "\x1b_bloodterm;"
+/// No head is longer.
+priv const HEAD_MOST: u64 = 80
+/// More bytes than this are not taken as one saved terminal.
+priv const SAVED_MOST: u64 = 1 << 26
+/// Of a sequence that is cut, this much is kept.
+priv const CUT_MOST: u64 = 1 << 20
+
+/// What a head says, and where in the bytes given it ends.
+priv struct Head { cols: u64, rows: u64, bytes: u64, own_cursor: bool, end: u64 }
+
+/// While a saved terminal is read: the bytes still to come, and what the terminal goes back to.
+@derive(Copy)
+pub struct Back { left: u64, cols: u64, rows: u64, room: u64, own_cursor: bool }
+
+/// The terminal as output, with up to `lines` rows above the screen.
+pub fn Term.save(mut s: Term, lines: u64) -> std.bytes.Bytes {
+    let o = std.bytes.Bytes.new()
+    let m = s.t.modes
+    let own = s.t.cursor().shape == own_shape(s.own_cursor) && m.cursor_blink == (s.own_cursor % 2 == 1)
+    push_tabs(s.t.primary, mut o)
+    if m.screen is .Alternate {
+        // The shell's screen, as if no program had changed how the terminal works.
+        // Until Blood's `format_vt` can write the screen that isn't shown: then the modes can stay.
+        s.t.modes = vt.Modes.default()
+        s.push_marked(lines, mut o)
+        push_keys(s.t.primary, mut o)
+        s.t.modes = m
+        // Plain again, and to the other screen. The space takes a character set that waits for one.
+        o.push_str("\x1b[r\x1b[?69l\x1b[?6l\x1b[?7h\x1b[?2027h\x1b[m\x1b[0\"q\x0f\x1b(B\x1b)B\x1b*B\x1b+B\x1b[?47h\x1b[H \x1b[2J\x1b[H")
+        push_tabs(s.t.alt, mut o)
+        o.push_str(s.t.format_vt(0))
+        push_keys(s.t.alt, mut o)
+    } else {
+        s.push_marked(lines, mut o)
+        push_keys(s.t.primary, mut o)
+    }
+    s.push_colors(mut o)
+    s.push_names(mut o)
+    if s.screen().active_link is .Some(l) { o.push_str("\x1b]8;${if l.id.len() > 0 { "id=" } else { "" }}${l.id};${l.uri}\x1b\\") }
+    push_modes(m, mut o)
+    if s.tmux.on { s.tmux.push_unfinished(mut o) } else { o.push_bytes(s.cut.view_of()) }
+    let all = std.bytes.Bytes.new()
+    all.push_str("\x1bc$HEAD${s.t.cols()};${s.t.rows()};${o.len()};${bit(own)}\x1b\\")
+    all.push_bytes(o.view_of())
+    all
+}
+
+/// The screen as the engine writes it, with prompt marks put in where a line starts. One in a row
+/// that a line wrapped to is left out.
+// Until Blood's `format_vt` writes prompt marks (OSC 133): then this, `ends_line` and `after_line` can go.
+priv fn Term.push_marked(s: Term, lines: u64, mut o: std.bytes.Bytes) {
+    let text = s.t.format_vt(lines)
+    let b: [u8] = text[0..text.len()]
+    let y = s.t.scrollback_len() - std.num.min(s.t.scrollback_len(), lines)
+    // The row that the line at `at` starts with, and how much is written already.
+    let line = y
+    let at: u64 = 0
+    let done: u64 = 0
+    let marks = Marks { i: 0, newest: 0 }
+    while marks.next(s) is .Some((_, m)) {
+        while y < m.abs_row {
+            if s.ends_line(y) { at = after_line(b, at); line = y + 1 }
+            y += 1
+        }
+        if line != m.abs_row { continue }
+        o.push_bytes(b[done..at])
+        done = at
+        let kind = match m.phase {
+            .Prompt => "A",
+            .Input => "B",
+            .Output { exit_code: .Some(n) } => "D;$n",
+            .Output { exit_code: .None } => "C",
+        }
+        o.push_str("\x1b[${m.col + 1}G\x1b]133;$kind\x1b\\\r")
+    }
+    o.push_bytes(b[done..b.len()])
+}
+
+/// Whether the engine ends a line after row `y`. It also does where the wide character that a gap
+/// was left for is gone.
+priv fn Term.ends_line(s: Term, y: u64) -> bool {
+    if !s.screen().row_meta(y).is_wrapped() { return true }
+    if !s.is_gap(y, s.t.cols() - 1) { return false }
+    let next = std.bytes.Bytes.new()
+    s.push_line(s.dropped() + y + 1, mut next)
+    next.len() == 0
+}
+
+priv fn after_line(b: [u8], from: u64) -> u64 {
+    let i = from
+    while i + 1 < b.len() {
+        if b[i] == '\r' && b[i + 1] == '\n' { return i + 2 }
+        i += 1
+    }
+    b.len()
+}
+
+/// The flags of Kitty's keyboard protocol that programs put on each other.
+priv fn push_keys(sc: vt.Screen, mut o: std.bytes.Bytes) {
+    for i in 0..sc.kitty.len().to_u64() {
+        let k = sc.kitty
+        k.pop(sc.kitty.len().to_u64() - 1 - i)
+        o.push_str("\x1b[>${k.current().bits()}u")
+    }
+}
+
+/// Tab stops, where they aren't every eight columns.
+priv fn push_tabs(sc: vt.Screen, mut o: std.bytes.Bytes) {
+    let stops = std.bytes.Bytes.new()
+    let usual = true
+    for x in 0..sc.cols {
+        let stop = sc.tabs[x / 64] >> (x % 64) & 1 == 1
+        if stop { stops.push_str("\x1b[${x + 1}G\x1bH") }
+        if stop != (x > 0 && x % 8 == 0) { usual = false }
+    }
+    if usual { return }
+    o.push_str("\x1b[3g")
+    o.push_bytes(stops.view_of())
+    o.push_byte('\r')
+}
+
+/// The colours that a program changed.
+priv fn Term.push_colors(s: Term, mut o: std.bytes.Bytes) {
+    let p = s.t.palette
+    for i in 0..p.overrides.len() { if p.overrides[i] is .Some(c) { o.push_str("\x1b]4;$i;${hex(c)}\x1b\\") } }
+    if p.fg_override is .Some(c) { o.push_str("\x1b]10;${hex(c)}\x1b\\") }
+    if p.bg_override is .Some(c) { o.push_str("\x1b]11;${hex(c)}\x1b\\") }
+    if p.cursor_override is .Some(c) { o.push_str("\x1b]12;${hex(c)}\x1b\\") }
+}
+
+priv fn hex(c: vt.Rgb) -> str {
+    let digits = "0123456789abcdef"
+    let o = "#"
+    for n in [c.r, c.g, c.b] { for d in [n / 16, n % 16] { o.push(digits[d.to_u64()..d.to_u64() + 1]) } }
+    o
+}
+
+priv fn Term.push_names(s: Term, mut o: std.bytes.Bytes) {
+    if s.t.title().len() > 0 { o.push_str("\x1b]2;${s.t.title()}\x1b\\") }
+    if s.t.icon_title().len() > 0 { o.push_str("\x1b]1;${s.t.icon_title()}\x1b\\") }
+    if s.t.cwd().len() > 0 { o.push_str("\x1b]7;${s.t.cwd()}\x1b\\") }
+}
+
+/// The modes that differ from a new terminal's, but for those that the engine's output has.
+// Until Blood's `format_vt` writes all modes, keys, colours, tab stops and names: then the `push_` functions can go.
+priv fn push_modes(m: vt.Modes, mut o: std.bytes.Bytes) {
+    let list: [(u64, bool); 20] = [
+        (1, m.app_cursor), (5, m.reverse_video), (80, m.sixel_display), (1004, m.focus_events), (2004, m.bracketed_paste)
+        (2031, m.color_scheme_reports), (2048, m.in_band_resize), (9001, m.win32_input)
+        (9, m.has_mouse_tracking_bit(9)), (1000, m.has_mouse_tracking_bit(1000)), (1002, m.has_mouse_tracking_bit(1002)), (1003, m.has_mouse_tracking_bit(1003))
+        (1005, m.has_mouse_encoding_bit(1005)), (1006, m.has_mouse_encoding_bit(1006)), (1015, m.has_mouse_encoding_bit(1015)), (1016, m.has_mouse_encoding_bit(1016))
+        // The last: from here on the page may wait for the rest of an update.
+        (2026, m.sync_output), (0, false), (0, false), (0, false)
+    ]
+    if !m.alt_scroll { o.push_str("\x1b[?1007l") }
+    if m.insert_mode { o.push_str("\x1b[4h") }
+    if !m.bidi_implicit { o.push_str("\x1b[8l") }
+    if m.newline_mode { o.push_str("\x1b[20h") }
+    if m.app_keypad { o.push_str("\x1b=") }
+    match m.modify_other_keys { .Off => {}, .Other => o.push_str("\x1b[>4;1m"), .All => o.push_str("\x1b[>4;2m") }
+    for (n, on) in list { if on { o.push_str("\x1b[?${n}h") } }
+}
+
+/// The cursor that the terminal has until a program chooses one, by its DECSCUSR number.
+pub fn Term.set_cursor(mut s: Term, n: u32) {
+    s.own_cursor = std.num.clamp(n, 1, 6)
+    s.use_own_cursor()
+}
+
+priv fn Term.use_own_cursor(mut s: Term) {
+    let shape = own_shape(s.own_cursor)
+    let blink = s.own_cursor % 2 == 1
+    s.t.modes.cursor_blink = blink
+    s.t.primary.cursor.shape = shape
+    s.t.primary.cursor.blink = blink
+    s.t.alt.cursor.shape = shape
+    s.t.alt.cursor.blink = blink
+}
+
+priv fn own_shape(n: u32) -> vt.CursorShape { if n < 3 { .Block } else if n < 5 { .Underline } else { .Bar } }
+
+/// Takes a part of a program's output and returns how many bytes that was. See `part_of`.
+pub fn Term.take(mut s: Term, b: [u8]) -> u64 {
+    let n = part_of(b)
+    if s.back is .Some(k) { n = std.num.min(n, k.left) }
+    let head = s.head(b[0..n])
+    if head is .Some(h) { n = h.end }
+    let resets = s.t.primary.reflow_gen
+    s.feed_part(b[0..n])
+    if s.tmux.on { s.cut.clear() } else { s.keep_cut(b[0..n]) }
+    if s.t.primary.reflow_gen != resets {
+        // Unless the program chose one right after it.
+        if s.t.cursor().shape is .Block && !s.t.modes.cursor_blink { s.use_own_cursor() }
+        // A saved terminal has no reset in it, so this is somebody who wants the terminal back.
+        if s.back is .Some(k) { s.go_back(k); return n }
+    }
+    if s.t.modes.reverse_video != s.reversed { s.reversed = s.t.modes.reverse_video; s.look_again() }
+    s.collect()
+    if head is .Some(h) {
+        s.go_to(h)
+    } else if s.back is .Some(k) {
+        s.back = .Some(Back { left: k.left - n, ..k })
+        if k.left == n { s.go_back(k) }
+    }
+    n
+}
+
+/// The head of a saved terminal, if one ends in `b`. It may have started in an earlier part.
+priv fn Term.head(s: Term, b: [u8]) -> Option<Head> {
+    // Most output is seen here not to be one, and nothing has to be joined.
+    let start: [u8; 3] = [0x1b, '_', 'b']
+    let had = s.cut.len()
+    if s.tmux.on || had > HEAD_MOST || had + b.len() < 3 { return .None }
+    for i in 0..3 { if (if i < had { s.cut.byte(i) } else { b[i - had] }) != start[i] { return .None } }
+    let all = std.bytes.Bytes.new()
+    all.push_bytes(s.cut.view_of())
+    all.push_bytes(b[0..std.num.min(b.len(), HEAD_MOST)])
+    let v = all.view_of()
+    if !v.starts_with(HEAD) { return .None }
+    let n: [u64; 4] = [0; 4]
+    let k: u64 = 0
+    for i in HEAD.len()..v.len() {
+        let c = v[i]
+        if c >= '0' && c <= '9' && n[k] < 1 << 32 {
+            n[k] = n[k] * 10 + (c - '0').to_u64()
+        } else if c == ';' && k < 3 {
+            k += 1
+        } else if c == 0x1b && k == 3 && i + 1 < v.len() && v[i + 1] == '\\' && n[2] <= SAVED_MOST {
+            return .Some(Head { cols: n[0], rows: n[1], bytes: n[2], own_cursor: n[3] == 1, end: i + 2 - s.cut.len() })
+        } else {
+            return .None
+        }
+    }
+    .None
+}
+
+/// Empties the terminal and gives it the size that what follows was made for.
+priv fn Term.go_to(mut s: Term, h: Head) {
+    let was = s.back ?? Back { left: 0, cols: s.t.cols(), rows: s.t.rows(), room: s.t.primary.max_bytes, own_cursor: false }
+    s.t.reset()
+    s.use_own_cursor()
+    s.fit_grid(std.num.clamp(h.rows, 1, 1000), std.num.clamp(h.cols, 2, 1000))
+    let k = Back { left: h.bytes, own_cursor: h.own_cursor, ..was }
+    s.back = .Some(k)
+    if h.bytes == 0 { s.go_back(k) }
+}
+
+/// Gives the terminal its own size again.
+priv fn Term.go_back(mut s: Term, k: Back) {
+    if k.own_cursor { s.use_own_cursor() }
+    s.t.primary.max_bytes = k.room
+    s.t.scrollback_bytes = k.room
+    s.fit_grid(k.rows, k.cols)
+    if s.t.modes.reverse_video != s.reversed { s.reversed = s.t.modes.reverse_video }
+    s.look_again()
+    s.collect()
+    s.back = .None
+    s.told_until_here()
+}
+
+/// Remembers a sequence or character whose end is still to come, so that it can be saved.
+priv fn Term.keep_cut(mut s: Term, b: [u8]) {
+    let state = s.t.parser.state
+    if state is .Ground && s.t.parser.utf8_need == 0 { s.cut.clear(); return }
+    let i = b.len()
+    // An ESC that may end a string isn't where it starts.
+    if (state is .DcsEsc || state is .SosPmApcEsc) && i > 0 { i -= 1 }
+    let from: u64 = 0
+    while i > 0 {
+        i -= 1
+        if if state is .Ground { b[i] >= 0xc0 } else { b[i] == 0x1b } { from = i; s.cut.clear(); break }
+    }
+    // One that is too long becomes a string that nobody knows, so that its rest isn't shown.
+    if s.cut.len() + b.len() - from > CUT_MOST { s.cut.truncate(2); s.cut.push_byte('X') }
+    // Control characters inside have been obeyed already.
+    for c in b[from..b.len()] { if c >= 0x20 || c == 0x1b { s.cut.push_byte(c) } }
+}

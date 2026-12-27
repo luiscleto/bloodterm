@@ -67,6 +67,19 @@ pub fn Tmux.before(mut c: Tmux, b: [u8]) -> u64 {
     b.len()
 }
 
+/// Control mode as far as it has come, for a saved terminal: what starts it, and what has no end yet.
+pub fn Tmux.push_unfinished(c: Tmux, mut o: std.bytes.Bytes) {
+    o.push_bytes(INTRO)
+    if c.block.len() > 0 {
+        o.push_str("%begin ")
+        o.push_bytes(c.block.view_of())
+        o.push_byte('\n')
+        o.push_bytes(c.answer.view_of())
+    }
+    o.push_bytes(c.line.view_of())
+    if c.escaped { o.push_byte(0x1b) }
+}
+
 pub fn Term.tell_tmux(mut s: Term, kind: u8, more: [u8], text: [u8]) {
     let b = std.bytes.Bytes.new()
     b.push_byte(kind)

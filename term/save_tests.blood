@@ -1,0 +1,171 @@
+namespace bloodterm
+
+priv fn show(o: std.bytes.Bytes) -> str { std.text.from_utf8_lossy(o.view_of()) }
+
+/// Takes what `s` saves, in parts of `step` bytes.
+priv fn again(mut s: Term, cols: u64, rows: u64, step: u64) -> Term {
+    let saved = s.save(100000)
+    let b = saved.view_of()
+    let t = Term.new(cols, rows, 1000)
+    let at: u64 = 0
+    while at < b.len() { let end = std.num.min(at + step, b.len()); t.write(b[at..end]); at = end }
+    t
+}
+
+/// Every cell of a screen with its look and link, and where rows wrap. One that was never written is a space.
+priv fn cells(s: Term, sc: vt.Screen) -> str {
+    let o = std.bytes.Bytes.new()
+    for y in 0..kept_rows(sc) {
+        let at = row_at(sc, y)
+        let p = page_of(sc, at)
+        for x in 0..sc.cols {
+            let c = cell_in(p, at, x)
+            if c.tag_bits() == vt.TAG_CODEPOINT && c.codepoint() == 0 { o.push_byte(' ') } else { push_cell_text(p, c, mut o) }
+            let l = style_in(p, c)
+            if !l.is_default() { o.push_str("<${l.fg.raw()} ${l.bg.raw()} ${l.attrs} ${l.underline.to_u64()} ${l.underline_color.raw()}>") }
+            if link_in(p, at, x) is .Some(k) { o.push_str("(${k.id} ${k.uri})") }
+        }
+        o.push_str(if sc.row_meta(y).is_wrapped() { "\\\n" } else { "\n" })
+    }
+    show(o)
+}
+
+/// What is not the same in two terminals: the first row, or a name.
+priv fn differs(a: Term, b: Term) -> str {
+    for (c, d) in [(cells(a, a.t.primary), cells(b, b.t.primary)), (cells(a, a.t.alt), cells(b, b.t.alt))] {
+        let (p, q) = (c.split("\n"), d.split("\n"))
+        for i in 0..std.num.min(p.len(), q.len()) { if p[i] != q[i] { return "row $i of ${p.len()}, ${q.len()}: ${p[i]} | ${q[i]}" } }
+        if p.len() != q.len() { return "${p.len()} rows, ${q.len()}" }
+    }
+    if a.t.cursor() != b.t.cursor() { return "${a.t.cursor()} | ${b.t.cursor()}" }
+    if a.t.modes != b.t.modes { return "${a.t.modes} | ${b.t.modes}" }
+    if a.t.primary.kitty != b.t.primary.kitty || a.t.alt.kitty != b.t.alt.kitty { return "keys" }
+    if a.t.title() != b.t.title() || a.t.cwd() != b.t.cwd() { return "names" }
+    if a.t.primary.tabs != b.t.primary.tabs { return "tabs" }
+    ""
+}
+
+/// Text of every kind: colours, underlines, links, wrapped lines, wide characters, one that didn't
+/// fit, joined emoji, backgrounds to the row's end.
+priv const MIXED: str = "\x1b[1;31mred\x1b[0m \x1b[38;2;1;2;3;48;5;200mown\x1b[0m \x1b[4:3;58;5;9mcurl\x1b[0m\r\n\x1b]8;id=a;https://e.test/x\x1b\\link\x1b]8;;\x1b\\ \u{65e5}\u{672c}\r\n1234567890123456789\u{65e5}end\r\n\u{1f469}\u{200d}\u{1f4bb}e\u{301}\r\n\x1b[44mfill\x1b[K\x1b[0m\r\n\r\n"
+
+test "a saved terminal is the same again, cell for cell, wherever its output is split" {
+    let s = Term.new(20, 6, 1000)
+    for i in 0..30 { s.write("row $i\r\n"); s.write(MIXED) }
+    s.write("\x1b]2;name\x07\x1b]7;file://h/tmp\x07\x1b[3g\x1b[1;5H\x1bH\x1b]4;1;#102030\x07\x1b]11;#010203\x07")
+    s.write("\x1b[?1h\x1b=\x1b[?2004h\x1b[?1002h\x1b[?1006h\x1b[?1004h\x1b[?1007l\x1b[4h\x1b[>4;2m\x1b[>5u\x1b[>1u\x1b[3 q\x1b[2;4H\x1b[32m\x1b7\x1b[5;9H\x1b[1m")
+    for step in [1u64, 7, 100000] {
+        let t = again(mut s, 20, 6, step)
+        assert differs(s, t) == ""
+        assert(number(t.t.palette_color(.Palette(1))) == 0x102030 && number(t.t.palette_color(.Background)) == 0x010203)
+        // The pen and the cursor that was saved are the same too.
+        s.write("x\x1b8y")
+        t.write("x\x1b8y")
+        assert differs(s, t) == ""
+        assert(show(s.save(5)) == show(t.save(5)))
+    }
+}
+
+test "output may be cut anywhere: what is saved and the rest make the whole" {
+    let all = "a\x1b[1;31mb\u{65e5}\u{1f388}\x1b]8;;https://e.test/x\x1b\\k\x1b]8;;\x07\x1b(0q\x1b(B\x1b_Gq=2;AAAA\x1b\\c\x1bP1$$r0m\x1b\\d\x1b]2;t\u{e9}\x07\x1bkscr\x1b\\\x1b[2\r\nCe\x1b[?1049hf\x1b[2J\x1b[?1049l"
+    let b: [u8] = all[0..all.len()]
+    let whole = Term.new(20, 4, 100)
+    whole.write(b)
+    for i in 0..=b.len() {
+        let s = Term.new(20, 4, 100)
+        s.write(b[0..i])
+        let t = again(mut s, 20, 4, 100000)
+        t.write(b[i..b.len()])
+        assert differs(whole, t) == ""
+    }
+}
+
+test "a program's screen and the shell's under it" {
+    let s = Term.new(20, 5, 100)
+    for i in 0..20 { s.write("out $i\r\n") }
+    s.write("$$ vi\r\n\x1b[?1049h\x1b[?25l\x1b[2;4r\x1b[>1u\x1b[H\x1b[7mprogram\x1b[0m\x1b[4;1Hlast")
+    let t = again(mut s, 20, 5, 100000)
+    assert differs(s, t) == ""
+    s.write("\nmore\x1b[?25h\x1b[<u\x1b[r\x1b[?1049l$$ ls")
+    t.write("\nmore\x1b[?25h\x1b[<u\x1b[r\x1b[?1049l$$ ls")
+    assert differs(s, t) == ""
+    assert(line(t, 20) == "$$ vi" && line(t, 21) == "$$ ls")
+}
+
+test "prompts and what their commands printed are found again" {
+    let s = Term.new(20, 5, 100)
+    for i in 0..9 { s.write("\x1b]133;A\x07$$ \x1b]133;B\x07run $i\r\n\x1b]133;C\x07${"long ".repeat(9)}\r\nout\r\n\x1b]133;D;${i % 2}\x07") }
+    let t = again(mut s, 20, 5, 100000)
+    assert differs(s, t) == ""
+    let a: [u32; 40] = [0; 40]
+    let b: [u32; 40] = [0; 40]
+    assert(s.prompts(0, 100, mut a) == 9 && t.prompts(0, 100, mut b) == 9)
+    assert(a == b)
+    assert(s.pick_output(10) && t.pick_output(10))
+    assert(t.t.selected_text() == s.t.selected_text() && t.t.selected_text().starts_with("long"))
+}
+
+test "a terminal of another size shows what the saved one would at that size" {
+    for (cols, rows) in [(11u64, 6u64), (40, 6), (20, 3), (33, 12)] {
+        let s = Term.new(20, 6, 1000)
+        for i in 0..9 { s.write(MIXED) }
+        s.write("\x1b[H\x1b[2J$$ a line that wraps here")
+        let t = again(mut s, cols, rows, 100000)
+        let _ = s.resize(cols, rows, 0)
+        assert differs(s, t) == ""
+    }
+}
+
+test "reading one says nothing to the program, and its host hears only names" {
+    let s = Term.new(20, 5, 100)
+    s.write("\x1b]2;name\x07\x1b[?2048h\x1b[?1004h\x1b]133;A\x07$$ \x1b]133;D;1\x07\x1b[\x07")
+    let t = again(mut s, 30, 5, 100000)
+    assert(typed(mut t) == "")
+    assert(heard(mut t) == ["2 name"])
+    // From then on it does.
+    t.write("m\x1b[c\x07")
+    assert(typed(mut t).len() > 0 && heard(mut t) == ["1 "])
+}
+
+test "a cursor nobody chose is that of the terminal it comes to" {
+    let s = Term.new(20, 5, 100)
+    s.write("text")
+    let saved = s.save(9)
+    let t = Term.new(20, 5, 100)
+    t.set_cursor(5)
+    t.write("\x1b[2 q")
+    t.write(saved.view_of())
+    assert(t.t.cursor().shape is .Bar && t.t.cursor().blink)
+    s.write("\x1b[3 q")
+    saved = s.save(9)
+    t.write(saved.view_of())
+    assert(t.t.cursor().shape is .Underline && t.t.cursor().blink)
+    t.write("\x1bc")
+    assert(t.t.cursor().shape is .Bar && t.t.cursor().blink)
+    t.write("\x1bc\x1b[4 q")
+    assert(t.t.cursor().shape is .Underline && !t.t.cursor().blink)
+}
+
+test "a program that claims to be a saved terminal can be got rid of" {
+    let s = Term.new(20, 5, 100)
+    s.write("\x1b_bloodterm;2;1;9999999;0\x1b\\stuck\x1b[c")
+    assert(s.t.cols() == 2 && typed(mut s) == "")
+    // The host's size counts afterwards.
+    let _ = s.resize(30, 6, 0)
+    s.write("\x1bcfree\x1b[c")
+    assert(s.t.cols() == 30 && s.t.rows() == 6 && line(s, 0) == "free")
+    s.write("\x1b[c")
+    assert(typed(mut s).len() > 0)
+    // Too much, too little, and numbers beyond all bounds.
+    for h in ["2;1;99999999999;0", "2;1", "2;1;5;0;7", "99999999999999999999999;1;0;0", ";;;"] {
+        s.write("\x1b_bloodterm;$h\x1b\\")
+        assert(s.t.cols() == 30 && s.t.rows() == 6)
+    }
+    // A string without an end is not kept whole.
+    s.write("\x1b_")
+    for i in 0..80 { s.write("x".repeat(16384)) }
+    assert(s.cut.len() <= CUT_MOST)
+    let t = again(mut s, 30, 6, 100000)
+    t.write("rest\x1b\\shown")
+    assert(line(t, 0) == "shown")
+}

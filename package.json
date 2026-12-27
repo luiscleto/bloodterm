@@ -19,6 +19,7 @@
   ],
   "exports": {
     ".": { "types": "./web/terminal.d.ts", "default": "./web/terminal.js" },
+    "./headless.js": { "types": "./web/headless.d.ts", "default": "./web/headless.js" },
     "./preload.js": { "types": "./web/preload.d.ts", "default": "./web/preload.js" },
     "./theme.js": { "types": "./web/theme.d.ts", "default": "./web/theme.js" },
     "./themes.js": { "types": "./web/themes.d.ts", "default": "./web/themes.js" },

@@ -84,9 +84,9 @@ export interface ChangingOptions {
   theme?: Theme | ThemePair
   /** 1 to 21. 4.5 makes any text a program colours readable. */
   minimumContrast?: number
-  /** Cursor shape, until a program sets or resets it. */
+  /** Cursor shape, until a program sets it. */
   cursorStyle?: 'block' | 'underline' | 'bar'
-  /** Whether the cursor blinks, until a program sets or resets it. Defaults to true. */
+  /** Whether the cursor blinks, until a program sets it. Defaults to true. */
   cursorBlink?: boolean
   /** Draws a short trail when a block cursor jumps. */
   cursorTrail?: boolean
@@ -255,6 +255,12 @@ export interface Terminal {
   output(lines?: number): string
   /** All kept output as styled HTML; `lines` limits scrollback rows. */
   html(lines?: number): string
+  /**
+   * The whole terminal as output: give it to `write` of any bloodterm to go on from there, also after a
+   * reload. It replaces what that terminal shows, and says nothing to the program. Pictures and the
+   * selection aren't in it. `history` limits the rows above the screen.
+   */
+  save(options?: { history?: number }): Uint8Array
 
   /** Updates any option in ChangingOptions while the terminal is open. */
   setOptions(options: ChangingOptions): void
