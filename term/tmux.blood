@@ -1,0 +1,178 @@
+/// tmux's control mode (`tmux -CC`): instead of drawing, tmux says line by line what its panes print
+/// and what changed, and answers commands. While it is on, all output is that, and none is text.
+///
+///   ESC P 1000 p, then lines, then ESC \
+///   %output %1 text        what a pane printed, with \ooo for what isn't printable
+///   %begin 17 5 1 ... %end 17 5 1    the answer to a command, in lines that can hold anything
+///   %exit reason           the end
+///   %window-add @2         anything else that starts with % is news
+namespace bloodterm
+
+priv const INTRO: [u8; 7] = [0x1b, 'P', '1', '0', '0', '0', 'p']
+/// No line is longer than this, and no answer. The rest is left out.
+priv const MOST_LINE: u64 = 1 << 20
+priv const MOST_ANSWER: u64 = 1 << 25
+
+/// What an event says, as its first byte.
+pub const TMUX_START: u8 = 0
+/// Then the pane as u32, and what it printed.
+pub const TMUX_OUTPUT: u8 = 1
+/// Then 1 if it went well, plus 2 if a command of this client was answered, plus 4 if the text was too
+/// long and its end is missing; and the text.
+pub const TMUX_ANSWER: u8 = 2
+pub const TMUX_NEWS: u8 = 3
+/// Then the reason, if tmux gave one.
+pub const TMUX_END: u8 = 4
+
+pub struct Tmux {
+    on: bool
+    /// How much of INTRO has arrived.
+    seen: u64
+    line: std.bytes.Bytes
+    /// The last byte was ESC, which ends control mode if a backslash follows.
+    escaped: bool
+    /// In an answer: the numbers its last line has to repeat.
+    block: std.bytes.Bytes
+    answer: std.bytes.Bytes
+    cut: bool
+    /// The first answer is about starting. If that failed, it says why.
+    attached: bool
+    trouble: std.bytes.Bytes
+    reason: std.bytes.Bytes
+    /// What a pane printed, until something else has to be told.
+    pane: u32
+    printed: std.bytes.Bytes
+}
+
+pub fn Tmux.new() -> Tmux {
+    Tmux {
+        on: false, seen: 0, line: std.bytes.Bytes.new(), escaped: false, block: std.bytes.Bytes.new(), answer: std.bytes.Bytes.new(), cut: false
+        attached: false, trouble: std.bytes.Bytes.new(), reason: std.bytes.Bytes.new(), pane: 0, printed: std.bytes.Bytes.new()
+    }
+}
+
+/// How much of `b` comes before control mode, with what starts it. That is only looked for where `b`
+/// starts, and in what was cut off by its end: `part_of` ends a part before any such sequence.
+pub fn Tmux.before(mut c: Tmux, b: [u8]) -> u64 {
+    if b.len() == 0 { return 0 }
+    // What was cut off was something else, and this may start it.
+    if b[0] != INTRO[c.seen] { c.seen = 0 }
+    let i: u64 = 0
+    while i < b.len() && b[i] == INTRO[c.seen] {
+        c.seen += 1
+        i += 1
+        if c.seen == INTRO.len() { c.seen = 0; c.on = true; return i }
+    }
+    if i < b.len() { c.seen = if b[b.len() - 1] == 0x1b { 1 } else { 0 } }
+    b.len()
+}
+
+pub fn Term.tell_tmux(mut s: Term, kind: u8, more: [u8], text: [u8]) {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(kind)
+    b.push_bytes(more)
+    b.push_bytes(text)
+    s.event(EVENT_TMUX, b.view_of())
+}
+
+pub fn Term.tell_printed(mut s: Term) {
+    if s.tmux.printed.len() == 0 { return }
+    let printed = std.mem.replace(mut s.tmux.printed, std.bytes.Bytes.new())
+    let pane = std.bytes.Bytes.new()
+    push_u32(mut pane, s.tmux.pane)
+    s.tell_tmux(TMUX_OUTPUT, pane.view_of(), printed.view_of())
+}
+
+priv fn Term.leave_tmux(mut s: Term) {
+    s.tell_printed()
+    let was = std.mem.replace(mut s.tmux, Tmux.new())
+    s.tell_tmux(TMUX_END, "", was.reason.view_of())
+    s.t.feed("\x1b\\")
+    // The one thing for the screen: "no sessions", say.
+    for c in was.trouble.view_of() { if c >= ' ' { s.t.feed([c]) } else if c == '\n' { s.t.feed("\r\n") } }
+}
+
+/// Takes output while control mode is on. Returns how much of it that was: the rest is for the screen.
+pub fn Term.take_tmux(mut s: Term, b: [u8]) -> u64 {
+    let i: u64 = 0
+    while i < b.len() {
+        // Where a line starts that is no answer's. If it isn't tmux's, then tmux is gone without a word.
+        let fresh = s.tmux.line.len() == 0 && s.tmux.block.len() == 0
+        if s.tmux.escaped {
+            s.tmux.escaped = false
+            if b[i] == '\\' { s.leave_tmux(); return i + 1 }
+            if fresh { s.leave_tmux(); s.t.feed("\x1b"); return i }
+            s.tmux.line.push_byte(0x1b)
+        } else if fresh && (b[i] == '\r' || b[i] == '\n') {
+            i += 1
+            continue
+        } else if fresh && b[i] != '%' && b[i] != 0x1b {
+            s.leave_tmux()
+            return i
+        }
+        let end = std.bytes.find_byte(b, i, b.len(), '\n')
+        let escape = std.bytes.find_byte(b, i, end, 0x1b)
+        let room = MOST_LINE - std.num.min(s.tmux.line.len(), MOST_LINE)
+        s.tmux.line.push_bytes(b[i..i + std.num.min(escape - i, room)])
+        i = escape + 1
+        if escape < end { s.tmux.escaped = true } else if end < b.len() { s.tmux_line() }
+    }
+    b.len()
+}
+
+priv fn Term.tmux_line(mut s: Term) {
+    let whole = std.mem.replace(mut s.tmux.line, std.bytes.Bytes.new())
+    let l = whole.view_of()
+    if l.ends_with("\r") { l = l[0..l.len() - 1] }
+    let space = std.bytes.find_byte(l, 0, l.len(), ' ')
+    let word = l[0..space]
+    let rest = l[std.num.min(space + 1, l.len())..l.len()]
+    if s.tmux.block.len() > 0 {
+        let ok = std.bytes.eq(word, "%end")
+        if (ok || std.bytes.eq(word, "%error")) && std.bytes.eq(rest, s.tmux.block.view_of()) {
+            let block = std.mem.replace(mut s.tmux.block, std.bytes.Bytes.new())
+            let answer = std.mem.replace(mut s.tmux.answer, std.bytes.Bytes.new())
+            let how: [u8; 1] = [(if ok { 1 } else { 0 }) + (if block.view_of().ends_with(" 1") { 2 } else { 0 }) + (if s.tmux.cut { 4 } else { 0 })]
+            s.tell_tmux(TMUX_ANSWER, how, answer.view_of())
+            if !ok && !s.tmux.attached { s.tmux.trouble = move answer }
+            s.tmux.attached = true
+            s.tmux.cut = false
+        } else if s.tmux.answer.len() + l.len() < MOST_ANSWER {
+            s.tmux.answer.push_bytes(l)
+            s.tmux.answer.push_byte('\n')
+        } else { s.tmux.cut = true }
+        return
+    }
+    if std.bytes.eq(word, "%output") || std.bytes.eq(word, "%extended-output") {
+        s.tmux_printed(rest, word.len() > 7)
+        return
+    }
+    s.tell_printed()
+    if std.bytes.eq(word, "%begin") && rest.len() > 0 { s.tmux.block.push_bytes(rest) }
+    else if std.bytes.eq(word, "%exit") { s.tmux.reason.clear(); s.tmux.reason.push_bytes(rest) }
+    else { s.tell_tmux(TMUX_NEWS, "", l) }
+}
+
+/// `%1 text`, or if `extended` `%1 age : text`.
+priv fn Term.tmux_printed(mut s: Term, l: [u8], extended: bool) {
+    let space = std.bytes.find_byte(l, 0, l.len(), ' ')
+    let from = space + 1
+    if extended {
+        while from < l.len() && !(l[from] == ':' && l[from - 1] == ' ') { from += 1 }
+        from += 2
+    }
+    if from >= l.len() || l[0] != '%' { return }
+    let .Some(id) = number_of(l[1..space]) else { return }
+    if id != s.tmux.pane { s.tell_printed(); s.tmux.pane = id }
+    s.tmux.printed.push_bytes(vt.tmux_cc_unescape_octal(l[from..l.len()]).view_of())
+}
+
+priv fn number_of(b: [u8]) -> Option<u32> {
+    if b.len() == 0 || b.len() > 9 { return .None }
+    let n: u32 = 0
+    for c in b {
+        if c < '0' || c > '9' { return .None }
+        n = n * 10 + (c - '0').to_u32()
+    }
+    .Some(n)
+}

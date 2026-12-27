@@ -12,9 +12,10 @@ const ROUNDS = (kind ? [
   ...(kind === 'firefox' ? [{ gpu: true, beside: ['desk', 'host', 'shell', 'rest'], alone: ['harm'] }] : []),
   { gpu: false, beside: ['desk', 'host', 'shell', 'live', 'rest'], alone: ['harm'] },
 ] : [
-  // The last ones measure time or end the graphics process, so nothing else runs meanwhile.
-  { gpu: true, beside: ['phone', 'games', 'shell', 'desk', 'host', 'live', 'rest'], alone: ['harm', 'crash'] },
-  { gpu: false, beside: ['phone', 'desk'], alone: ['harm'] },
+  // The last ones measure time, end the graphics process or open pages on the live server, whose folders
+  // `live` counts. So nothing else runs meanwhile.
+  { gpu: true, beside: ['phone', 'games', 'shell', 'desk', 'host', 'live', 'rest'], alone: ['tmux', 'harm', 'crash'] },
+  { gpu: false, beside: ['phone', 'desk', 'tmux'], alone: ['harm'] },
 ]).filter((r) => !(words.includes('--rows') && r.gpu) && !(words.includes('--gpu') && !r.gpu))
 // What is tested is web/, so it has to be what src/ gives.
 if (spawnSync(process.execPath, [new URL('../build.mjs', import.meta.url).pathname, '--check'], { stdio: 'inherit' }).status) process.exit(1)

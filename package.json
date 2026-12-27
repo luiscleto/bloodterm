@@ -20,6 +20,8 @@
     "./preload.js": { "types": "./web/preload.d.ts", "default": "./web/preload.js" },
     "./theme.js": { "types": "./web/theme.d.ts", "default": "./web/theme.js" },
     "./themes.js": { "types": "./web/themes.d.ts", "default": "./web/themes.js" },
+    "./tmux.js": { "types": "./web/tmux.d.ts", "default": "./web/tmux.js" },
+    "./tmux.css": "./web/tmux.css",
     "./terminal.css": "./web/terminal.css",
     "./fonts.css": "./web/fonts.css",
     "./bloodterm.wasm": "./web/bloodterm.wasm",

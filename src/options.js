@@ -4,6 +4,7 @@ export const FIXED = ['cols', 'rows', 'history', 'painter', 'words', 'wasm']
 const WORDS = {
   terminal: 'Terminal', output: 'Output', input: 'Terminal input',
   actions: 'Selection', copy: 'Copy', all: 'Select all', paste: 'Paste', openLink: 'Open link',
+  tmux: 'tmux is waiting for commands (control mode). Detach',
   link: 'Link', open: 'Open', latest: 'Latest ↓', sent: 'Copy what the program sent', more: '$n more rows',
   find: 'Find', matchCase: 'Match capitals', wholeWord: 'Whole words', pattern: 'Regular expression', above: 'Previous match', below: 'Next match', close: 'Close', none: 'none', noPattern: 'incomplete',
 }
@@ -64,6 +65,7 @@ const DEFAULTS = {
   onKey: undefined, // (event): return false to keep a key from the terminal
   findLinks: undefined, // (line) => [{ from, to, uri }]: links of the host's own in a line of text
   onLink: undefined, // (uri, event): instead of opening it in a new tab
+  onTmux: undefined, // (event): what tmux says in control mode (`tmux -CC`), see terminal.d.ts. tmux.js makes windows and panes of it
 }
 
 export function checkOptions(given) {

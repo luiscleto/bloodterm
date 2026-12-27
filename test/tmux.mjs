@@ -1,0 +1,151 @@
+// tmux's control mode with a real tmux, on sockets of its own: at a desk, on a phone, and what only looks like tmux.
+import { execFileSync, spawn } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir, userInfo } from 'node:os'
+import { join } from 'node:path'
+import { CTRL, sleep } from './browser.mjs'
+
+const SHELL = "env PS1='$ ' bash --norc --noprofile"
+const startTmux = (name) => {
+  const env = { ...process.env, LANG: 'C.UTF-8', TMUX: '' }, cwd = mkdtempSync(join(tmpdir(), 'bloodterm-tmux-'))
+  const tm = (...words) => execFileSync('tmux', ['-L', name, '-f', '/dev/null', ...words], { encoding: 'utf8', env, cwd, stdio: ['ignore', 'pipe', 'pipe'] }).trimEnd()
+  tm('new', '-d', '-s', 't', '-x', '90', '-y', '20', SHELL)
+  tm('set', '-g', 'default-command', SHELL)
+  const end = () => { try { tm('kill-server') } catch { /* it is gone already */ } rmSync(`/tmp/tmux-${userInfo().uid}/${name}`, { force: true }); rmSync(cwd, { recursive: true, force: true }) }
+  process.once('exit', end)
+  return Object.assign(tm, { end, id: name })
+}
+const soon = async (is, ms = 5000) => { for (const t0 = Date.now(); Date.now() - t0 < ms; await sleep(40)) if (await is()) return true; return false }
+
+export default async ({ open, ok, live, base, draw }) => {
+  const path = live.slice(base.length - 1)
+  const attach = async (tm, size) => {
+    const p = await open(path, size)
+    await p.run('term.focus()'); await p.shows('demo')
+    await p.type(`tmux -L ${tm.id} -CC attach`); await p.key('Enter')
+    if (!await p.soon(`document.querySelector('.bt-tmux-pane:not(.waiting)')`)) throw Error('no panes')
+    return Object.assign(p, {
+      front: () => p.run('return term.text()'),
+      sees: (what) => soon(async () => (await p.front()).includes(what)),
+      line: async (text) => { await p.type(text); await p.key('Enter') },
+      prefix: async (key) => { await p.key('b', CTRL); await (key.length > 1 ? p.key(key) : p.type(key)) },
+      panes: () => p.run(`return [...document.querySelectorAll('.bt-tmux-pane')].filter((e) => !e.hidden && !e.matches('.waiting')).map((e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, width: r.width, quiet: e.matches('.quiet') } })`),
+      tabs: () => p.run(`return [...document.querySelectorAll('.bt-tmux-tab')].map((e) => (e.hasAttribute('aria-current') ? '*' : '') + e.textContent)`),
+      item: async (name, by) => { await by(await p.middle('.bt-tmux-bar > button:last-child')); await p.button(name, by) },
+    })
+  }
+
+  const desk = async () => {
+    const tm = startTmux(`bloodterm-test-${process.pid}-${draw}-desk`)
+    // Before, while and after somebody attaches, and with lines that look like tmux's own.
+    tm('send-keys', '-t', 't', `clear; printf '%%exit\\n%%end 1 2 1\\n%%output %%0 no\\n\\e[44mblue\\e[K\\e[0m\\n${'long '.repeat(30)}\\n'; for i in $(seq 1200); do echo n$i.; sleep .001; done`, 'Enter')
+    await sleep(500)
+    const p = await attach(tm, { width: 1000, height: 640 })
+    ok('what a pane printed is there, and goes on', await p.sees('n1200.'), await p.front())
+    const text = await p.front(), numbers = [...text.matchAll(/^n(\d+)\.$/gm)].map((m) => Number(m[1]))
+    ok('with no gap and nothing twice', numbers.length === 1200 && numbers.every((n, i) => n === i + 1), numbers.filter((n, i) => n !== i + 1).slice(0, 5))
+    ok('also what looks like tmux talking', text.startsWith(`%exit\n%end 1 2 1\n%output %0 no\nblue\n${'long '.repeat(30).trimEnd()}\n`), text.slice(0, 300))
+    ok('none of it is in the terminal below', !/%(begin|end|output|exit)/.test(await p.run(`return document.querySelector('.bt').textContent`)) && await p.run('return !term.debug.rowText(5).includes("%")'))
+    await p.line('clear; stty size')
+    const size = async () => tm('display', '-p', '#{pane_height} #{pane_width}')
+    ok('the pane has the size of the page', await p.sees(await size()) && Number((await size()).split(' ')[1]) > 100, [await size(), await p.front()])
+
+    await p.prefix('%'); ok('tmux splits by its own keys', await soon(async () => (await p.panes()).length === 2))
+    await p.line('echo right-$((6*7))'); ok('and one types into the new pane', await p.sees('right-42'))
+    const [left] = await p.panes()
+    await p.click([left.x, left.y]); ok('a click goes to another pane', await soon(async () => tm('display', '-p', '#{pane_id}') === '%0') && await soon(async () => (await p.panes())[1].quiet))
+    const much = `x'; "$(date)" #{pane_id} é日👩‍💻 \\ ~ ${'0123456789'.repeat(400)}`
+    await p.line('clear; echo go-$((1+1)); cat > said'); await p.sees('go-2'); await p.run(`term.paste(${JSON.stringify(`${much}\nsecond ; kill-server`)})`); await p.key('Enter'); await p.key('d', CTRL)
+    await p.line('clear; md5sum < said')
+    const sum = execFileSync('md5sum', { input: `${much}\nsecond ; kill-server\n`, encoding: 'utf8' }).slice(0, 32)
+    ok('a long paste arrives as it was', await p.sees(sum), await p.front())
+    tm('resize-pane', '-t', '%0', '-x', '30')
+    ok('a size changed elsewhere is taken over', await soon(async () => (await p.panes())[0]?.width < 300))
+    // tmux tells programs of a new size only after a moment.
+    await sleep(600); await p.line('clear; printf "\\e[99Cx\\n"; stty size')
+    ok('by the text too', await soon(async () => /^ {29}x\n\d+ 30\n/.test(await p.front())), await p.front())
+    await p.prefix('z'); ok('zooming shows one pane', await soon(async () => (await p.panes()).length === 1)); await p.prefix('z')
+
+    await p.click(await p.middle('.bt-tmux-add')); ok('a new window is a new tab', await soon(async () => (await p.tabs())[1]?.[0] === '*'), await p.tabs())
+    const name = `a'; kill-server #(touch hacked) #{pid} $(touch hacked) "`
+    await p.prefix(','); await p.soon(`document.activeElement.matches('.bt-tmux-name')`); await p.type(name); await p.key('Enter')
+    ok('a name is only a name', await soon(async () => (await p.tabs())[1] === `*${name}`) && tm('display', '-p', '#{window_name}') === name, [await p.tabs(), tm('display', '-p', '#{window_name}')])
+    await p.line('clear; ls hacked ~/hacked; echo done'); ok('and runs nothing', await p.sees('done') && !/^\S*hacked$/m.test(await p.front()), await p.front())
+    await p.key('b', CTRL); await p.type('&'); await sleep(200); ok('closing asks first', (await p.tabs()).length === 2)
+    // Chromium presses a button only if the character comes with the key.
+    await p.cmd('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' })
+    ok('then the window goes, and the one before is back', await soon(async () => (await p.tabs()).length === 1 && (await p.panes()).length === 2), await p.tabs())
+
+    await p.line('clear; printf "\\e[?1049h\\e[?1h\\e[?2004h\\e[3;5Hfull"; read; echo and more; read'); await p.sees('full')
+    // Fetched anew, as after tmux had to wait for a slow page.
+    await p.run(`shell.input("refresh-client -A '%0:pause'\\n")`); await sleep(300)
+    ok('a pane that tmux paused is fetched again', /^\n\n    full$/.test((await p.front()).trimEnd()), await p.front())
+    await p.run(`term.setOptions({ onTmux: (e) => { if (e.text === '%pane-mode-changed %0') window.inMode = true } })`)
+    tm('copy-mode', '-t', '%0'); ok('the page hears of it too', await p.soon('window.inMode'))
+    await p.key('ArrowUp'); ok("with its program's modes", await soon(() => tm('capture-pane', '-p', '-t', '%0').includes('^[OA')), tm('capture-pane', '-p', '-t', '%0'))
+    await p.key('Enter'); ok('and goes on', await p.sees('and more'), await p.front()); await p.key('Enter')
+
+    await p.item('Detach', p.click)
+    ok('detaching gives the terminal back', await p.soon(`!document.querySelector('.bt-tmux')`) && await p.soon(`document.activeElement.matches('.bt-typing')`))
+    await p.line('echo back-$((6*7))'); ok('and one can type in it', await p.shows('back-42') && !/%(begin|exit)/.test(await p.text()), await p.text())
+    ok('tmux lives on', tm('list-panes', '-a').split('\n').length === 2)
+    tm.end()
+  }
+
+  const phone = async () => {
+    const tm = startTmux(`bloodterm-test-${process.pid}-${draw}-phone`)
+    tm('split-window', '-h', '-t', 't'); tm('send-keys', '-t', '%0', 'echo pane-$((1+0))', 'Enter'); tm('send-keys', '-t', '%1', 'echo pane-$((1+1))', 'Enter')
+    // Somebody at a desk is there first.
+    const other = spawn('python3', ['-c', 'import pty,sys; pty.spawn(sys.argv[1:])', 'tmux', '-L', tm.id, 'attach'], { stdio: ['pipe', 'ignore', 'ignore'], env: { ...process.env, TERM: 'xterm-256color', TMUX: '' } })
+    process.once('exit', () => other.kill())
+    await soon(() => tm('list-clients') !== '')
+    const layout = () => tm('display', '-p', '-t', 't', '#{window_width} #{window_zoomed_flag} #{pane_id}'), was = layout(), wide = () => p.run('return document.documentElement.scrollWidth <= innerWidth')
+    const p = await attach(tm, { width: 390, height: 700, scale: 2, touch: true })
+    ok('a phone shows one pane', await p.sees('pane-2') && (await p.panes()).length === 1 && await wide())
+    await sleep(300); ok('and changes nothing for somebody at a desk', layout() === was, [was, layout()])
+    tm('detach-client', '-t', tm('list-clients', '-F', '#{client_control_mode} #{client_name}').match(/^0 (.*)$/m)[1])
+    ok('alone, the pane gets the whole screen', await soon(async () => /^\d+ 1 %1$/.test(layout()) && parseInt(layout()) < 60), layout())
+    await sleep(600); await p.line('stty size'); ok('and types at that size', await p.sees(tm('display', '-p', '-t', 't', '#{pane_height} #{pane_width}')), await p.front())
+    const at = await p.middle('.bt-tmux-other'), tall = await p.run(`const r = document.querySelector('.bt-tmux-other').getBoundingClientRect(); return Math.min(r.width, r.height)`)
+    await p.tap(at); ok('a tap goes to the next pane, with the keyboard open', tall >= 43 && await p.sees('pane-1') && await p.soon(`document.activeElement.matches('.bt-typing') && document.activeElement.closest('.bt-tmux')`), tall)
+    await p.run('term.key("ArrowUp")'); ok('buttons of the page reach it', await soon(async () => /\$ echo pane-\S+\s*$/.test(await p.front())), await p.front())
+    await p.item('Detach', p.tap); await p.soon(`!document.querySelector('.bt-tmux')`)
+    ok('the zoom goes with the phone', tm('display', '-p', '-t', 't', '#{window_zoomed_flag}[#{@bloodterm-zoomed}]') === '0[]')
+    await sleep(200); ok('and nothing more is said, to a shell by then', !/not found|resize-pane|list-windows/.test(await p.text()), await p.text())
+    // As after a phone that lost its connection.
+    tm('resize-pane', '-Z', '-t', 't'); tm('set', '-w', '-t', 't', '@bloodterm-zoomed', '1')
+    await attach(tm, { width: 1000, height: 640 })
+    ok('what a phone left zoomed is undone at a desk', await soon(() => tm('display', '-p', '-t', 't', '#{window_zoomed_flag}[#{@bloodterm-zoomed}]') === '0[]'))
+    tm.end()
+  }
+
+  const strangers = async () => {
+    const p = await open('/', { width: 800, height: 500 }), START = '\\x1bP1000p%begin 1 1 0\\r\\n%end 1 1 0\\r\\n%session-changed $0 x\\r\\n'
+    await p.run(`window.sent = []; term.setOptions({ onData: (b, from) => sent.push(new TextDecoder().decode(b)) }); term.focus(); term.write('${START}%output %0 secret\\r\\n')`)
+    await p.type('ls'); await p.run(`term.paste('a\\nb\\n'); term.key('Enter'); term.type('x\\n')`)
+    ok('without a view for it nothing typed reaches tmux, and nothing is shown', await p.run('return sent.length') === 0 && !(await p.text()).includes('secret'), await p.run('return sent'))
+    await p.click(await p.middle('.bt-ask:not([hidden])')); ok('but one can detach', await p.run('return sent.join()') === 'detach-client\n', await p.run('return sent'))
+    await p.run(`term.write('%exit\\r\\n\\x1b\\\\\\r\\n$ ')`); await p.type('ls'); ok('and then goes on', await p.run('return sent.at(-1)') === 'ls' && !await p.middle('.bt-ask'))
+
+    // A file can say that it is tmux. Whatever is sent then lands in a shell.
+    const q = await open(path, { width: 800, height: 500 }), layout = 'b25d,80x24,0,0,0'
+    const list = (layout, name) => `@0 1 %0 0 1 ${layout} ${layout} ${name}`
+    // The shell must not say a word now, as that would end it.
+    await q.shows('demo'); await q.run(`shell.input('exec sleep 99\\n')`); await q.shows('sleep 99'); await sleep(200)
+    await q.run(`window.sent = []; term.setOptions({ onData: (b) => sent.push(new TextDecoder().decode(b)) }); window.answer = (...texts) => { for (const t of texts) term.write('%begin 1 9 1\\r\\n' + t + '\\r\\n%end 1 9 1\\r\\n') }; term.write('${START}'); answer('', 'C-b', '')`)
+    for (const bad of ['b25d,99999x24,0,0,0', 'b25d,80x24,0,0{800x24,0,0,0}', 'b25d,80x24,0,0', "x;kill-server"]) { await q.run(`answer(${JSON.stringify(list(bad, 'n'))}); term.write('%window-add @1\\r\\n')`) }
+    ok('a layout that makes no sense is left out', await q.run(`return document.querySelectorAll('.bt-tmux-tab, .bt-tmux-pane').length`) === 0)
+    await q.run(`answer(${JSON.stringify(list(layout, '<img src=x onerror=alert(1)>; $(id) `id`'))})`)
+    ok('a name is text', await q.soon(`document.querySelector('.bt-tmux-tab')?.textContent.startsWith('<img')`))
+    await q.run(`term.write("%__proto__ x\\r\\n" + "%session-changed $1 y\\r\\n%pause %0\\r\\n".repeat(500) + "%window-pane-changed @0 %1;id\\r\\n%pane-mode-changed %0;id\\r\\n%pause %0\\r\\n%layout-change @0 x y z\\r\\n%output %0 x\\r\\n")`); await sleep(200)
+    const lines = (await q.run('return sent')).join('')
+    ok('and only little, however much is claimed', lines.split('\n').length < 20, lines.split('\n').length)
+    ok('what is sent holds nothing that came from outside', lines.length > 0 && !/\$\(|`|;id|kill|img/.test(lines), lines)
+    ok('and does nothing in a shell', !execFileSync('bash', ['-c', `cd / && PATH= ; exec 2>&1; ${lines}true`], { encoding: 'utf8' }).split('\n').some((l) => l && !/No such file|not found/.test(l)))
+    await q.run(`term.write('\\r\\n$ ')`)
+    ok('when it turns out to be none, the terminal is back', await q.soon(`!document.querySelector('.bt-tmux')`))
+  }
+  // One that breaks off doesn't hide what the others find.
+  await Promise.all([strangers, ...(haveTmux() ? [desk, phone] : [])].map((part) => part().catch((e) => ok(`${part.name} broke off`, false, String(e.stack)))))
+}
+const haveTmux = () => { try { execFileSync('tmux', ['-V']); return true } catch { console.log('    tmux: not installed, left out'); return false } }

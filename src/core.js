@@ -3,7 +3,7 @@
 //
 // Lists and texts are decoded or copied, except where a comment says that a result is valid only
 // until the next call: that one is a view into the module's memory, which the next call overwrites.
-const INTERFACE = 1
+const INTERFACE = 2
 
 // What `state()` returns, in the order of Term.state in term/term.blood.
 const STATE = [
@@ -16,7 +16,7 @@ const STATE = [
   'glyphs', 'pictures',
   'droppedHigh',
 ]
-const EVENTS = ['', 'bell', 'title', 'folder', 'copy', 'ask', 'note', 'progress', 'mark', 'pointer']
+const EVENTS = ['', 'bell', 'title', 'folder', 'copy', 'ask', 'note', 'progress', 'mark', 'pointer', 'tmux']
 const PICK = { none: 0, from: 1, word: 2, line: 3, to: 4, first: 5, last: 6, all: 7, block: 8, output: 9 }
 const PICTURE = ['id', 'gen', 'place', 'col', 'dx', 'dy', 'sx', 'sy', 'sw', 'sh', 'cols', 'rows', 'ownCols', 'ownRows', 'z', 'piece', 'across']
 export const KEY = { press: 0, repeat: 1, release: 2 }

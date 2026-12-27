@@ -44,6 +44,15 @@ export interface HostLink { from: number, to: number, uri: string }
 /** Drawing backend: WebGPU canvas or DOM page text. */
 export type Painter = 'gpu' | 'rows'
 
+/**
+ * tmux's control mode: it starts; a pane printed something; a command was answered (`asked`: one of this client;
+ * `cut`: the text was too long); other news, such as '%window-add @1'; it ends, with tmux's reason if there is one.
+ */
+export type TmuxEvent =
+  | { kind: 'start' | 'news' | 'end', text: string }
+  | { kind: 'output', pane: number, bytes: Uint8Array }
+  | { kind: 'answer', ok: boolean, asked: boolean, cut: boolean, text: string }
+
 /** Options that `setOptions` can change. options.js has the defaults. */
 export interface ChangingOptions {
   /** Columns and rows follow the element's size. */
@@ -144,6 +153,12 @@ export interface ChangingOptions {
   findLinks?: (line: string) => HostLink[] | null | undefined
   /** Handles opening a link instead of opening it in a new tab. */
   onLink?: (uri: string, event: Event) => void
+  /**
+   * What tmux says in control mode (`tmux -CC`). While that is on, nothing of it is shown and nothing typed
+   * is sent; without this, a button offers to detach. Commands for tmux go to the program, each as a line.
+   * `openTerminal` of tmux.js makes windows and panes of all this.
+   */
+  onTmux?: (event: TmuxEvent) => void
 }
 
 export interface Options extends ChangingOptions {
@@ -175,6 +190,8 @@ export interface Terminal {
   readonly size: Size
   /** Columns and rows that fit in the element. */
   readonly fits: Size
+  /** Size of one character's cell, in pixels. */
+  readonly cell: { width: number, height: number }
   /** Sets columns and rows explicitly. */
   resize(cols: number, rows: number): void
   /** Measures the element again; needed only if its size changed unseen. */
