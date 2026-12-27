@@ -1,5 +1,19 @@
 # Changes
 
+## 0.4.0
+
+- On npm: `npm install bloodterm`.
+- A component for React 18 and 19, `bloodterm/react.js`. Vite 6 and 7 need no settings any more, and TypeScript accepts the imports of the CSS files.
+- `term.save()` gives the whole terminal as output, to go on after a reload or a lost connection. `bloodterm/headless.js` keeps a session on a server, without a page.
+- tmux: with `openTerminal` from `bloodterm/tmux.js`, `tmux -CC` shows windows as tabs and panes as terminals. Without it, a button offers to detach. `onTmux` tells a page what tmux says.
+- A long address that a program broke over several lines is one link, also in a box.
+- Programs that ask are told that Sixel pictures and copying work, where you allow them.
+- Titles set the way `screen` and tmux do are titles, and no longer appear as text.
+- Text that a program lets blink does. It rests with the cursor, and never blinks for who asked the system for less motion. `blinkText: false` turns it off.
+- `ligatures: true` draws signs joined where the font does. Until now, some fonts could join them in page text without being asked.
+- A program's reset brings back the cursor you chose in the options.
+- `setOptions` with an option set to `undefined` brings its default back. `term.cell` is the size of a character.
+
 ## 0.3.6
 
 - The cursor blinks by default, and starts again when you come back to the terminal. `cursorBlink: false` keeps it still.
