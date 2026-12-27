@@ -1,6 +1,6 @@
 {
   "name": "bloodterm",
-  "version": "0.3.5",
+  "version": "0.3.6",
   "private": true,
   "description": "Touch-first web terminal, core written in Blood: WebGPU or page text, native scrolling, selection handles, links, search and pictures",
   "homepage": "https://cleto.dev/bloodterm/",
@@ -24,5 +24,9 @@
     "./fonts.css": "./web/fonts.css",
     "./bloodterm.wasm": "./web/bloodterm.wasm",
     "./package.json": "./package.json"
+  },
+  "devDependencies": {
+    "binaryen": "134.0.0",
+    "esbuild": "0.28.2"
   }
 }

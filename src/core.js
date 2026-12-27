@@ -39,7 +39,9 @@ const PART = 16384
 
 const encoder = new TextEncoder(), decoder = new TextDecoder()
 
-const modules = new Map() // address -> the compiled module, shared by all terminals of a page
+// address -> the compiled module, shared by all terminals of a page and with preload.js, which is
+// built into a file of its own.
+const modules = globalThis[Symbol.for('bloodterm')] ??= new Map()
 export const load = (url) => {
   const key = String(url)
   if (!modules.has(key)) modules.set(key, WebAssembly.compileStreaming(fetch(url)).catch((e) => { modules.delete(key); throw e }))

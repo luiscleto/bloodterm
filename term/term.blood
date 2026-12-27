@@ -300,7 +300,7 @@ pub fn number(c: vt.Rgb) -> u32 { (c.r.to_u32() << 16) | (c.g.to_u32() << 8) | c
 /// How many numbers `state` writes.
 pub const STATE_NUMBERS: u64 = 31
 
-/// Everything the page needs to know before it draws, in the order of `STATE` in web/core.js.
+/// Everything the page needs to know before it draws, in the order of `STATE` in src/core.js.
 /// Returns how many numbers that was, or 0 if they didn't fit.
 pub fn Term.state(s: Term, mut o: [u32]) -> u64 {
     if o.len() < STATE_NUMBERS { return 0 }

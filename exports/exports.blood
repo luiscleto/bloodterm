@@ -1,4 +1,4 @@
-/// What the page calls. web/core.js is the only file that calls these, and mirrors their numbers.
+/// What the page calls. src/core.js is the only file that calls these, and mirrors their numbers.
 ///
 /// Every buffer is the page's own. A call that writes bytes returns how many there are; if they
 /// didn't fit, nothing was written or taken, and the page calls again with more room. Calls that

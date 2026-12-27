@@ -122,14 +122,15 @@ export default async ({ open, ok, draw }) => {
   ok('the first text waits for neither', await s.run(`return t.painter === 'rows' && document.querySelector('#a .bt-rows').textContent.includes('early')`))
   await s.run('window.goOn?.()')
   ok('WebGPU takes over when it is ready, and says so', draw === 'rows' || await s.soon(`t.painter === 'gpu' && t.heard('Painter').join() === 'gpu' && t.debug.rowText(0).trim() === 'early' && !document.querySelector('#a .bt-rows')`))
-  const missing = await s.run(`
-    t.close()
-    const used = new Set(), follow = async (url) => { if (used.has(url)) return; used.add(url); for (const m of (await (await fetch(url)).text()).matchAll(/(?:from|import\\() ?'(\\.\\/[^']+)'/g)) await follow(new URL(m[1], url).href) }
-    await follow(new URL('/web/terminal.js', location).href)
-    await (await import('/web/preload.js')).preload()
-    const ahead = [...document.querySelectorAll('link[rel=modulepreload]')].map((l) => l.href)
-    return [used.size > 15, [...used].filter((u) => !ahead.includes(u)), ahead.filter((u) => !used.has(u))]`)
-  ok('preload() fetches exactly the scripts a terminal uses', JSON.stringify(missing) === '[true,[],[]]', missing)
+  await s.close?.()
+  const e = await open('test/page.html', { width: 700, height: 500 })
+  const late = await e.run(`
+    const { preload } = await import('/web/preload.js?ahead'), asked = () => performance.getEntriesByType('resource').map((r) => r.name).filter((n) => /\\.(js|wasm)/.test(n))
+    await preload()
+    const before = asked()
+    window.t = await open_('a')
+    return [before.filter((n) => n.endsWith('.wasm')).length, asked().slice(before.length)]`)
+  ok('after preload() a terminal has nothing left to fetch', JSON.stringify(late) === '[1,[]]', late)
 
   // Two, and the end
   await run(`window.u = await open_('b', { painter: '${draw}' }); t.write('\\x1bcfirst'); u.write('second'); await u.debug.drawNow()`)

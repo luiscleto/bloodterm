@@ -2,7 +2,7 @@
 
 bloodterm contains work by others:
 
-- `web/bloodterm.wasm` contains the terminal engine `vt` and the standard library of [Blood](https://github.com/anomalyco/blood). The themes in `web/themes.js` and the default look come from there too. Their licence is below.
+- `web/bloodterm.wasm` contains the terminal engine `vt` and the standard library of [Blood](https://github.com/anomalyco/blood). The themes in `src/themes.js` and the default look come from there too. Their licence is below.
 - `web/fonts/` and `docs/*.woff2` are [Open Mono](https://github.com/anomalyco/blood), under the SIL Open Font License: `web/fonts/OpenMono-OFL.txt`. The copies in `docs/` have fewer characters, and the diagrams contain them.
 - [Pele](https://pele.run) (MIT) drew the diagrams in `docs/`. No part of it is in here.
 

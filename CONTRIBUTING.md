@@ -2,7 +2,7 @@
 
 ## Build and test
 
-`web/bloodterm.wasm` is in the repository. To build it: `./build.sh`, with Blood 0.0.25 and `wasm-ld`.
+`web/` is what a page serves, and it is in the repository. `npm ci`, then `./build.sh` builds all of it, with Blood 0.0.25 and `wasm-ld`. After a change in `src/` alone, `node build.mjs` is enough. Only `web/*.d.ts` and `web/fonts/` are changed directly.
 
 ```sh
 blood test term                    # the core alone, 2 seconds
@@ -32,19 +32,19 @@ The diagrams come from `docs/*.mmd`; `docs/render.mjs` says how.
 
 | To change | Look in |
 |---|---|
-| Wiring, draw loop, output queue | `web/terminal.js` |
-| Options and defaults | `web/options.js`, `web/terminal.d.ts` |
+| Wiring, draw loop, output queue | `src/terminal.js` |
+| Options and defaults | `src/options.js`, `web/terminal.d.ts` |
 | What a key, paste or click sends | `term/typing.blood` |
-| Fingers, mouse, keyboard | `web/touch.js`, `pinch.js`, `mouse.js`, `typing.js`, `term/fling.blood` |
-| Scrolling, sizes | `web/layout.js`, `term/term.blood` |
-| How text is drawn | `web/gpu.js`, `rows.js`, `term/cells.blood`, `glyphs.blood` |
-| Cursor, trail, prompt marks | `web/overlay.js`, `trail.js` |
-| Selection and handles | `web/select.js`, `term/pick.blood` |
-| Search and prompt jumps | `web/find.js`, `findbar.js`, `term/find.blood` |
-| Links | `web/links.js`, `term/links.blood` |
-| Pictures (Kitty, Sixel) | `web/pictures.js`, `term/pictures.blood` |
-| Bell, title, clipboard, progress | `web/program.js`, `term/term.blood` |
-| Screen reader output | `web/reader.js`, `term/reader.blood` |
-| Colours and themes | `web/theme.js`, `themes.js`, `terminal.css` |
+| Fingers, mouse, keyboard | `src/touch.js`, `pinch.js`, `mouse.js`, `typing.js`, `term/fling.blood` |
+| Scrolling, sizes | `src/layout.js`, `term/term.blood` |
+| How text is drawn | `src/gpu.js`, `rows.js`, `term/cells.blood`, `glyphs.blood` |
+| Cursor, trail, prompt marks | `src/overlay.js`, `trail.js` |
+| Selection and handles | `src/select.js`, `term/pick.blood` |
+| Search and prompt jumps | `src/find.js`, `findbar.js`, `term/find.blood` |
+| Links | `src/links.js`, `term/links.blood` |
+| Pictures (Kitty, Sixel) | `src/pictures.js`, `term/pictures.blood` |
+| Bell, title, clipboard, progress | `src/program.js`, `term/term.blood` |
+| Screen reader output | `src/reader.js`, `term/reader.blood` |
+| Colours and themes | `src/theme.js`, `themes.js`, `terminal.css` |
 | How the engine stores rows, links, pictures | `term/engine.blood` |
-| What the core and the page tell each other | `exports/exports.blood` and `web/core.js`, always both |
+| What the core and the page tell each other | `exports/exports.blood` and `src/core.js`, always both |

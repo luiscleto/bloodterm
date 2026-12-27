@@ -2,7 +2,7 @@
 // All suites of a round share one Chromium and run beside each other, each in a page of its own.
 // First with WebGPU; then in a browser without it, what depends on how the text is drawn.
 // With --webkit or --firefox: in that browser, what needs no fingers.
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { launch } from './browser.mjs'
 import { launch as launchOther } from './webdriver.mjs'
 const words = process.argv.slice(2), only = words.filter((w) => w[0] !== '-')
@@ -16,6 +16,8 @@ const ROUNDS = (kind ? [
   { gpu: true, beside: ['phone', 'games', 'shell', 'desk', 'host', 'live', 'rest'], alone: ['harm', 'crash'] },
   { gpu: false, beside: ['phone', 'desk'], alone: ['harm'] },
 ]).filter((r) => !(words.includes('--rows') && r.gpu) && !(words.includes('--gpu') && !r.gpu))
+// What is tested is web/, so it has to be what src/ gives.
+if (spawnSync(process.execPath, [new URL('../build.mjs', import.meta.url).pathname, '--check'], { stdio: 'inherit' }).status) process.exit(1)
 const t0 = Date.now(), failed = []
 let checks = 0
 // A server on a free port, with a live shell for the suite that needs one.

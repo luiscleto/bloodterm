@@ -1,8 +1,9 @@
 # Changes
 
-## Next
+## 0.3.6
 
 - The cursor blinks by default, and starts again when you come back to the terminal. `cursorBlink: false` keeps it still.
+- A tenth less to download, and one script instead of 21. The files in `web/` keep their names and are built from `src/` now. If you import another one than `terminal.js`, `preload.js`, `theme.js` or `themes.js`, it is gone.
 
 ## 0.3.5
 

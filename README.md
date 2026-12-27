@@ -9,10 +9,10 @@ A touch-first web terminal, its core written in [Blood](https://github.com/anoma
 ## Use it in a page
 
 ```sh
-npm install github:luiscleto/bloodterm#v0.3.5
+npm install github:luiscleto/bloodterm#v0.3.6
 ```
 
-Without npm, take `bloodterm-0.3.5.tgz` from the [release](https://github.com/luiscleto/bloodterm/releases) and serve its `web/` folder. Nothing has to be built.
+Without npm, take `bloodterm-0.3.6.tgz` from the [release](https://github.com/luiscleto/bloodterm/releases) and serve its `web/` folder. Nothing has to be built.
 
 ```js
 import { openTerminal } from 'bloodterm'      // or './web/terminal.js'
@@ -32,7 +32,7 @@ socket.onmessage = (e) => term.write(new Uint8Array(e.data))
 - If `bloodterm.wasm` isn't beside the scripts, pass its address as `wasm`. Serve it as `application/wasm`.
 - A content security policy has to allow `'wasm-unsafe-eval'` in `script-src`.
 - WebGPU needs `https` or `localhost`. Anywhere else, page text is used. With page text, very quick swipes can briefly show an empty band.
-- The download, compressed: 312 KB for the module, 51 KB for scripts and styles, 4 KB for the extra themes. The font is 84 KB for Latin (regular, bold and italic), and more only when a character needs it.
+- The download, compressed: 302 KB for the module, 31 KB for scripts and styles, 4 KB for the extra themes. With Brotli instead of gzip, the module is 247 KB. The font is 84 KB for Latin (regular, bold and italic), and more only when a character needs it.
 
 This is an early version. It works in Chrome, Safari and Firefox.
 
@@ -41,7 +41,7 @@ This is an early version. It works in Chrome, Safari and Firefox.
 The core has no page in it: output in, text, colours, links and selection out. Needs Blood 0.0.25.
 
 ```sh
-blood pkg add github:luiscleto/bloodterm@v0.3.5 --path term --name bloodterm
+blood pkg add github:luiscleto/bloodterm@v0.3.6 --path term --name bloodterm
 ```
 
 ```blood
@@ -71,7 +71,7 @@ node demo/serve.mjs --shell    # also bash in a new, empty folder, for this comp
 
 ## Options and functions
 
-[`web/options.js`](web/options.js) lists every option with its default, and [`web/terminal.d.ts`](web/terminal.d.ts) every function. `setOptions` changes options later (all except `cols`, `rows`, `history`, `painter`, `words` and `wasm`).
+[`src/options.js`](src/options.js) lists every option with its default, and [`web/terminal.d.ts`](web/terminal.d.ts) every function. `setOptions` changes options later (all except `cols`, `rows`, `history`, `painter`, `words` and `wasm`).
 
 ```js
 import { THEMES } from 'bloodterm/themes.js'
@@ -97,7 +97,7 @@ The core: Blood's own terminal engine, `vt`, and about 1,900 lines around it for
 
 ![The program talks to your code, your code to terminal.js, and that to the core in Blood and to one of two painters](docs/parts.svg)
 
-The core in `term/` wraps Blood's terminal engine, `vt`, and decides everything that needs no page: what the text is, which rows changed, what a key means. The page's side in `web/` has the screen, the fingers and the browser. `web/core.js` is the only file that talks to the core, through `exports/`. `term/engine.blood` is the only one that reads the engine's own storage.
+The core in `term/` wraps Blood's terminal engine, `vt`, and decides everything that needs no page: what the text is, which rows changed, what a key means. The page's side in `src/` has the screen, the fingers and the browser. `src/core.js` is the only file that talks to the core, through `exports/`. `term/engine.blood` is the only one that reads the engine's own storage.
 
 The browser scrolls, not we. That is why a swipe feels right. It also means that only the rows in view exist, so selecting has to be our own: a browser forgets a selection whose rows have left the page.
 
