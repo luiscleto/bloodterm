@@ -130,7 +130,7 @@ export async function openTerminal(host, options = {}) {
     const ms = performance.now() - now
     stats.draws++; stats.drawMs += ms; stats.worstMs = Math.max(stats.worstMs, ms)
   }
-  const took = () => { t.links.wrote(); t.finder.changed(); flush(); t.reader.wrote() }, incoming = output(core.write, took)
+  const took = () => { t.links.wrote(); t.finder.changed(); flush(); t.reader.wrote(); t.overlay.wrote() }, incoming = output(core.write, took)
   // Hands on what the core has to say, and whether the user or the terminal says it. Every call that
   // can change something is followed by this.
   const flush = (from = 'terminal') => {

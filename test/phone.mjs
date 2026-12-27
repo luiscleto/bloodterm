@@ -42,7 +42,11 @@ export default async ({ open, ok, draw }) => {
   ok('the text in view stays', larger.text.replace(/\s/g, '').includes(before[1].slice(0, 12).replace(/\s/g, '')), [before, larger.text])
   ok('the program hears only of the last size', larger.sizes.length === 1 && larger.sizes[0] === larger.cols, larger.sizes)
   await p.pinch(middleOf, 150, 100); ok('and smaller again', await run('return term.size.cols') === before[0])
-  await run('term.toLatest()')
+  await run('term.toLatest()'); await still()
+  let away
+  await p.pinch(middleOf, 100, 150, async () => { await run('await term.debug.drawNow()'); away = await run('const e = term.debug.pane; return e.scrollHeight - e.scrollTop - e.clientHeight') })
+  ok('at the end it stays there while they move', away < 2, away)
+  await p.pinch(middleOf, 150, 100)
 
   // Search in a narrow terminal
   await button('Find'); await p.type('took'); await soon(`document.querySelector('.bt-find output').value`)

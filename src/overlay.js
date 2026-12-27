@@ -15,7 +15,7 @@ export function overlay(t) {
   const { o, core, layout } = t, { over, stage } = t.el
   const picks = [0, 1, 2].map(() => make('div', 'bt-pick', over)), cursor = make('div', 'bt-cursor', over, { 'aria-hidden': 'true' })
   const tail = trail({ make, stage }), resting = t.timer(), turning = t.timer(), calm = matchMedia('(prefers-reduced-motion: reduce)'), marks = []
-  let activeAt = performance.now(), cursorAt = '', cursorLook = ''
+  let activeAt = performance.now(), wroteAt = activeAt, cursorAt = '', cursorLook = ''
 
   // The corners that are the shape's own, and not where two boxes meet, are round.
   const corners = (list) => {
@@ -85,8 +85,8 @@ export function overlay(t) {
     t.typing.moveTo(p.x - x, p.y - y)
   }
 
-  // Text that is selected or searched stays, to be read.
-  const textBlinks = (s) => o.blinkText && !calm.matches && !s.hasPick && !t.finder.any && performance.now() - activeAt < BLINKS
+  // Text that is selected or searched stays, to be read. Else it blinks for as long as the cursor, or after new output.
+  const textBlinks = (s) => o.blinkText && !calm.matches && !s.hasPick && !t.finder.any && performance.now() - Math.max(activeAt, wroteAt) < BLINKS
 
   return {
     boxes,
@@ -94,6 +94,7 @@ export function overlay(t) {
     hidesText: (s) => textBlinks(s) && (performance.now() - activeAt) % (2 * BLINK_HALF) >= BLINK_HALF,
     // Some is in view: schedule the next redraw when it switches between visible and hidden.
     blinkOn(s) { if (textBlinks(s)) turning.set(t.schedule, BLINK_HALF - (performance.now() - activeAt) % BLINK_HALF + 1) },
+    wrote() { wroteAt = performance.now() },
     // Somebody typed or came back. The cursor is seen at once, and blinks anew.
     active() { activeAt = performance.now(); for (const a of cursor.getAnimations()) a.currentTime = 0 },
     // `x` and `y` are how far the pane is scrolled.

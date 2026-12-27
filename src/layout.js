@@ -103,8 +103,10 @@ export function layout(t) {
       // Where less is left than before, the browser moves the view by itself: that is no finger either.
       const still = l.touching && pane.scrollTop === lastTop
       fill(s)
-      if (l.follow && !l.touching) { const y = pane.scrollHeight - l.seen.height; if (Math.abs(pane.scrollTop - y) > 0.5) pane.scrollTop = y }
-      if (still || (l.follow && !l.touching)) lastTop = pane.scrollTop
+      // A finger may be about to scroll, but not while two of them change the size.
+      const ends = l.follow && (!l.touching || held)
+      if (ends) { const y = pane.scrollHeight - l.seen.height; if (Math.abs(pane.scrollTop - y) > 0.5) pane.scrollTop = y }
+      if (still || ends) lastTop = pane.scrollTop
     },
 
     // ---- Moving
