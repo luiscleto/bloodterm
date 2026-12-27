@@ -58,7 +58,10 @@ export default async ({ open, ok, live, base, draw, browser }) => {
     await p.prefix('%'); ok('tmux splits by its own keys', await soon(async () => (await p.panes()).length === 2))
     await p.line('echo right-$((6*7))'); ok('and one types into the new pane', await p.sees('right-42'))
     const [left] = await p.panes()
-    await p.click([left.x, left.y]); ok('a click goes to another pane', await soon(async () => tm('display', '-p', '#{pane_id}') === '%0') && await soon(async () => (await p.panes())[1].quiet))
+    await p.click([left.x, left.y])
+    // WebKit's window never has the focus here, so nothing hears of it.
+    if (p.lacks.includes('focus')) await p.run(`document.activeElement.dispatchEvent(new FocusEvent('focus'))`)
+    ok('a click goes to another pane', await soon(async () => tm('display', '-p', '#{pane_id}') === '%0') && await soon(async () => (await p.panes())[1].quiet))
     const much = `x'; "$(date)" #{pane_id} é日👩‍💻 \\ ~ ${'0123456789'.repeat(400)}`
     await p.line('clear; echo go-$((1+1)); cat > said'); await p.sees('go-2'); await p.run(`term.paste(${JSON.stringify(`${much}\nsecond ; kill-server`)})`); await p.key('Enter'); await p.key('d', CTRL)
     await p.line('clear; md5sum < said')
@@ -202,8 +205,9 @@ export default async ({ open, ok, live, base, draw, browser }) => {
     let listening = true
     try {
       const p = await open('/test/page.html', { width: 900, height: 600 })
-      let joined = false, late = '', said = '', order = Promise.resolve()
-      const send = (b) => { order = order.then(() => p.run(`term.write(Uint8Array.from(atob('${Buffer.from(b).toString('base64')}'), (c) => c.charCodeAt(0)))`)).catch(() => {}); return order }
+      let joined = false, late = '', said = '', order = Promise.resolve(), more = []
+      // What has come meanwhile goes together, as one call to the page takes a while.
+      const send = (b) => { more.push(b); order = order.then(() => more.length && p.run(`term.write(Uint8Array.from(atob('${Buffer.concat(more.splice(0)).toString('base64')}'), (c) => c.charCodeAt(0)))`)).catch(() => {}); return order }
       shell.stdout.on('data', (b) => { kept.write(b); if (joined) send(b) })
       const hear = (payload) => { said += payload; shell.stdin.write(late + (draw === 'gpu' ? payload.replace('-L -F -N -E 0', '-Q') : payload)); late = '' }
       void (async () => { for (; listening; await sleep(20)) (await p.run('return window.words?.splice(0) ?? []').catch(() => [])).forEach(hear) })()
