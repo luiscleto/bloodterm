@@ -48,3 +48,15 @@ The diagrams come from `docs/*.mmd`; `docs/render.mjs` says how.
 | Colours and themes | `src/theme.js`, `themes.js`, `terminal.css` |
 | How the engine stores rows, links, pictures | `term/engine.blood` |
 | What the core and the page tell each other | `exports/exports.blood` and `src/core.js`, always both |
+
+## Waiting for Blood
+
+What we do only because Blood doesn't yet. Go through it with every new Blood version. The place in the code has a comment that starts with "Until Blood".
+
+| What we do | Where | Can go when |
+|---|---|---|
+| Add Sixel to the answer about what the terminal can do | `term/term.blood` | [#8971](https://github.com/anomalyco/blood/issues/8971) is fixed |
+| Take titles sent with `ESC k` out of the output | `term/term.blood` | [#8972](https://github.com/anomalyco/blood/issues/8972) is fixed |
+| Give the engine more room for old rows when the terminal gets wider | `term/engine.blood` | it sets the room by the width of now; not reported |
+| Look past prompt marks on rows that were erased | `term/find.blood` | erasing the screen removes its marks; not reported |
+| Carry 28 KB of code for unpacking compressed old rows, which we never make | `web/bloodterm.wasm` | the engine can be built without it; not reported |

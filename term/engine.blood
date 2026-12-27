@@ -70,7 +70,8 @@ pub fn Term.evicted(s: Term) -> u64 { s.t.primary.evicted_rows }
 pub fn Term.has_events(s: Term) -> bool { s.t.sink.events.len() > 0 }
 
 pub fn Term.fit_grid(mut s: Term, rows: u64, cols: u64) {
-    // The engine sets its room for old rows by the first width only: a wider terminal would keep fewer.
+    // Until Blood does it: the engine sets its room for old rows by the first width only, so a wider
+    // terminal would keep fewer.
     // Room is never taken back, so that turning a phone and turning it back loses nothing.
     if s.lines > 0 {
         s.t.primary.max_bytes = std.num.max(s.t.primary.max_bytes, vt.default_scrollback_bytes(rows, cols, s.lines))

@@ -131,8 +131,9 @@ pub fn Term.found_from(s: Term, place: u64) -> u64 {
     lo
 }
 
-/// The marks a shell set (OSC 133), from the top down. Erasing the screen leaves the engine's marks
-/// behind. A shell writes downwards, so one that lies below a newer one is such a leftover.
+/// The marks a shell set (OSC 133), from the top down. Until Blood removes them: erasing the screen
+/// leaves the engine's marks behind. A shell writes downwards, so one that lies below a newer one is
+/// such a leftover.
 priv struct Marks { i: u64, newest: u64 }
 priv fn Marks.next(mut m: Marks, s: Term) -> Option<(u64, vt.PromptMark)> {
     while s.t.prompt_mark_at(m.i) is .Some(mark) {
