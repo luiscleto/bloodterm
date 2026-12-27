@@ -13,6 +13,7 @@ const link = (uri, text) => `\x1b]8;;${uri}\x1b\\${text}\x1b]8;;\x1b\\`
 const LEAVE = '\x1b[?1000l\x1b[?1006l\x1b[?1049l\x1b[?25h\x1b[0m'
 const REPO = 'https://github.com/luiscleto/bloodterm'
 // What the buttons offer first, in this order, until it was tried.
+const boxed = (text, n) => `┌${'─'.repeat(n + 2)}┐\n${text.match(new RegExp(`.{1,${n}}`, 'g')).map((part) => `│ ${part.padEnd(n)} │\n`).join('')}└${'─'.repeat(n + 2)}┘\n`
 const TOUR = ['help', 'mines', 'theme', 'rain', 'pictures', 'cat touch.txt', 'emoji', 'nvim', 'top', 'bench', 'build', 'colors', 'links', 'tail -f log.txt', 'less log.txt']
 
 class Failure extends Error { constructor(text, code = 1) { super(text); this.code = code } }
@@ -124,7 +125,7 @@ export function shell(term, host) {
     },
     copy(args, before) { const text = args.join(' ') || (before ?? '').trimEnd(); if (!text) fail('what to copy?'); return `\x1b]52;c;${btoa(String.fromCharCode(...new TextEncoder().encode(text.slice(0, 50000))))}\x07Sent to your clipboard.\n` },
     colors: colours, emoji, pictures,
-    links: () => `A program's own: ${link(REPO, 'where this lives')}\nOne in the text: https://cleto.dev/bloodsweeper/\nOne of this page: src/main.blood:12:3\n${grey('Tap one, or point at it.')}\n`,
+    links: () => `A program's own: ${link(REPO, 'where this lives')}\nOne in the text: https://cleto.dev/bloodsweeper/\nOne of this page: src/main.blood:12:3\nOne that a program broke, in a box:\n${boxed('https://github.com/luiscleto/bloodterm/blob/master/CHANGELOG.md', 30)}${grey('Tap one, or point at it.')}\n`,
     keys: () => (end) => { term.write(grey('Shows what each key sends. Ctrl+C ends it.\r\n')); return { inline: true, hints: () => [['stop', '\x03']], input: (data) => term.write(`${JSON.stringify(data).slice(1, -1).replace(/\\u001b/g, 'ESC ')}\r\n`) } },
     mines: () => (end) => mines(term, end), rain: () => (end) => rain(term, end),
     top: () => (end) => {
@@ -165,7 +166,7 @@ export function shell(term, host) {
   COMMANDS.colours = COMMANDS.colors
   const ABOUT = {
     mines: 'a minefield to tap on', rain: 'blood, running down; tap it', theme: '43 themes to tap through', nvim: 'a recorded Neovim session', top: 'a busy full screen',
-    pictures: 'Kitty and Sixel pictures', emoji: 'wide characters and emoji', colors: 'colours, lines and styles', links: 'three kinds of links', build: 'progress, a bell and a failure', bench: 'how fast it reads', painter: 'WebGPU or page text', copy: 'puts words into your clipboard', keys: 'shows what keys send',
+    pictures: 'Kitty and Sixel pictures', emoji: 'wide characters and emoji', colors: 'colours, lines and styles', links: 'kinds of links', build: 'progress, a bell and a failure', bench: 'how fast it reads', painter: 'WebGPU or page text', copy: 'puts words into your clipboard', keys: 'shows what keys send',
   }
   const GROUPS = [['Play', ['mines', 'rain', 'theme', 'nvim', 'top']], ['Look', ['pictures', 'emoji', 'colors', 'links', 'build', 'bench', 'painter', 'copy', 'keys']]]
   const FILE_NAMES = ['ls', 'cat', 'less', 'cd', 'pwd', 'grep', 'head', 'tail', 'sort', 'wc', 'echo', 'mkdir', 'rm', 'history', 'clear']

@@ -36,7 +36,7 @@ export const colours = () => {
   s += '\r\n\r\n'
   for (let y = 0; y < 4; y++) { for (let x = 0; x < 38; x++) s += `\x1b[48;2;${x * 6};${y * 60};${255 - x * 6}m\x1b[38;2;${255 - x * 6};255;${x * 6}m▀`; s += '\x1b[0m\r\n' }
   s += '\r\n\x1b[1mbold\x1b[0m \x1b[2mdim\x1b[0m \x1b[3mitalic\x1b[0m \x1b[1;3mboth\x1b[0m \x1b[7mreverse\x1b[0m \x1b[9mstruck\x1b[0m \x1b[53mover\x1b[0m\r\n'
-  s += '\x1b[4msingle\x1b[0m \x1b[21mdouble\x1b[0m \x1b[4:3;58;5;203mcurly\x1b[0m \x1b[4:4mdotted\x1b[0m \x1b[4:5mdashed\x1b[0m\r\n\r\n'
+  s += '\x1b[4msingle\x1b[0m \x1b[21mdouble\x1b[0m \x1b[4:3;58;5;203mcurly\x1b[0m \x1b[4:4mdotted\x1b[0m \x1b[4:5mdashed\x1b[0m \x1b[5mblinks\x1b[0m\r\n\r\n'
   s += '┌──────────┬─────┐\r\n│ \x1b[32mlines\x1b[0m    │  ok │\r\n├──────────┼─────┤\r\n│ ╔══╗ ╭─╮ │ ░▒▓ │\r\n│ ╚══╝ ╰─╯ │ ▖▚▟ │\r\n└──────────┴─────┘\r\n'
   return s
 }
