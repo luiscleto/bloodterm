@@ -69,18 +69,18 @@ const server = createServer((req, res) => answer(req, res).catch(() => res.destr
 // Only large pieces are compressed, above all the screen for a page that joins.
 const shells = new Map(), sockets = new WebSocketServer({ noServer: true, maxPayload: 16 << 20, perMessageDeflate: { threshold: 8192, serverNoContextTakeover: true } })
 const visit = async (ws, asked) => {
-  const name = asked.get('name'), size = [asked.get('cols'), asked.get('rows')]
+  const name = asked.get('name'), view = asked.get('view')
   ws.alive = true
   ws.on('message', () => { ws.alive = true })
   ws.on('error', () => {}) // ws closes it by itself
   if (!shells.has(name)) {
     if (!asked.has('start')) return ws.close(4000, 'The shell has ended.')
     if (shells.size >= MOST_SHELLS) return ws.close(4000, 'Too many shells are open.')
-    shells.set(name, openShell(size, () => shells.delete(name)))
+    shells.set(name, openShell(view, () => shells.delete(name)))
   }
   let shell
   try { shell = await shells.get(name) } catch (e) { console.error(e); shells.delete(name); return ws.close(4000, 'No shell could be opened.') }
-  shell.join(ws, size)
+  shell.join(ws, view)
 }
 server.on('upgrade', (req, socket, head) => {
   socket.on('error', () => {})
@@ -94,7 +94,7 @@ setInterval(() => {
   for (const ws of sockets.clients) {
     if (!ws.alive) ws.terminate()
     ws.alive = false
-    ws.send('beat')
+    ws.send('{}')
   }
 }, BEAT)
 server.listen(PORT, HOST, () => console.log(`Ready: ${origin}`))

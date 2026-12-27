@@ -8,12 +8,18 @@ const name = location.hash.slice(1)
 let socket, joined = false, ended = false, sizeIsOurs = true, heard = 0, pause = FIRST_PAUSE, timer
 
 const send = (data) => { if (joined && socket.readyState === WebSocket.OPEN) socket.send(data) }
-const askSize = ({ cols, rows }) => send(`size ${cols} ${rows}`)
+// What fits here, and what programs may ask about: a cell's size in dots of the screen, and the
+// colours. Whoever adds `term.setTheme` calls `tellView` after it.
+const view = () => {
+  const { width, height } = term.cell, { ink, base, cursor, ansi } = term.theme
+  return { ...term.fits, cell: { width: width * devicePixelRatio, height: height * devicePixelRatio }, theme: { ink, base, cursor, ansi } }
+}
+const tellView = () => { if (joined) send(JSON.stringify({ view: view() })) }
 
 export const term = await openTerminal($('term'), {
   // The server decides the size, as several pages can show the same shell.
   autofit: false,
-  onFit: (size) => { if (sizeIsOurs) askSize(size) },
+  onFit: () => { if (sizeIsOurs) tellView() },
   // The server also answers programs, with or without a page.
   onData: (bytes, from) => { if (from === 'user') send(bytes) },
   onTitle: (title) => { document.title = title || 'Shell' },
@@ -25,19 +31,20 @@ function connect(start) {
   socket?.close()
   joined = ended = false
   heard = Date.now()
-  const { cols, rows } = term.fits, asked = new URLSearchParams({ name, cols, rows, ...(start && { start }) })
+  const asked = new URLSearchParams({ name, view: JSON.stringify(view()), ...(start && { start }) })
   const mine = socket = new WebSocket(`${location.origin.replace('http', 'ws')}/shell?${asked}`)
   mine.binaryType = 'arraybuffer'
   // One message after the other, each when the terminal is done with those before.
   let turn = Promise.resolve(), done = 0
-  const tell = () => { mine.send(`done ${done}`); done = 0 }
+  const tell = () => { mine.send(JSON.stringify({ done })); done = 0 }
   const take = async (data) => {
     if (mine !== socket) return
-    if (data === 'beat') return tell()
     if (typeof data === 'string') {
-      const [, cols, rows, whose] = data.split(' ')
-      sizeIsOurs = whose === 'yours'
-      return term.resize(Number(cols), Number(rows))
+      const { cols, rows, yours } = JSON.parse(data)
+      // Without a size it is the server's beat, which wants an answer.
+      if (!cols) return tell()
+      sizeIsOurs = yours
+      return term.resize(cols, rows)
     }
     const bytes = new Uint8Array(data)
     // The first bytes are the screen as it is, the others what the shell prints from then on.
@@ -47,7 +54,7 @@ function connect(start) {
       joined = true
       pause = FIRST_PAUSE
       $('note').textContent = ''
-      if (sizeIsOurs) askSize(term.fits)
+      if (sizeIsOurs) tellView()
     }
     while (term.waiting && mine === socket) await sleep(5)
     done += bytes.length
@@ -81,7 +88,7 @@ document.addEventListener('visibilitychange', look)
 addEventListener('online', look)
 addEventListener('hashchange', () => location.reload())
 // The page used last decides the size.
-for (const kind of ['focus', 'pointerdown', 'keydown']) addEventListener(kind, () => { if (!sizeIsOurs) askSize(term.fits) }, true)
+for (const kind of ['focus', 'pointerdown', 'keydown']) addEventListener(kind, () => { if (!sizeIsOurs) tellView() }, true)
 
 $('again').onclick = () => { $('again').hidden = true; connect(true); term.focus() }
 for (const b of document.querySelectorAll('nav button')) {
@@ -90,6 +97,6 @@ for (const b of document.querySelectorAll('nav button')) {
   b.onclick = () => { if (b.dataset.key) term.key(b.dataset.key); else term.holdModifiers(term.modifiers ^ 4) }
 }
 // Safari lays its keyboard over the page instead of making it smaller.
-const { visualViewport: view } = window
-view.addEventListener('resize', () => { if (view.scale === 1) { document.querySelector('main').style.height = view.height < innerHeight - 1 ? `${view.height}px` : ''; scrollTo(0, 0) } })
+const { visualViewport: seen } = window
+seen.addEventListener('resize', () => { if (seen.scale === 1) { document.querySelector('main').style.height = seen.height < innerHeight - 1 ? `${seen.height}px` : ''; scrollTo(0, 0) } })
 if (matchMedia('(hover: hover) and (pointer: fine)').matches) term.focus()

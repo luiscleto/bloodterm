@@ -390,7 +390,8 @@ priv fn Term.extra(mut s: Term, x: vt.OscExtEvent) {
 pub fn Term.theme(mut s: Term, c: [u32]) {
     // Text, background and cursor, then the sixteen colours of programs.
     if c.len() < 19 { return }
-    let p = vt.Palette.default_dark()
+    // What a program has changed stays as it is.
+    let p = s.t.palette.clone()
     p.base_fg = rgb(c[0])
     p.base_bg = rgb(c[1])
     p.base_cursor = rgb(c[2])
