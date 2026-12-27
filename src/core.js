@@ -3,7 +3,7 @@
 //
 // Lists and texts are decoded or copied, except where a comment says that a result is valid only
 // until the next call: that one is a view into the module's memory, which the next call overwrites.
-const INTERFACE = 2
+const INTERFACE = 5
 
 // What `state()` returns, in the order of Term.state in term/term.blood.
 const STATE = [
@@ -95,6 +95,8 @@ export async function openCore({ cols, rows, history, wasm }) {
   const findText = (text, matchCase, wholeWord) => giveText(text, (at, n) => e.bt_find(h, at, n, (matchCase ? 1 : 0) | (wholeWord ? 2 : 0))) >>> 0
   const pick = (how, place = 0, col = 0) => e.bt_pick(h, how, place, col) >>> 0
   const exported = (how) => (lines = 0xffffffff) => takeText((at, n) => e.bt_export(h, how, lines, at, n))
+  // To people a piece of a picture is a space, not a sign that no font has.
+  const readable = (how) => (lines) => exported(how)(lines).replace(/\u{10eeee}\p{M}*/gu, ' ')
   const state = {}
   const readState = () => {
     const at = outward.atLeast(STATE.length * 4)
@@ -113,6 +115,7 @@ export async function openCore({ cols, rows, history, wasm }) {
     write: (b, from = 0) => give(b.subarray(from, from + PART), (at, n) => e.bt_write(h, at, n)) >>> 0,
     // Returns where the row at `place` is now.
     resize: (cols, rows, place) => { const low = e.bt_resize(h, cols, rows, place); readState(); return full(low) },
+    clear: () => e.bt_clear(h),
     // Text, background, cursor, and the sixteen colours of programs.
     theme(colors) { const at = inward.atLeast(colors.length * 4); numbers(at, colors.length).set(colors); e.bt_theme(h, at, colors.length) },
     // The cursor until a program chooses one, by its DECSCUSR number.
@@ -126,6 +129,7 @@ export async function openCore({ cols, rows, history, wasm }) {
     joins: (words, signs) => e.bt_joins(h, (words ? 1 : 0) | (signs ? 2 : 0)),
     allowPictures: (on) => e.bt_allow_pictures(h, on ? 1 : 0),
     allowCopies: (on) => e.bt_allow_copies(h, on ? 1 : 0),
+    showsTmux: (on) => e.bt_shows_tmux(h, on ? 1 : 0),
 
     // One object, filled again by each call.
     state: readState,
@@ -144,6 +148,15 @@ export async function openCore({ cols, rows, history, wasm }) {
       return all
     },
     line: (place) => takeText((at, n) => e.bt_line(h, place, at, n)),
+    // A row for the host, or null. `columns` has the column of each unit of the text, and at the end the one after it.
+    row(place) {
+      const b = take((at, n) => e.bt_row(h, place, at, n)).slice(), v = view(b), n = (i) => v.getUint32(i * 4, true)
+      if (!b.length) return null
+      const text = decoder.decode(b.subarray(12 + n(2) * 4)), columns = []
+      let i = 3
+      for (const c of text) { for (let k = 0; k < c.length; k++) columns.push(n(i)); i++ }
+      return { text, columns: [...columns, n(1)], wrapped: !!n(0) }
+    },
     // Cells for the graphics card, in a grid of `slots` rows, and which of these changed. Valid until the next call.
     paint(place, count, slots, cols) {
       const size = slots * cols * CELL * 4
@@ -268,12 +281,12 @@ export async function openCore({ cols, rows, history, wasm }) {
       const b = take((at, size) => e.bt_image(h, id, n, at, size)), head = n ? 9 : 6
       if (b.length < head * 4) return null
       const v = view(b), k = Array.from({ length: head }, (_, i) => v.getUint32(i * 4, true)), data = b.slice(head * 4)
-      const root = { format: ['', 'rgb', 'rgba', 'png'][k[0]], w: k[1], h: k[2], data }
+      const root = { format: ['', 'rgb', 'rgba', 'png', 'jpeg', 'gif', 'webp'][k[0]], w: k[1], h: k[2], data }
       return n ? { ...root, x: k[3], y: k[4], ms: k[5], base: k[6], color: k[7], replaces: !!k[8] } : { ...root, count: k[3], ms: k[4], moves: k[5] === 2 }
     },
 
     // ---- Everything as text, as output that draws it again, or as a page
-    text: exported(0), output: exported(1), html: exported(2), pickedHtml: () => exported(3)(0),
+    text: readable(0), output: exported(1), html: readable(2), pickedHtml: () => readable(3)(0),
     // All of it as output that draws it again, for `restore`.
     save: (lines = 0xffffffff) => take((at, n) => e.bt_save(h, lines, at, n)).slice(),
     // False if `b` isn't what `save` gave.

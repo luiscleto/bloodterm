@@ -35,9 +35,10 @@ export function output(take, took) {
     queue.delete(work)
     try {
       do {
-        const n = take(parts[0], done)
+        const { bytes, then } = parts[0], n = take(bytes, done)
         waiting -= n; done += n
-        if (done >= parts[0].length) { parts.shift(); done = 0 }
+        // Never before `add` has returned: hosts count what they wrote after they wrote it.
+        if (done >= bytes.length) { parts.shift(); done = 0; if (then) queueMicrotask(then) }
       } while (parts.length && performance.now() < until)
     } catch (e) { end(); throw e } // The core has ended, and nothing will take the rest.
     if (parts.length) { queue.add(work); ask() }
@@ -45,8 +46,8 @@ export function output(take, took) {
   }
   return {
     get waiting() { return waiting },
-    // Works at once if nothing waits.
-    add(bytes) { parts.push(bytes); waiting += bytes.length; if (!queue.has(work)) work(performance.now() + MOST) },
+    // Works at once if nothing waits. `then` is called once these bytes are done.
+    add(bytes, then) { parts.push({ bytes, then }); waiting += bytes.length; if (!queue.has(work)) work(performance.now() + MOST) },
     // Works through all that waits, however long that takes.
     finish() { if (parts.length) work(Infinity) },
     end,

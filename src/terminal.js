@@ -95,11 +95,13 @@ export async function openTerminal(host, options = {}) {
     if (image !== backdrop) frame.style.backgroundImage = backdrop = image
   }
   // Tells the host what changed since the last draw, so at most once for each picture.
-  let picked = '', following = true
-  const tell = (s) => {
+  let picked = '', following = true, topmost = 0
+  const tell = (s, range) => {
     const now = s.hasPick ? [s.fromPlace, s.fromCol, s.toPlace, s.toCol, s.pickIsBlock].join() : ''
     if (now !== picked) { picked = now; o.onSelection?.(!!now) }
     if (t.layout.follow !== following) { following = t.layout.follow; o.onFollowing?.(following) }
+    const top = t.layout.follow ? s.dropped + s.kept - s.rows : range.top + (range.offset > 0.01 ? 1 : 0)
+    if (top !== topmost) { topmost = top; o.onScroll?.(top - s.dropped) }
   }
   const draw = () => {
     if (life.closed || !t.painter || !t.layout.seen.height) return
@@ -124,7 +126,7 @@ export async function openTerminal(host, options = {}) {
     latest.hidden = t.layout.follow || !!s.alt
     t.select.draw(s, x, y)
     t.reader.drawn()
-    tell(s)
+    tell(s, range)
     const ms = performance.now() - now
     stats.draws++; stats.drawMs += ms; stats.worstMs = Math.max(stats.worstMs, ms)
   }
@@ -213,9 +215,9 @@ export async function openTerminal(host, options = {}) {
     if (has(...MEASURED)) remeasure(); else if (has('autofit')) t.layout.refit(); else schedule()
   }
 
-  const write = t.write = (b) => {
+  const write = t.write = (b, done) => {
     const bytes = typeof b === 'string' ? encoder.encode(b) : b
-    if (!life.closed && bytes.length) incoming.add(bytes)
+    if (!life.closed && (bytes.length || done)) incoming.add(bytes, done)
   }
   const toPrompt = (below) => { const place = core.prompt(t.layout.topPlace(), below); if (place === null) return false; t.layout.goTo(place); return true }
   const { layout: l, typing: keys, select: picks, finder: found } = t
@@ -228,12 +230,28 @@ export async function openTerminal(host, options = {}) {
     get cell() { return { width: l.cell.w, height: l.cell.h } },
     resize: l.resize, refit: l.refit,
 
+    // The host counts rows from the oldest that is kept. Rows may have gone since the view was drawn.
+    get state() {
+      const s = core.state(), spot = (place, col) => ({ row: place - s.dropped, col })
+      return {
+        rows: s.kept, top: l.follow ? s.kept - s.rows : Math.max(0, Math.min(s.kept - s.rows, l.topPlace() - s.dropped)), cursor: spot(s.cursorPlace, s.cursorCol), fullScreen: !!s.alt,
+        selected: s.hasPick ? { from: spot(s.fromPlace, s.fromCol), to: spot(s.toPlace, s.toCol) } : null,
+      }
+    },
+    row(n) { const s = core.state(); return n >= 0 && n < s.kept ? core.row(s.dropped + n) : null },
+    clear() { core.clear(); took(); l.toLatest() },
+
     focus: keys.focus,
     key(name, held = 0) { keys.press(name, held | keys.modifiers); keys.hold(0) },
     type: keys.send, paste: keys.paste,
     holdModifiers: keys.hold, get modifiers() { return keys.modifiers },
 
     selection: core.picked, selectionHtml: core.pickedHtml,
+    select(from, to) {
+      const { dropped } = core.state(), spot = ({ row, col }) => ({ place: dropped + row, col })
+      core.pick.from(spot(from)); core.pick.to(spot(to))
+      picks.byTouch = false; schedule()
+    },
     selectAll: picks.all, clearSelection: picks.clear, copy: picks.copy,
     selectOutput(place = l.topPlace()) { const ok = core.pick.output(place); if (ok) picks.byTouch = false; schedule(); return ok },
 
@@ -241,6 +259,7 @@ export async function openTerminal(host, options = {}) {
 
     get following() { return l.follow }, toLatest: l.toLatest,
     scrollLines: (n) => l.goTo(l.topPlace() + n), scrollPages: (n) => l.goTo(l.topPlace() + n * Math.max(1, l.whole() - 1)),
+    toRow(n) { const s = core.state(); l.place(s); l.goTo(s.dropped + n) },
     toPrompt: (by) => toPrompt(by > 0),
 
     text: core.text, output: core.output, html: core.html,
@@ -255,7 +274,7 @@ export async function openTerminal(host, options = {}) {
     usePainter, get painter() { return t.painter?.name },
     close() {
       if (life.closed) return
-      life.end(); incoming.end(); sizes?.disconnect(); picks.endEdge(); t.pictures.close(); t.painter?.close(); core.close(); frame.remove()
+      life.end(); incoming.end(); sizes?.disconnect(); inner?.disconnect(); picks.endEdge(); t.pictures.close(); t.painter?.close(); core.close(); frame.remove()
     },
     // For tests and measuring; not part of the interface.
     debug: {
@@ -264,7 +283,7 @@ export async function openTerminal(host, options = {}) {
       async drawNow() { draw(); await t.painter.done() },
     },
   }
-  let sizes
+  let sizes, inner
   try {
     dark = matchMedia('(prefers-color-scheme: dark)')
     t.listen(dark, 'change', () => setTheme(o.theme))
@@ -273,6 +292,7 @@ export async function openTerminal(host, options = {}) {
     setJoins()
     core.allowPictures(o.pictures)
     core.allowCopies(o.programCopies)
+    core.showsTmux(!!o.onTmux)
     setCursor()
     // With whatever font there is. Listeners need sizes from the start.
     l.measure()
@@ -287,8 +307,10 @@ export async function openTerminal(host, options = {}) {
     if (!t.painter) paintWith(rowsPainter(t))
     sizes = new ResizeObserver(l.refit)
     sizes.observe(frame)
-    // It gets smaller by itself when a bar to scroll sideways comes, and larger when that goes.
-    sizes.observe(pane)
+    // It gets smaller by itself when a bar to scroll sideways comes, and larger when that goes. That is no
+    // reason to fit the columns and rows again: the host may have set them.
+    inner = new ResizeObserver(() => { l.measurePane(); schedule() })
+    inner.observe(pane)
     // When the page is zoomed, or moves to another screen.
     const watchDots = () => t.listen(matchMedia(`(resolution: ${devicePixelRatio}dppx)`), 'change', () => { remeasure(); watchDots() }, { once: true })
     watchDots()

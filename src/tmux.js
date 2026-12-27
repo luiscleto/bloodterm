@@ -29,13 +29,15 @@ const BEHIND = 5
 const GONE = 3000
 // If tmux doesn't name its session in so many ms, it has been running before this page came, see `hail`.
 const SOON = 300
+// How long tmux may take to answer for the first time.
+const NOBODY = 8000
 // The mark of windows that were zoomed here, because the screen is narrow.
 const OURS = '@bloodterm-zoomed'
 const LIST = `list-windows -F '#{window_id} #{window_active} #{pane_id} #{?${OURS},1,0} #{session_attached} #{window_layout} #{window_visible_layout} #{window_name}'`
 
 // What a host calls on its terminal goes to the pane in front.
 const TO_PANE = ['focus', 'key', 'type', 'paste', 'holdModifiers', 'modifiers', 'selection', 'selectionHtml', 'selectAll', 'clearSelection', 'copy', 'selectOutput',
-  'find', 'findNext', 'clearFind', 'openFind', 'closeFind', 'following', 'toLatest', 'scrollLines', 'scrollPages', 'toPrompt', 'text', 'output', 'html']
+  'state', 'row', 'select', 'toRow', 'clear', 'find', 'findNext', 'clearFind', 'openFind', 'closeFind', 'following', 'toLatest', 'scrollLines', 'scrollPages', 'toPrompt', 'text', 'output', 'html']
 // What only the pane in front tells the host.
 const FROM_FRONT = ['onFolder', 'onProgress', 'onMark', 'onFind', 'onSelection', 'onFollowing', 'onModifiers']
 
@@ -455,7 +457,12 @@ function tmuxView(host, own, o) {
     host.append(el)
   }
   dress()
-  joining.set(() => { if (!started) hail(([{ text }]) => { if (!started) { session = text.trim().split(' ')[1]; start(true); load() } }) }, SOON)
+  joining.set(() => {
+    if (started) return
+    hail(([{ text }]) => { if (!started) { session = text.trim().split(' ')[1]; start(true); load() } })
+    // Any file can say that it is tmux. Meanwhile nothing typed arrives anywhere.
+    joining.set(() => { if (!started) own.write('\x1b\\') }, NOBODY)
+  }, SOON)
   life.listen(matchMedia('(prefers-color-scheme: dark)'), 'change', dress)
   const sizes = new ResizeObserver(changed)
   sizes.observe(body)

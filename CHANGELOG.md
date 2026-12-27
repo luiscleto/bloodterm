@@ -1,5 +1,12 @@
 # Changes
 
+## 0.4.1
+
+- Security: in 0.4.0, a file shown in the terminal could stop all typing and put a button in focus that types `detach-client` into the shell. Please update. tmux's control mode is now ignored unless you use `bloodterm/tmux.js`, and the button is gone.
+- With `bloodterm/tmux.js`, the terminal comes back if tmux never answers.
+- `openHeadless` keeps track of `tmux -CC` only with `tmux: true`.
+- A terminal with more columns than fit keeps the size you gave it. In 0.4.0, its scroll bar made it fit itself again.
+
 ## 0.4.0
 
 - Published on npm (`npm install bloodterm`); Vite 6 and 7 need no extra configuration, and TypeScript accepts the CSS imports.
