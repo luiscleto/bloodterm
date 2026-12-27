@@ -36,8 +36,10 @@ export async function openShell(view, ended) {
   const show = (page, { cell, theme, ...size }) => {
     const cols = number(size.cols), rows = number(size.rows)
     last = page
-    // This fails if a page sends nonsense, or if the shell has let go of its terminal before it ends.
-    try { kept.setOptions({ cell, theme }); pty.resize(cols, rows) } catch { return }
+    // It fails if a page sends nonsense.
+    try { kept.setOptions({ cell, theme }) } catch (e) { console.error(e) }
+    // It fails if the shell has let go of its terminal, just before it ends.
+    try { pty.resize(cols, rows) } catch { return }
     kept.resize(cols, rows)
     for (const p of pages) p.send(JSON.stringify({ cols, rows, yours: p === last }))
   }

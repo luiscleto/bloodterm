@@ -66,7 +66,8 @@ pub fn Search.new() -> Search {
     Search { on: false, quiet: false, fresh: Hits.new(), from: 0, up: 0, down: 0, end: 0, alt: false, gone: 0, parts: Vec.new<Part>(), upwards: false, next: 0 }
 }
 
-/// Finds `needle` and returns how many matches there are. The places stay right while output arrives;
+/// Finds `needle` at once and returns how many matches there are, for programs in Blood; a page searches in
+/// pieces, see `seek`. The places stay right while output arrives;
 /// after a new size, or to see new output, the page finds again.
 pub fn Term.find(mut s: Term, needle: str, how: u32) -> u64 {
     s.forget_found()

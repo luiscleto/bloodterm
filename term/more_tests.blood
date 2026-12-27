@@ -114,6 +114,32 @@ test "a search ends when places mean other rows" {
     }
 }
 
+test "a reset ends a search, also where no row was dropped yet" {
+    for taken in [false, true] {
+        let s = Term.new(20, 5, 10000)
+        for i in 0..3000 { s.write("caf\u{e9} $i\r\n") }
+        s.seek(s.t.total_rows(), false)
+        let b = std.bytes.Bytes.new()
+        s.push_piece(mut b)
+        assert(b.len() > 0 && s.dropped() == 0)
+        let hits: [u32; 3] = [0, 0, 5]
+        if taken { s.take_found(hits, true) }
+        s.write("\x1bc")
+        if !taken { s.take_found(hits, true) }
+        b.clear()
+        s.push_piece(mut b)
+        assert(b.len() == 0 && s.found.len() == 0)
+    }
+}
+
+test "a search keeps no more matches than it may" {
+    let s = Term.new(100, 4, 2000)
+    for _ in 0..1100 { s.write("a".repeat(100)) }
+    s.seek(0, false)
+    while seek_on(mut s, "a") {}
+    assert(s.found.len() == MOST_FOUND)
+}
+
 test "a very long line is searched in parts, and what lies over their ends is found once" {
     let s = Term.new(100, 4, 2000)
     for _ in 0..10000 { s.write("needle+++++++") }

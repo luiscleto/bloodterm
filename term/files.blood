@@ -62,7 +62,7 @@ priv fn is_1337(b: [u8], at: u64) -> bool { at > 0 && b[at - 1] == 0x1b && b[at 
 /// Goes on in an OSC that is 1337 or may become it. Returns where in `b` the rest starts.
 pub fn Term.feed_files(mut s: Term, b: [u8], from: u64) -> u64 {
     let i = from
-    while i < b.len() && s.in_osc(OURS) is .Some(false) { s.t.feed(b[i..i + 1]); i += 1 }
+    while i < b.len() && b[i] != 0x1b && s.in_osc(OURS) is .Some(false) { s.t.feed(b[i..i + 1]); i += 1 }
     if i == b.len() || s.pictures().max_bytes == 0 || !(s.in_osc(OURS) is .Some(true)) { return i }
     let done = i
     while i < b.len() {
@@ -186,7 +186,7 @@ priv fn Term.show_file(mut s: Term, how: [u8], file: [u8]) {
     let fit = fit_in(w.to_u64(), h.to_u64(), wish.width.dots(cw, s.t.cols()), wish.height.dots(ch, s.t.rows()), wish.stretch, cw, ch, room)
 
     // One that a program started by Kitty's protocol and didn't end would swallow this one.
-    if s.t.kitty_has_pending() { s.t.feed("\x1b_Ga=d,d=!\x1b\\") }
+    if s.t.kitty_has_pending() { s.t.feed("\x1b_Ga=d,d=!,q=2\x1b\\") }
     let before = s.t.kitty_revision()
     s.t.feed("\x1b_Ga=T,f=100,q=2,C=1")
     if fit.own_cols { s.t.feed(",c=${fit.cols}") }

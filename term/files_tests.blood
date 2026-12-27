@@ -150,3 +150,34 @@ test "what is wrapped for tmux is unwrapped, however it is cut or saved" {
         assert screen_text(u) == "a     z||||||"
     }
 }
+
+test "a terminal that is being restored answers nothing" {
+    let s = sized()
+    s.restoring = true
+    s.write("\x1b]1337;ReportCellSize\x07\x1b]1337;Capabilities\x07")
+    assert(s.said.len() == 0)
+}
+
+priv fn sized_for(tmux: bool) -> Term { let s = sized(); s.shows_tmux = tmux; s }
+
+test "however output is cut or saved, what follows a lone escape or a string stays the same" {
+    // What comes, in two parts, and what the screen shows, whether the page shows tmux or not.
+    for (first, rest, shown) in [
+        ("\x1bP1000p\x1b", "Ptmux;one\x1b\\two", "onetwo"),
+        ("\x1bP1000p\x1b[3", "1mred", "red"),
+        ("\x1b", "]133\x1bktitle\x1b\\.", "."),
+        ("\x1bP\ntmux;hidden", " more\x1b\\shown", "shown"),
+        ("\x1bP\n1000p%begin 1 2 1", "\x1b\\shown", "shown"),
+    ] {
+        for tmux in [true, false] {
+            let (whole, cut, saved) = (sized_for(tmux), sized_for(tmux), sized_for(tmux))
+            whole.write("$first$rest")
+            cut.write(first)
+            assert(saved.restore(cut.save(100).view_of()))
+            assert(!saved.tmux.on || first.starts_with("\x1bP1000p"))
+            cut.write(rest)
+            saved.write(rest)
+            for s in [whole, cut, saved] { assert screen_text(s).replace("|", "") == shown }
+        }
+    }
+}

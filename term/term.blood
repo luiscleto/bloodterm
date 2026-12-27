@@ -101,6 +101,9 @@ pub fn Term.full_place(s: Term, low: u32) -> u64 {
     if behind > gone { 0 } else { gone - behind }
 }
 
+/// How many rows the main screen has had so far.
+priv fn Term.rows_ever(s: Term) -> u64 { s.evicted() + s.t.primary.pages.total_rows }
+
 /// The part of a place that the page gets.
 pub fn low(place: u64) -> u32 { (place & 0xffffffff).to_u32() }
 
@@ -170,7 +173,11 @@ fn Term.feed_part(mut s: Term, b: [u8]) {
         if s.tmux.on { at += s.take_tmux(b[at..b.len()]); continue }
         if s.wrapped.on { at += s.take_wrapped(b[at..b.len()]); continue }
         let n = s.wrapped.before(b[at..b.len()])
-        if s.shows_tmux { n = std.num.min(n, s.tmux.before(b[at..b.len()])) }
+        if s.shows_tmux {
+            let m = s.tmux.before(b[at..b.len()])
+            // The one that doesn't get the bytes starts anew.
+            if m < n { n = m; s.wrapped.seen = 0 } else if n < b.len() - at { s.tmux.seen = 0 }
+        }
         s.feed_text(b[at..at + n])
         at += n
         // For the engine it is over: what is inside starts anew.
@@ -183,7 +190,10 @@ fn Term.feed_part(mut s: Term, b: [u8]) {
 /// Takes a part of a program's output and returns how many bytes that was. See `part_of`.
 pub fn Term.take(mut s: Term, b: [u8]) -> u64 {
     let part = b[0..part_of(b)]
+    let ever = s.rows_ever()
     s.feed_part(part)
+    // A reset makes a new screen, where places begin at 0 again.
+    if s.rows_ever() < ever { s.forget_found() }
     if s.tmux.on { s.cut.clear() }
     if s.t.modes.reverse_video != s.reversed { s.reversed = s.t.modes.reverse_video; s.look_again() }
     s.collect()

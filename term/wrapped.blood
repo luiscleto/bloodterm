@@ -39,12 +39,21 @@ pub fn Term.take_wrapped(mut s: Term, b: [u8]) -> u64 {
         i = std.num.min(end + 1, b.len())
     }
     s.feed_text(text.view_of())
+    // That escape may start the next one.
+    if s.after_escape() && !s.wrapped.on { s.wrapped.seen = 1; if s.shows_tmux { s.tmux.seen = 1 } }
     i
 }
 
 /// What has no end yet, for a saved terminal.
 pub fn Term.push_cut(s: Term, mut o: std.bytes.Bytes) {
-    if !s.wrapped.on { o.push_bytes(s.cut.view_of()); return }
+    if !s.wrapped.on {
+        let c = s.cut.view_of()
+        let other = c.starts_with("\x1bP") && s.wrapped.seen == 0 && s.tmux.seen == 0
+        o.push_bytes(c[0..if other { 2 } else { c.len() }])
+        // `keep_cut` leaves control characters out, so a string of another kind could look like one of these two.
+        if other { o.push_byte(0); o.push_bytes(c[2..]) }
+        return
+    }
     o.push_str(WRAP)
     for c in s.cut.view_of() { if c == 0x1b { o.push_byte(c) }; o.push_byte(c) }
     if s.wrapped.escaped { o.push_byte(0x1b) }

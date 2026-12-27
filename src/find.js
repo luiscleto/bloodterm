@@ -66,7 +66,7 @@ export function finder(t) {
     if (kind === 'new') {
       // Those found above come before it.
       const by = tally()
-      if (index >= 0) index += by; else choose()
+      if (!count) index = -1; else if (index >= 0) index += by; else choose()
     } else if (!more) {
       tally()
       // The one that was current still is, if it is still there.
@@ -76,7 +76,11 @@ export function finder(t) {
     if (!more || (kind === 'new' && performance.now() - told >= SO_FAR)) settle()
     if (!more && stale) f.changed()
   }
-  const stop = () => { seeking = ''; stale = false; piece = waits = null; slow.clear(); lineOut(work) }
+  const stop = () => {
+    // In the middle of a piece it would go on there.
+    if (piece) { matcher?.end(); matcher = null }
+    seeking = ''; stale = false; piece = waits = null; slow.clear(); lineOut(work)
+  }
   const fail = (reason, e) => {
     if (e) console.warn('bloodterm: no search with patterns.', e)
     stop(); core.forgetFound(); why = reason; count = above = 0; index = -1; settle()
@@ -141,7 +145,8 @@ export function finder(t) {
     find(next, more = {}) { text = next; how = more; later.clear(); drop(); begin('new'); return result() },
     // 1 goes to the next match below, -1 to the next above; round at the ends, once these are known.
     step(by) {
-      if (index < 0) return result()
+      // After a new size there are none until it has searched again.
+      if (index < 0 || !core.match(index)) return result()
       index = seeking === 'new' ? Math.max(0, Math.min(count - 1, index + by)) : (index + by + count) % count
       settle()
       layout.reveal(current.place)

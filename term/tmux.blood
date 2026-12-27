@@ -121,7 +121,7 @@ pub fn Term.take_tmux(mut s: Term, b: [u8]) -> u64 {
         if s.tmux.escaped {
             s.tmux.escaped = false
             if b[i] == '\\' { s.leave_tmux(); return i + 1 }
-            if fresh { s.leave_tmux(); s.t.feed("\x1b"); return i }
+            if fresh { s.leave_tmux(); s.feed_text("\x1b"); s.tmux.seen = 1; s.wrapped.seen = 1; return i }
             s.tmux.line.push_byte(0x1b)
         } else if fresh && (b[i] == '\r' || b[i] == '\n') {
             i += 1
