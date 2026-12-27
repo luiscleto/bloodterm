@@ -239,7 +239,7 @@ export async function openTerminal(host, options = {}) {
       }
     },
     row(n) { const s = core.state(); return n >= 0 && n < s.kept ? core.row(s.dropped + n) : null },
-    clear() { core.clear(); took(); l.toLatest() },
+    clear() { core.clear(); took(); t.finder.moved(); l.toLatest() },
 
     focus: keys.focus,
     key(name, held = 0) { keys.press(name, held | keys.modifiers); keys.hold(0) },
@@ -267,14 +267,14 @@ export async function openTerminal(host, options = {}) {
     restore(saved) {
       if (life.closed) return
       if (!core.restore(saved)) throw new TypeError(NOT_SAVED)
-      incoming.end(); took()
+      incoming.end(); took(); t.finder.moved()
     },
 
     setOptions, setTheme, get theme() { return theme },
     usePainter, get painter() { return t.painter?.name },
     close() {
       if (life.closed) return
-      life.end(); incoming.end(); sizes?.disconnect(); inner?.disconnect(); picks.endEdge(); t.pictures.close(); t.painter?.close(); core.close(); frame.remove()
+      life.end(); incoming.end(); t.finder.end(); sizes?.disconnect(); inner?.disconnect(); picks.endEdge(); t.pictures.close(); t.painter?.close(); core.close(); frame.remove()
     },
     // For tests and measuring; not part of the interface.
     debug: {

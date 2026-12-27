@@ -1,10 +1,11 @@
 // Output that waits, and whose turn it is. A flood of it is worked through a little at a time, so
-// that the page gets its pictures; all terminals of a page share that time.
+// that the page gets its pictures; all terminals of a page share that time, and so do searches.
 
 // So long at a time for all together, and for one of them, in ms.
-const MOST = 8, EACH = 4
+export const MOST = 8
+const EACH = 4
 
-// Terminals whose output waits, the one that waited longest first.
+// What waits, the one that waited longest first.
 const queue = new Set()
 let gate = null, asked = false
 // Between timers every browser draws; between messages Firefox often doesn't. But timers hardly run on
@@ -25,14 +26,18 @@ const turn = () => {
   } finally { ask() }
 }
 
+// Calls `work` once, with the time until when it may work. If there is more to do it lines up again.
+export const lineUp = (work) => { queue.add(work); ask() }
+export const lineOut = (work) => { queue.delete(work) }
+
 // `take` works on a part from a position on and returns how many bytes that was. `took` is called
 // after each turn.
 export function output(take, took) {
   const parts = []
   let waiting = 0, done = 0
-  const end = () => { parts.length = waiting = done = 0; queue.delete(work) }
+  const end = () => { parts.length = waiting = done = 0; lineOut(work) }
   const work = (until) => {
-    queue.delete(work)
+    lineOut(work)
     try {
       do {
         const { bytes, then } = parts[0], n = take(bytes, done)
@@ -41,7 +46,7 @@ export function output(take, took) {
         if (done >= bytes.length) { parts.shift(); done = 0; if (then) queueMicrotask(then) }
       } while (parts.length && performance.now() < until)
     } catch (e) { end(); throw e } // The core has ended, and nothing will take the rest.
-    if (parts.length) { queue.add(work); ask() }
+    if (parts.length) lineUp(work)
     took()
   }
   return {

@@ -42,7 +42,8 @@ pub struct Term {
     reversed: bool
     /// The least contrast of text with its background, in tenths. 10 leaves colours alone.
     contrast: u32
-    found: Vec<Found>
+    found: Hits
+    search: Search
     /// A notification that arrives in parts.
     note_title: str
     note_body: str
@@ -76,7 +77,7 @@ pub fn Term.new(cols: u64, rows: u64, lines: u64) -> Term {
     Term {
         t, said: std.bytes.Bytes.new(), events: std.bytes.Bytes.new(), news: std.bytes.Bytes.new(), glyphs: Glyphs.new()
         slots: Vec.new<vt.RowKey>(), slot_cols: 0, slot_blinks: Vec.new<bool>(), blinks: false, fling: Fling.new(), told: 0, told_top: 0, told_text: std.bytes.Bytes.new(), even: 0, joins: true, signs: false, cursor_was: .None, queue: Vec.new<vt.Event>()
-        looks: 0, reversed: false, contrast: 10, found: Vec.new<Found>(), note_title: "", note_body: "", cell_w: 0, cell_h: 0, lines, copies: false, tmux: Tmux.new(), shows_tmux: false, own_cursor: 2, cut: std.bytes.Bytes.new(), files: Files.new(), wrapped: Wrapped.new(), restoring: false
+        looks: 0, reversed: false, contrast: 10, found: Hits.new(), search: Search.new(), note_title: "", note_body: "", cell_w: 0, cell_h: 0, lines, copies: false, tmux: Tmux.new(), shows_tmux: false, own_cursor: 2, cut: std.bytes.Bytes.new(), files: Files.new(), wrapped: Wrapped.new(), restoring: false
     }
 }
 
@@ -229,7 +230,7 @@ pub fn Term.resize(mut s: Term, cols: u64, rows: u64, place: u64) -> u64 {
         into = (y - line) * s.t.cols()
         lines = s.lines_between(s.line_start(p.from.place - s.dropped()), line)
     }
-    s.found.clear()
+    s.forget_found()
     s.fit_grid(std.num.clamp(rows, 1, 1000), std.num.clamp(cols, 2, 1000))
     let now = place
     if s.picked() is .Some(p) {
@@ -252,7 +253,7 @@ pub fn Term.resize(mut s: Term, cols: u64, rows: u64, place: u64) -> u64 {
 pub fn Term.clear(mut s: Term) {
     if s.t.modes.screen is .Alternate || s.tmux.on { return }
     s.drop_above()
-    s.found.clear()
+    s.forget_found()
     s.told_until_here()
     s.look_again()
 }

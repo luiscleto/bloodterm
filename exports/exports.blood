@@ -12,7 +12,7 @@ namespace bloodterm.exports
 
 /// Goes up with every change to these calls or to what their numbers mean. The page refuses a
 /// module with another number: the two are loaded apart, and a cache can mix versions.
-pub const INTERFACE: u32 = 5
+pub const INTERFACE: u32 = 6
 
 @export("bt_interface")
 pub fn bt_interface() -> u32 { INTERFACE }
@@ -285,25 +285,33 @@ pub fn bt_cell(h: u64, w: u32, tall: u32) {
     on(h, (), { s => s.cell_size(w, tall) })
 }
 
-/// Finds text: 1 for the same capitals, 2 for whole words. Returns how many there are.
-@export("bt_find")
-pub fn bt_find(h: u64, text: [u8], how: u32) -> u32 {
-    on(h, 0, { s => s.find(std.text.from_utf8_lossy(text), how).to_u32() })
+/// Begins a search from the row at `place`. If it is `quiet`, the matches of the last one stay until it
+/// has ended.
+@export("bt_seek")
+pub fn bt_seek(h: u64, place: u32, quiet: u32) {
+    on(h, (), { s => s.seek(s.full_place(place), quiet == 1) })
 }
 
-/// Everything that is kept, line by line. See `take_found`.
-@export("bt_lines")
-pub fn bt_lines(h: u64, mut o: [u8]) -> u32 {
-    on(h, 0, { s =>
-        let b = std.bytes.Bytes.new()
-        s.push_lines(mut b)
-        give(b, mut o)
-    })
+/// Ends a search and forgets what was found.
+@export("bt_forget_found")
+pub fn bt_forget_found(h: u64) { on(h, (), { s => s.forget_found() }) }
+
+/// The next piece to search, line by line; nothing at the end. The same again until `bt_take_found`.
+@export("bt_piece")
+pub fn bt_piece(h: u64, mut o: [u8]) -> u32 {
+    bytes(h, mut o, { s, b => s.push_piece(mut b) })
 }
 
+/// Takes what was found in the piece, see `Term.take_found`.
 @export("bt_take_found")
-pub fn bt_take_found(h: u64, hits: [u32]) -> u32 {
-    on(h, 0, { s => s.take_found(hits).to_u32() })
+pub fn bt_take_found(h: u64, hits: [u32], by_byte: u32) {
+    on(h, (), { s => s.take_found(hits, by_byte == 1) })
+}
+
+/// How many matches there are: all, or those `above` where the search began.
+@export("bt_count")
+pub fn bt_count(h: u64, above: u32) -> u32 {
+    on(h, 0, { s => (if above == 1 { s.found.above.len() } else { s.found.len() }).to_u32() })
 }
 
 /// Writes matches from the first at or after `place`: each one's number, place, column and cells.
@@ -313,7 +321,7 @@ pub fn bt_found(h: u64, place: u32, mut o: [u32]) -> u32 {
         let from = s.found_from(s.full_place(place))
         let n = std.num.min(s.found.len() - from, o.len() / 4)
         for i in 0..n {
-            let m = s.found[from + i]
+            let m = s.found.at(from + i)
             o[i * 4] = (from + i).to_u32()
             o[i * 4 + 1] = bloodterm.low(m.at.place)
             o[i * 4 + 2] = m.at.col.to_u32()
@@ -329,7 +337,7 @@ pub fn bt_match(h: u64, i: u32, mut o: [u32]) -> u32 {
     on(h, 0, { s =>
         let ok = i.to_u64() < s.found.len() && o.len() >= 3
         if ok {
-            let m = s.found[i.to_u64()]
+            let m = s.found.at(i.to_u64())
             o[0] = bloodterm.low(m.at.place)
             o[1] = m.at.col.to_u32()
             o[2] = m.cells.to_u32()

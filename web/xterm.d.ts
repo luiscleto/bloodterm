@@ -260,7 +260,7 @@ export interface ISearchOptions {
   decorations?: object
 }
 
-/** `@xterm/addon-search`. A new search starts with the match nearest to the end of the view. */
+/** `@xterm/addon-search`. A new search starts with the match nearest to the end of the view. In a long history, and for the first `regex`, `findNext` and `findPrevious` can return `true` before anything is found: `onDidChangeResults` tells the end. */
 export class SearchAddon implements ITerminalAddon {
   activate(terminal: Terminal): void
   dispose(): void
