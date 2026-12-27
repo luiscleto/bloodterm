@@ -67,7 +67,8 @@ export async function openTerminal(host, options = {}) {
     setOptions, setTheme: (theme) => setOptions({ theme }),
     usePainter(name) { o.painter = name; view?.usePainter(name); return own.usePainter(name) },
     get waiting() { return own.waiting + (view?.waiting ?? 0) },
-    close() { view?.leave(); view?.close(); view = null; own.close() },
+    // tmux isn't told to detach: a server may keep the session for the next page.
+    close() { view?.giveBack(); view?.close(); view = null; own.close() },
   }))
 }
 
@@ -296,10 +297,11 @@ function tmuxView(host, own, o) {
     // A tmux that doesn't answer is gone, or was none. This is how control mode ends.
     leaving.set(() => own.write('\x1b\\'), GONE)
   }
-  // Undoes what was only for this screen, and goes.
+  // Undoes what was only for this screen.
+  const giveBack = () => { if (!o.readOnly) for (const w of windows.values()) if (w.ours) unzoom(w) }
   const leave = () => {
     if (o.readOnly) return
-    for (const w of windows.values()) if (w.ours) unzoom(w)
+    giveBack()
     tell(['detach-client'], null, 'user')
     left = true
   }
@@ -444,7 +446,7 @@ function tmuxView(host, own, o) {
       else if (kind === 'answer') { if (e.asked) answered(e) }
       else if (kind === 'news') { const space = `${e.text} `.indexOf(' '); NEWS[e.text.slice(1, space)]?.(e.text.slice(space + 1)) }
     },
-    setOptions, leave,
+    setOptions, giveBack,
     usePainter(name) { for (const p of panes.values()) p.term?.usePainter(name) },
     close() {
       const focused = el.contains(document.activeElement)

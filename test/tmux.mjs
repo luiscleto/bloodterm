@@ -180,6 +180,9 @@ export default async ({ open, ok, live, base, draw }) => {
       const flags = () => tm('list-clients', '-F', '#{window_width} #{client_flags}')
       ok('its size counts', await soon(() => parseInt(flags()) > 110 && !flags().includes('ignore-size')), flags())
       await p.type('echo here-$((6*7))'); await p.key('Enter'); ok('and one can type', await sees('here-42'), await p.run('return term.text(5)'))
+      joined = false; await p.run('term.close()'); await sleep(200)
+      ok('closing the terminal leaves tmux as it is', flags() !== '', flags())
+      await join(); ok('for the next one', await p.soon(shown) && await sees('here-42'), await p.run('return term.text(5)'))
       await p.key('b', CTRL); await p.type('d'); ok('and detach', await p.soon(`!document.querySelector('.bt-tmux')`) && await sees('$ tmux'), await p.run('return term.text()'))
       ok('with nothing left over', !/bloodterm-\d|not found|unknown command/.test(await p.run('return term.text()')), await p.run('return term.text()'))
     } finally { shell.kill(); kept.close(); tm.end() }

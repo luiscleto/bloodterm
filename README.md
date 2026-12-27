@@ -66,7 +66,7 @@ browser.send(kept.save())
 
 ### tmux's windows and panes
 
-Import `openTerminal` from `bloodterm/tmux.js` instead, and add `bloodterm/tmux.css`. Then `tmux -CC` or `tmux -CC attach` shows tmux's windows as tabs and its panes as terminals of their own, on a phone one at a time. It adds 9 KB.
+Import `openTerminal` from `bloodterm/tmux.js` instead, and add `bloodterm/tmux.css`. Then `tmux -CC` or `tmux -CC attach` shows tmux's windows as tabs and its panes as terminals of their own, on a phone one at a time. It adds 9 KB. With `save()`, a new page can go on in a session where it is already running; only one page at a time.
 
 ## Use the core in a Blood program
 
