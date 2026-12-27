@@ -49,6 +49,32 @@ export interface Found { count: number, index: number, wrong?: boolean }
 /** Options for `find()`. All default to `false`. When `pattern` is `true`, `text` is a regular expression that runs in linear time. */
 export interface FindOptions { matchCase?: boolean, wholeWord?: boolean, pattern?: boolean }
 
+/** A cell: its row, counted from the oldest kept one (`0`), and its column. */
+export interface Cell { row: number, col: number }
+
+/** Where things are, from `Terminal.state`. Row numbers shift once old rows are dropped. */
+export interface State {
+  /** Rows kept, those of the screen included. */
+  rows: number
+  /** First row in view. */
+  top: number
+  /** The cursor's cell. */
+  cursor: Cell
+  /** Whether a full-screen program shows a screen of its own (alternate screen); then only its rows are counted. */
+  fullScreen: boolean
+  /** First and last selected cell, both included, or `null`. */
+  selected: { from: Cell, to: Cell } | null
+}
+
+/** One row, as far as something was written in it. */
+export interface Row {
+  text: string
+  /** The column of each UTF-16 unit of `text`, and at the end the column after the last one. */
+  columns: number[]
+  /** Whether it goes on from the row above. */
+  wrapped: boolean
+}
+
 /** A custom link returned by `findLinks`: UTF-16 character range (`to` exclusive) within the line and its target URI. */
 export interface HostLink { from: number, to: number, uri: string }
 
@@ -150,18 +176,22 @@ export interface ChangingOptions {
   onSelection?: (selected: boolean) => void
   /** Called when the view starts or stops staying pinned to the latest output. */
   onFollowing?: (following: boolean) => void
+  /** Called when another row comes to the top of the view, by scrolling or output, with its number (`State.top`). At most once per drawn frame. */
+  onScroll?: (top: number) => void
   /** Called when the terminal gains or loses keyboard focus. */
   onFocus?: (focused: boolean) => void
   /** Called after the painter changes, including automatically when WebGPU becomes ready late or is lost. */
   onPainter?: (painter: Painter) => void
   /** Called when held modifier bits set via `holdModifiers()` change. */
   onModifiers?: (bits: number) => void
-  /** Intercept keyboard events; return `false` to prevent bloodterm from handling the key. */
+  /** Intercept keyboard events; return `false` to prevent bloodterm from handling the key or typing its text. The browser's own shortcuts, such as pasting with Ctrl+V, still work. */
   onKey?: (event: KeyboardEvent) => boolean | void
   /** Return custom links for a wrapped line of text (e.g. file paths or issue numbers). */
   findLinks?: (line: string) => HostLink[] | null | undefined
   /** Handle opening a link yourself instead of opening it in a new browser tab. */
   onLink?: (uri: string, event: Event) => void
+  /** Called with the link under the mouse, and with `null` when the mouse leaves it. */
+  onLinkHover?: (uri: string | null) => void
 }
 
 /** Options for `openTerminal()`. The six fields below are read once and cannot be changed with `setOptions()`. */
@@ -181,8 +211,11 @@ export interface Options extends ChangingOptions {
 }
 
 export interface Terminal {
-  /** Feed program output (string or bytes, split anywhere). Do not mutate a `Uint8Array` while `waiting > 0`. */
-  write(output: string | Uint8Array): void
+  /**
+   * Feed program output (string or bytes, split anywhere). Do not mutate a `Uint8Array` while `waiting > 0`.
+   * `done` is called once this output has been processed, always after `write` has returned; not if `restore()` or `close()` discards it.
+   */
+  write(output: string | Uint8Array, done?: () => void): void
   /** Number of queued output bytes not yet processed; use this to throttle fast programs. */
   readonly waiting: number
   /** The terminal's root DOM element mounted inside the container. */
@@ -201,6 +234,13 @@ export interface Terminal {
   /** Re-measure the container element; only needed if its size changed without firing `ResizeObserver`. */
   refit(): void
 
+  /** Where the view, the cursor and the selection are. */
+  readonly state: State
+  /** Read a kept row, `0` being the oldest; `null` if there is none with that number. */
+  row(row: number): Row | null
+  /** Drop everything above the cursor's row, which becomes the first. Does nothing while a full-screen program runs. */
+  clear(): void
+
   /** Move keyboard focus to the terminal. */
   focus(): void
   /** Send a key by DOM `KeyboardEvent.key` name (e.g. `'ArrowUp'`); `held` bitmask adds Shift (1), Alt (2), Ctrl (4). Consumes `holdModifiers()`. */
@@ -218,6 +258,8 @@ export interface Terminal {
   selection(): string
   /** Currently selected text as styled HTML. */
   selectionHtml(): string
+  /** Select from one cell to another, both included. */
+  select(from: Cell, to: Cell): void
   /** Select all kept output up to the last non-empty row. */
   selectAll(): void
   /** Clear the current selection. */
@@ -246,6 +288,8 @@ export interface Terminal {
   scrollLines(lines: number): void
   /** Scroll vertically by `pages` screenfuls (negative scrolls up). */
   scrollPages(pages: number): void
+  /** Scroll so that a kept row, `0` being the oldest, is at the top of the view. */
+  toRow(row: number): void
   /** Jump to the next (`1`) or previous (`-1`) shell prompt (OSC 133); returns whether one was found. */
   toPrompt(by: 1 | -1): boolean
 

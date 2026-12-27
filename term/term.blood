@@ -247,6 +247,16 @@ pub fn Term.resize(mut s: Term, cols: u64, rows: u64, place: u64) -> u64 {
     now
 }
 
+/// Drops all that is above the cursor's row, on the screen and before it. A full-screen program's screen
+/// is its own, and stays.
+pub fn Term.clear(mut s: Term) {
+    if s.t.modes.screen is .Alternate || s.tmux.on { return }
+    s.drop_above()
+    s.found.clear()
+    s.told_until_here()
+    s.look_again()
+}
+
 /// The first row of the line that row `y` is part of.
 pub fn Term.line_start(s: Term, y: u64) -> u64 {
     let first = y

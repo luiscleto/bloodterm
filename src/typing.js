@@ -16,7 +16,8 @@ export function typing(t) {
   const composing = make('div', 'bt-composing', stage)
   const box = make('textarea', 'bt-typing', stage, { 'aria-label': o.words.input, autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'enter', rows: '1' })
   // `buttons` are Ctrl and Alt from buttons beside the terminal, for the next key.
-  let isComposing = false, buttons = 0, menu = false
+  // `kept` while a key is down that the host kept: what the browser makes of it isn't typed either.
+  let isComposing = false, buttons = 0, menu = false, kept = false
   composing.hidden = true
 
   // The box keeps what was typed since the last key that moved elsewhere, because a phone's keyboard
@@ -85,10 +86,11 @@ export function typing(t) {
     return !(k & (CTRL | ALT)) || e.getModifierState('AltGraph') || (mac && !(k & CTRL))
   }
   t.listen(box, 'keydown', (e) => {
+    kept = false
     // 229 is what a key of an input method says.
     if (e.isComposing || isComposing || e.keyCode === 229) return
     typer.endMenu()
-    if (o.onKey?.(e) === false) return
+    if (o.onKey?.(e) === false) { kept = true; return }
     // What comes as text picks up the modifiers of buttons in send(), so dead keys and input methods still work.
     const key = e.key.toLowerCase(), k = held(e) | (comesAsText(e, held(e)) ? 0 : buttons)
     if (shortcut(e, key)) { e.preventDefault(); return }
@@ -97,6 +99,7 @@ export function typing(t) {
     if (press(e.key, k, e.repeat ? KEY.repeat : KEY.press)) { hold(0); e.preventDefault() }
   })
   t.listen(box, 'keyup', (e) => {
+    kept = false
     if (core.state().wantsReleases && !isComposing && !o.readOnly && o.onKey?.(e) !== false && core.key(e.key, held(e), KEY.release)) t.flush('user')
   })
 
@@ -112,6 +115,8 @@ export function typing(t) {
   }
   t.listen(box, 'beforeinput', (e) => {
     if (e.isComposing || isComposing || !e.cancelable) return
+    // A paste is no key's text: a host may keep Ctrl+V so that the browser pastes.
+    if (kept && !/^insertFrom/.test(e.inputType)) { e.preventDefault(); return }
     if (special(e.inputType, e.dataTransfer?.getData('text/plain') ?? e.data)) e.preventDefault()
   })
   // Android's keyboards compose every word. A program like Vim needs each letter at once, so there
