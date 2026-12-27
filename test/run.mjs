@@ -7,11 +7,15 @@ import { launch } from './browser.mjs'
 import { launch as launchOther } from './webdriver.mjs'
 const words = process.argv.slice(2), only = words.filter((w) => w[0] !== '-')
 const kind = ['webkit', 'firefox'].find((k) => words.includes(`--${k}`))
-const ROUNDS = kind ? [{ gpu: false, beside: ['desk', 'host', 'shell', 'live', 'rest'], alone: ['harm'] }] : [
+const ROUNDS = (kind ? [
+  // Firefox has WebGPU, but on Linux it is off by default.
+  ...(kind === 'firefox' ? [{ gpu: true, beside: ['desk', 'host', 'shell', 'rest'], alone: ['harm'] }] : []),
+  { gpu: false, beside: ['desk', 'host', 'shell', 'live', 'rest'], alone: ['harm'] },
+] : [
   // The last ones measure time or end the graphics process, so nothing else runs meanwhile.
   { gpu: true, beside: ['phone', 'games', 'shell', 'desk', 'host', 'live', 'rest'], alone: ['harm', 'crash'] },
   { gpu: false, beside: ['phone', 'desk'], alone: ['harm'] },
-].filter((r) => !(words.includes('--rows') && r.gpu) && !(words.includes('--gpu') && !r.gpu))
+]).filter((r) => !(words.includes('--rows') && r.gpu) && !(words.includes('--gpu') && !r.gpu))
 const t0 = Date.now(), failed = []
 let checks = 0
 // A server on a free port, with a live shell for the suite that needs one.
@@ -22,7 +26,7 @@ const live = await new Promise((r) => server.stdout.once('data', (d) => r(String
 for (const { gpu, beside, alone } of ROUNDS) {
   const wants = (names) => names.filter((n) => !only.length || only.includes(n)), draw = gpu ? 'gpu' : 'rows'
   if (!wants([...beside, ...alone]).length) continue
-  const browser = await (kind ? launchOther({ kind }) : launch({ gpu }))
+  const browser = await (kind ? launchOther({ kind, gpu }) : launch({ gpu }))
   const suite = async (name) => {
     const from = Date.now(), pages = [], say = (what, more) => { failed.push(`${name} ${draw}`); console.log(`BAD ${name} ${draw}: ${what}  ${typeof more === 'string' ? more : JSON.stringify(more) ?? ''}`.slice(0, 1500)) }
     const ok = (what, yes, more) => { checks++; if (!yes) say(what, more); else if (words.includes('--all')) console.log(`ok  ${name} ${draw}: ${what}`) }

@@ -45,8 +45,8 @@ export default async ({ open, ok, draw }) => {
     // The last row must have ink.
     const r = await run(`const p = t.debug.pane.getBoundingClientRect(), h = parseFloat(getComputedStyle(t.element).getPropertyValue('--bt-h')); return { x: p.x, y: p.y + (t.size.rows - 1) * h, width: 400, height: h, scale: 1 }`)
     const shot = await b.cmd('Page.captureScreenshot', { format: 'png', clip: r })
-    const ink = await run(`const i = await createImageBitmap(await (await fetch('data:image/png;base64,${shot.data}')).blob()).catch((e) => null); if (!i) return -1; const c = new OffscreenCanvas(i.width, i.height), g = c.getContext('2d'); g.drawImage(i, 0, 0); const d = g.getImageData(0, 0, i.width, i.height).data; let n = 0; for (let k = 0; k < d.length; k += 4) if (d[k] > 120) n++; return n`).catch(() => -1)
-    ok('down to the last row', ink === -1 ? shot.data.length > 6000 : ink > 500, { ink, bytes: shot.data.length })
+    const ink = await run(`const i = await createImageBitmap(new Blob([Uint8Array.from(atob('${shot.data}'), (c) => c.charCodeAt(0))])); const c = new OffscreenCanvas(i.width, i.height), g = c.getContext('2d'); g.drawImage(i, 0, 0); const d = g.getImageData(0, 0, i.width, i.height).data; let n = 0; for (let k = 0; k < d.length; k += 4) if (d[k] > 120) n++; return n`)
+    ok('down to the last row', ink > 500, { ink, bytes: shot.data.length })
   }
 
   await send(`\x1bc\x1b]8;;https://accounts.example.com.${'a'.repeat(160)}.evil.test/login\x1b\\Sign in to example.com\x1b]8;;\x1b\\\r\n\x1b]8;;https://bank.test@a.test/\u202egnp.exe\x1b\\two\x1b]8;;\x1b\\`); await settle()

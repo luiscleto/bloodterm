@@ -9,7 +9,7 @@ export function liveShell(term, key, note) {
     id = out.headers.get('x-shell')
     // The size can have changed while the shell was being opened.
     if (term.size.cols !== cols || term.size.rows !== rows) size(term.size)
-    for await (const b of out.body) term.write(b)
+    try { for await (const b of out.body) term.write(b) } catch { /* the page is being left, or the server went */ }
     note('The shell ended.')
   })()
   return { input: (text) => { if (id) post('/input', text) }, size }

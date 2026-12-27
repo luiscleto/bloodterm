@@ -15,9 +15,9 @@ const HELD = [[CTRL, '\ue009'], [SHIFT, '\ue008'], [ALT, '\ue00a']], BUTTONS = {
 // own, WebKit's driver loses the Shift key and the mouse.
 const BROWSERS = {
   webkit: { lacks: ['clicks', 'focus', 'pinch', 'media', 'menu'], driver: 'WebKitWebDriver', args: (port) => [`--port=${port}`], wants: (dir) => ({ 'webkitgtk:browserOptions': { binary: '/usr/lib/webkit2gtk-4.1/MiniBrowser', args: ['--automation', `--user-script-at-start=${join(dir, 'hear.js')}`] } }) },
-  firefox: { lacks: ['media'], driver: 'geckodriver', args: (port) => ['--port', String(port)], wants: () => ({ 'moz:firefoxOptions': { prefs: { 'browser.shell.checkDefaultBrowser': false } } }) },
+  firefox: { lacks: ['media'], driver: 'geckodriver', args: (port, other) => ['--port', port, '--websocket-port', other], wants: (dir, gpu) => ({ webSocketUrl: true, 'moz:firefoxOptions': { prefs: { 'browser.shell.checkDefaultBrowser': false, 'dom.webgpu.enabled': gpu } } }) },
 }
-// What goes wrong on the page.
+// What goes wrong on the page. Firefox reports it itself.
 const HEAR = `window.heard = []; addEventListener('error', (e) => heard.push('THROWN ' + (e.error?.stack || e.message))); addEventListener('unhandledrejection', (e) => heard.push('THROWN ' + (e.reason?.stack || e.reason)));
 for (const k of ['warn', 'error']) { const f = console[k]; console[k] = (...a) => { heard.push(k + ' ' + a.map((x) => x?.message ?? x).join(' ')); f.apply(console, a) } }`
 
@@ -43,9 +43,10 @@ function cut(png, { x, y, width, height }) {
   return Buffer.concat([png.subarray(0, 8), chunk('IHDR', head), chunk('IDAT', deflateSync(out)), chunk('IEND', Buffer.alloc(0))])
 }
 
-export async function launch({ kind = 'webkit' } = {}) {
+export async function launch({ kind = 'webkit', gpu = false } = {}) {
   const { driver, args, wants, lacks } = BROWSERS[kind], cache = join(homedir(), '.cache/bloodterm-test')
   mkdirSync(cache, { recursive: true })
+  process.setMaxListeners(30)
   const pages = new Set()
   return {
     dir: cache,
@@ -64,19 +65,19 @@ export async function launch({ kind = 'webkit' } = {}) {
       let display
       for (let i = 0; !(display = readdirSync(run).find((f) => /^wayland-\d+$/.test(f))); i++) { if (i > 100) throw Error(`no display: ${log}`); await sleep(50) }
       const port = await freePort()
-      start(driver, args(port), { ...env, WAYLAND_DISPLAY: display, GDK_BACKEND: 'wayland', MOZ_ENABLE_WAYLAND: '1' })
+      start(driver, args(port, await freePort()).map(String), { ...env, WAYLAND_DISPLAY: display, GDK_BACKEND: 'wayland', MOZ_ENABLE_WAYLAND: '1' })
       const ask = async (method, path, body) => {
         const r = await fetch(`http://127.0.0.1:${port}${path}`, { method, ...(body && { headers: { 'Content-Type': 'application/json' }, body: new TextEncoder().encode(JSON.stringify(body)) }) }), { value } = await r.json()
         if (!r.ok) throw Error(`${value.error}: ${value.message}`)
         return value
       }
       for (let i = 0; ; i++) try { await ask('GET', '/status'); break } catch (e) { if (i > 100) throw Error(`no driver: ${e.message} ${log}`); await sleep(50) }
-      const { sessionId } = await ask('POST', '/session', { capabilities: { alwaysMatch: wants(dir) } }).catch((e) => { throw Error(`${e.message}\n${log}`) }), at = `/session/${sessionId}`
+      const { sessionId, capabilities } = await ask('POST', '/session', { capabilities: { alwaysMatch: wants(dir, gpu) } }).catch((e) => { throw Error(`${e.message}\n${log}`) }), at = `/session/${sessionId}`
       const act = (...actions) => ask('POST', `${at}/actions`, { actions })
       const keys = (type, values) => values.map((value) => ({ type, value })), heldBy = (bits) => HELD.filter(([b]) => bits & b).map(([, v]) => v)
       // Held keys come and go with what they are held for. Otherwise WebKit forgets what Shift does.
       const typed = (values, bits = 0) => act({ type: 'key', id: 'keys', actions: [...keys('keyDown', heldBy(bits)), ...values.flatMap((v) => [...keys('keyDown', [v]), ...keys('keyUp', [v])]), ...keys('keyUp', heldBy(bits).reverse())] })
-      const withHeld = async (bits, call) => {
+      const withHeld = async (bits = 0, call) => {
         const held = heldBy(bits), press = (type, all) => held.length && act({ type: 'key', id: 'keys', actions: keys(type, all) })
         await press('keyDown', held)
         try { await call() } finally { await press('keyUp', held.toReversed()) }
@@ -85,20 +86,34 @@ export async function launch({ kind = 'webkit' } = {}) {
         const r = await ask('POST', `${at}/execute/async`, { script: `const end = arguments[0]; (${expression}).then((v) => end({ v: JSON.stringify(v) }), (e) => end({ e: e + '\\n' + e?.stack }))`, args: [] })
         return r.e ? { exceptionDetails: { exception: { description: r.e } } } : { result: { value: r.v === undefined || r.v === null ? undefined : JSON.parse(r.v) } }
       }
+      // The browser counts clicks itself. In Firefox a move starts the count anew, even to the same place.
+      let mouseAt = ''
+      const mouse = ([x, y], what, { button = 'left', modifiers = 0 } = {}) => {
+        const to = { x: Math.round(x), y: Math.round(y) }, moves = mouseAt !== (mouseAt = `${to.x} ${to.y}`)
+        return withHeld(modifiers, () => act({ type: 'pointer', id: 'mouse', parameters: { pointerType: 'mouse' }, actions: [...(moves ? [{ type: 'pointerMove', duration: 0, ...to }] : []), ...what.map((type) => ({ type, button: BUTTONS[button] }))] }))
+      }
+      // All clicks of a double or triple click at once, or Firefox loses count.
+      const click = async ([x, y], { clickCount = 1, ...more } = {}) => { if (clickCount > 1) await mouse([x + 2, y], []); await mouse([x, y], Array(clickCount).fill(['pointerDown', 'pointerUp']).flat(), more) }
       const does = {
         'Runtime.evaluate': ({ expression }) => run_(expression),
         'Page.navigate': (p) => ask('POST', `${at}/url`, p),
         'Emulation.setDeviceMetricsOverride': (size) => resize(size),
-        'Page.captureScreenshot': async ({ clip }) => { const data = await ask('GET', `${at}/screenshot`); return { data: clip ? cut(Buffer.from(data, 'base64'), clip).toString('base64') : data } },
-        // The browser counts clicks itself.
-        'Input.dispatchMouseEvent': ({ type, x, y, button = 'left', modifiers = 0, deltaX, deltaY }) => withHeld(modifiers, () => type === 'mouseWheel'
-          ? act({ type: 'wheel', id: 'wheel', actions: [{ type: 'scroll', x: Math.round(x), y: Math.round(y), deltaX, deltaY }] })
-          : act({ type: 'pointer', id: 'mouse', parameters: { pointerType: 'mouse' }, actions: [{ type: 'pointerMove', duration: 0, x: Math.round(x), y: Math.round(y) }, ...(type === 'mouseMoved' ? [] : [{ type: type === 'mousePressed' ? 'pointerDown' : 'pointerUp', button: BUTTONS[button] }])] })),
+        'Page.captureScreenshot': async ({ clip }) => { const data = await ask('GET', `${at}/screenshot`); return { data: clip ? cut(Buffer.from(data, 'base64'), Object.fromEntries(['x', 'y', 'width', 'height'].map((k) => [k, Math.round(clip[k])]))).toString('base64') : data } },
+        'Input.dispatchMouseEvent': ({ type, x, y, deltaX, deltaY, ...more }) => type === 'mouseWheel'
+          ? withHeld(more.modifiers, () => act({ type: 'wheel', id: 'wheel', actions: [{ type: 'scroll', x: Math.round(x), y: Math.round(y), deltaX, deltaY }] }))
+          : mouse([x, y], { mousePressed: ['pointerDown'], mouseReleased: ['pointerUp'], mouseMoved: [] }[type], more),
         'Input.dispatchKeyEvent': ({ type, key, modifiers = 0 }) => type === 'keyUp' ? undefined : typed([KEYS[key] ?? key], modifiers),
         'Input.insertText': ({ text }) => typed([...text].map((c) => (c === '\n' ? KEYS.Enter : c))),
       }
       const cmd = async (method, params) => { if (!does[method]) throw Error(`${kind} can't do ${method}`); return does[method](params) }
       const logs = [], page = person(cmd, logs)
+      if (capabilities.webSocketUrl) {
+        const events = new WebSocket(capabilities.webSocketUrl)
+        await new Promise((ok, no) => {
+          events.onopen = () => events.send(JSON.stringify({ id: 1, method: 'session.subscribe', params: { events: ['log.entryAdded'] } })); events.onerror = no
+          events.onmessage = ({ data }) => { const m = JSON.parse(data); if (m.id) ok(); else if (['warn', 'error'].includes(m.params.level)) logs.push(`${m.params.type === 'javascript' ? 'THROWN' : m.params.level} ${m.params.text}`) }
+        })
+      }
       await cmd('Page.navigate', { url: 'about:blank' })
       // The bar of the browser is as high as what the page got less than the screen.
       const bar = height + 100 - await page.run('return innerHeight')
@@ -108,7 +123,7 @@ export async function launch({ kind = 'webkit' } = {}) {
       }
       await resize({ width, height })
       await cmd('Page.navigate', { url })
-      return Object.assign(page, { lacks, hear: () => {}, collect: async () => { logs.push(...await page.run('return window.heard ?? []').catch(() => [])) }, close: async () => { end(); pages.delete(end) } })
+      return Object.assign(page, { lacks, click, hear: () => {}, collect: async () => { logs.push(...await page.run('return window.heard ?? []').catch(() => [])) }, close: async () => { end(); pages.delete(end) } })
     },
     async close() { for (const end of pages) end() },
   }
