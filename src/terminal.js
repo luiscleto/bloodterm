@@ -287,6 +287,8 @@ export async function openTerminal(host, options = {}) {
     if (!t.painter) paintWith(rowsPainter(t))
     sizes = new ResizeObserver(l.refit)
     sizes.observe(frame)
+    // It gets smaller by itself when a bar to scroll sideways comes, and larger when that goes.
+    sizes.observe(pane)
     // When the page is zoomed, or moves to another screen.
     const watchDots = () => t.listen(matchMedia(`(resolution: ${devicePixelRatio}dppx)`), 'change', () => { remeasure(); watchDots() }, { once: true })
     watchDots()

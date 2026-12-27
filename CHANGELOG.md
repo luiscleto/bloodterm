@@ -14,6 +14,7 @@
 - Text that a program lets blink does. It rests with the cursor, and never blinks for who asked the system for less motion. `blinkText: false` turns it off.
 - `ligatures: true` draws signs joined where the font does. Until now, some fonts could join them in page text without being asked.
 - The cursor you chose in the options comes back when a program resets the terminal or the cursor. It used to become a block that doesn't blink.
+- Text no longer stops short of the lower edge after a bar to scroll sideways has come or gone.
 - `setOptions` with an option set to `undefined` brings its default back. `term.cell` is the size of a character.
 
 ## 0.3.6
