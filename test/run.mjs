@@ -10,10 +10,10 @@ const kind = ['webkit', 'firefox'].find((k) => words.includes(`--${k}`))
 const ROUNDS = (kind ? [
   // Firefox has WebGPU, but on Linux it is off by default.
   ...(kind === 'firefox' ? [{ gpu: true, beside: ['desk', 'host', 'shell', 'rest'], alone: ['harm'] }] : []),
-  { gpu: false, beside: ['desk', 'host', 'shell', 'live', 'rest'], alone: ['harm'] },
+  { gpu: false, beside: ['desk', 'host', 'react', 'shell', 'live', 'rest'], alone: ['harm'] },
 ] : [
   // The last ones measure time or end the graphics process, so nothing else runs meanwhile.
-  { gpu: true, beside: ['phone', 'games', 'shell', 'desk', 'host', 'live', 'rest'], alone: ['harm', 'crash'] },
+  { gpu: true, beside: ['phone', 'games', 'shell', 'desk', 'host', 'react', 'live', 'rest'], alone: ['harm', 'crash'] },
   { gpu: false, beside: ['phone', 'desk'], alone: ['harm'] },
 ]).filter((r) => !(words.includes('--rows') && r.gpu) && !(words.includes('--gpu') && !r.gpu))
 // What is tested is web/, so it has to be what src/ gives.

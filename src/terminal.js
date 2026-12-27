@@ -13,7 +13,7 @@ import { finder } from './find.js'
 import { fontOf, layout } from './layout.js'
 import { links } from './links.js'
 import { mouse } from './mouse.js'
-import { FIXED, checkOptions, withDefaults } from './options.js'
+import { FIXED, checkOptions, settled, withDefaults } from './options.js'
 import { overlay } from './overlay.js'
 import { pictures } from './pictures.js'
 import { pinch } from './pinch.js'
@@ -207,7 +207,7 @@ export async function openTerminal(host, options = {}) {
     checkOptions(more)
     for (const k of FIXED) if (k in more) throw new TypeError(`${k} can't change once the terminal is open`)
     const { theme: next, ...rest } = more, has = (...names) => names.some((k) => k in more)
-    Object.assign(o, rest)
+    Object.assign(o, settled(rest))
     if ('theme' in more) setTheme(next)
     if (has('minimumContrast')) core.contrast(o.minimumContrast)
     if (has('cursorStyle', 'cursorBlink')) setCursor()

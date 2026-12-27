@@ -48,8 +48,12 @@ export const load = (url) => {
   return modules.get(key)
 }
 
+// The module lies beside these scripts. Vite before 8 copies only the scripts while a page is being
+// developed, so there it is taken from where they came from.
+export const beside = () => new URL('./bloodterm.wasm', import.meta.url).href.replace('/.vite/deps/', '/bloodterm/web/')
+
 export async function openCore({ cols, rows, history, wasm }) {
-  const e = (await WebAssembly.instantiate(await load(wasm ?? new URL('./bloodterm.wasm', import.meta.url)), {})).exports
+  const e = (await WebAssembly.instantiate(await load(wasm ?? beside()), {})).exports
   if (e.bt_interface?.() !== INTERFACE) throw new Error('bloodterm.wasm is from another version than these scripts')
   e.__wasm_call_ctors?.()
   const h = e.bt_open(cols, rows, history)
