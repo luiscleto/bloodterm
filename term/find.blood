@@ -44,7 +44,7 @@ struct Part { place: u64, rows: u64, chars: u64 }
 @derive(Copy)
 enum Each { None, Bytes, Units }
 
-/// A search under way. It has seen the rows from place `up` to `down`, and ends at `first` and `end`.
+/// A search under way. Searches outwards from `from`; rows in `up..down` have been seen, stopping at the oldest kept row and `end`.
 pub struct Search {
     on: bool
     /// Shows its matches only when it has them all; until then those of the last search stay.
@@ -217,7 +217,7 @@ priv fn Term.line_end(s: Term, y: u64, most: u64) -> u64 {
     end
 }
 
-/// Appends the text of a line's rows from `y` to `end`, and returns whether each character is one cell.
+/// Appends the text of rows `y..end`, returning whether every cell is a single ASCII byte (so byte, UTF-16 and cell offsets match).
 /// `cells` gets the cell of each byte, counted from the first, or of each unit that JavaScript counts.
 priv fn Term.push_whole(s: Term, y: u64, end: u64, mut line: std.bytes.Bytes, mut cells: Vec<u32>, each: Each) -> bool {
     let sc = s.screen()

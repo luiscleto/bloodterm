@@ -69,9 +69,10 @@ export async function openShell(view, ended) {
       show(page, read(view))
       send(page, kept.save())
       pace()
-      page.on('message', (data, typed) => {
+      // Binary messages carry user input; text messages carry JSON control messages.
+      page.on('message', (data, isBinary) => {
         if (over) return
-        if (typed) { answered = 0; pty.write(data); return }
+        if (isBinary) { answered = 0; pty.write(data); return }
         const { view, done } = read(data)
         if (view) show(page, view)
         if (done) { page.owed -= Number(done) || 0; pace() }

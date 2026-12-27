@@ -62,7 +62,7 @@ fn Look.find(mut s: Look, text: [u8], mut o: [u32]) -> u32 {
             let .Some(m) = s.m.find_bytes_at_scratch(line, s.at, mut s.scratch) else { break }
             s.at = m.hi
             if m.hi == m.lo {
-                // None, so on to the next character.
+                // Empty match: advance past one UTF-8 character so the search moves on.
                 s.at += 1
                 while s.at < line.len() && line[s.at] & 0xc0 == 0x80 { s.at += 1 }
                 continue

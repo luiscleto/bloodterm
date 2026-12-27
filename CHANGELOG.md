@@ -2,23 +2,23 @@
 
 ## 0.5.0
 
-- `bloodterm/xterm.js`: use bloodterm in a page written for xterm.js.
-- `examples/server`: a small server that gives you a shell in the browser and keeps it while you are away.
-- Shows iTerm2's inline pictures, as `imgcat` sends them: PNG, JPEG, GIF (first picture) and WebP. Pictures that programs send through tmux also show in `tmux -CC` panes.
-- Searching a long history no longer freezes the page. The nearest matches come first; `searching` in the result of `find` and in `onFind` says that the count still grows.
-- No regular expression can hang the page any more. Blood's own engine finds them, in a file of its own that is loaded with the first pattern: if you copy `bloodterm.wasm` somewhere, copy `pattern.wasm` too.
-- **Changed:** regular expressions have no lookahead, lookbehind or back references any more, the longest alternative wins, and `\w` knows all alphabets. `why` says what is wrong with a pattern.
-- Search ignores capitals in all alphabets, not only in English letters.
-- Without WebGPU, text is drawn faster, so a flood of output is read faster and stutters less on slow phones.
-- tmux: boxes and lines are drawn as such after attaching, and rows stay in their place. The prefix key also works while an editor such as Neovim is open. A new window's pane no longer takes the focus while you type the window's name.
-- tmux before 3.7: after attaching, backgrounds are complete, and pasting several lines no longer runs them one by one.
-- `openHeadless` takes the page's `cell` size and `theme`, so that programs get the same answers from a server as from the page. `setOptions` changes them later.
-- New for hosts: `write(output, done)` tells when output has been processed; `state`, `row()`, `clear()`, `select()`, `toRow()`, `onScroll` and `onLinkHover`.
-- Fixed: `onKey` returning `false` now also stops keys that type text.
-- Fixed: while you pinch at the end of a long history, the view stays there.
-- Fixed: new output makes blinking text blink again after a pause.
-- Fixed: a new theme no longer drops the colours that a program has set.
-- `text()`, `html()` and copied HTML no longer contain stray characters where a picture was.
+- **Breaking — regular expressions:** lookahead, lookbehind and back references are no longer supported, the longest alternative wins (not the first), and `\w`, `\d` and `\b` match all alphabets and digits. `Found.why` reports why a pattern failed (`'incomplete'`, `'unsupported'` or `'failed'`).
+- **When updating:** regular-expression search now uses a separate WebAssembly module, `pattern.wasm`, loaded on the first pattern search. If you copy or serve `bloodterm.wasm` yourself, copy `pattern.wasm` beside it too.
+- `bloodterm/xterm.js`: drop-in adapter for pages written for xterm.js, including `FitAddon`, `AttachAddon`, `SearchAddon`, `WebLinksAddon` and `SerializeAddon`.
+- `examples/server`: a small, complete server for a persistent browser shell on desktop and phone.
+- iTerm2 inline pictures (`imgcat`: PNG, JPEG, WebP and first frame of GIF), plus pictures passed through tmux in `tmux -CC` panes.
+- Non-blocking search across long histories: nearest matches appear first, `searching` indicates results are still arriving, and no regular expression can hang the page.
+- Case-insensitive search now works across all alphabets, not only ASCII letters.
+- Faster page-text (`rows`) rendering, reducing stutter during heavy output on devices without WebGPU.
+- `openHeadless` accepts `cell` and `theme` (and `setOptions({ cell, theme })` updates them) so server-side sessions answer program queries like the active browser page.
+- New host API: `write(output, done)`, `state`, `row()`, `clear()`, `select()`, `toRow()`, `onScroll` and `onLinkHover`.
+- tmux: box-drawing lines and wrapped rows survive attach, the prefix key works in editors using Kitty/extended keys (such as Neovim), and a new window no longer steals focus while renaming.
+- tmux before 3.7: backgrounds are complete after attach, and multi-line pastes use tmux's paste buffer instead of running line by line.
+- Fixed: `onKey` returning `false` now also blocks keys that insert text (while keeping browser shortcuts such as Ctrl+V).
+- Fixed: pinching to resize at the bottom of a long history keeps the view at the bottom.
+- Fixed: new output wakes blinking text after an idle pause.
+- Fixed: changing themes no longer clears colours already set by a running program.
+- Fixed: `text()`, `html()` and copied HTML replace picture placeholders with spaces instead of stray characters.
 
 ## 0.4.1
 

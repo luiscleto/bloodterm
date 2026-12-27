@@ -23,8 +23,8 @@ export function finder(t) {
 
   // The search under way: 'new' shows its matches as they come, 'again' only when it has them all.
   let seeking = '', above = 0, told = 0
-  // Why there can be no search; what finds the text; a piece of text that it is in, and its matches there.
-  let why = '', matcher = null, piece = null, waits = null
+  // Why a pattern search failed; the active matcher; matches collected for the current piece (null between pieces).
+  let why = '', matcher = null, pieceHits = null, waits = null
 
   const result = () => ({ count, index, ...(why && { wrong: true, why }), ...(seeking === 'new' && { searching: true }) })
   const tally = () => { const was = above; ({ count, above } = core.tally()); return above - was }
@@ -46,15 +46,15 @@ export function finder(t) {
   // Looks on until a time. Returns whether there is more to do, or null if it failed.
   const lookOn = (until) => {
     do {
-      if (!piece) {
+      if (!pieceHits) {
         const text = core.piece()
         if (!text.length) return false
         matcher.begin(text)
-        piece = []
+        pieceHits = []
       }
       let all
-      try { all = matcher.more(piece) } catch (e) { broke(e); return null }
-      if (all) { core.takeFound(piece, matcher.byByte); piece = null }
+      try { all = matcher.more(pieceHits) } catch (e) { broke(e); return null }
+      if (all) { core.takeFound(pieceHits, matcher.byByte); pieceHits = null }
     } while (performance.now() < until)
     return true
   }
@@ -77,9 +77,9 @@ export function finder(t) {
     if (!more && stale) f.changed()
   }
   const stop = () => {
-    // In the middle of a piece it would go on there.
-    if (piece) { matcher?.end(); matcher = null }
-    seeking = ''; stale = false; piece = waits = null; slow.clear(); lineOut(work)
+    // Stopping mid-piece leaves the stateful matcher at that offset, so discard it.
+    if (pieceHits) { matcher?.end(); matcher = null }
+    seeking = ''; stale = false; pieceHits = waits = null; slow.clear(); lineOut(work)
   }
   const fail = (reason, e) => {
     if (e) console.warn('bloodterm: no search with patterns.', e)

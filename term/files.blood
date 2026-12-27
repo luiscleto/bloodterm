@@ -321,7 +321,7 @@ priv fn is_turned(b: [u8]) -> bool {
     false
 }
 
-/// Browsers make room for the first picture if that is larger than the whole.
+/// Uses the larger of the GIF logical screen and the first frame's bounds, matching browsers.
 priv fn gif_size(b: [u8]) -> (u32, u32) {
     let (w, h) = (read(b, 6, 2, true), read(b, 8, 2, true))
     let looks = read(b, 10, 1, true)

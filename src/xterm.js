@@ -43,7 +43,7 @@ const FIXED = {
 const OPTIONS = { ...IGNORED, ...FIXED, ...SHOWN }
 const doesNothing = (v) => !v || (typeof v === 'object' && Object.values(v).every((x) => !x))
 
-// Any colour of CSS, as a number and how much of it is seen. What is none counts as left out, as in xterm.js.
+// Parse any CSS colour into { value, strength } (24-bit RGB and alpha), or null if empty or invalid.
 let brush
 const color = (c) => {
   if (!c) return null
@@ -285,7 +285,7 @@ export class Terminal {
     this.#do((term) => term.write(out, () => { if (this.#closed) return; this.#parsed(); callback?.() }))
   }
   writeln(data, callback) { this.write(data); this.write('\r\n', callback) }
-  // At most once for each picture.
+  // Fire onWriteParsed at most once per animation frame.
   #parsed() {
     if (this.#telling || !this.#events.parsed.heard) return
     this.#telling = true
@@ -303,7 +303,7 @@ export class Terminal {
   #say(bytes, from) {
     const off = this.#shown.disableStdin
     let text
-    // Only old mouse reports of far columns are no text.
+    // Non-UTF-8 bytes (such as legacy mouse reports past column 95) go to onBinary.
     try { text = utf8.decode(bytes) } catch { if (!off) this.#events.binary.fire(Array.from(bytes, (b) => String.fromCharCode(b)).join('')); return }
     const key = from === 'user' && this.#key
     if (key) { this.#key = null; this.#events.key.fire({ key: text, domEvent: key }) }

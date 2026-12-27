@@ -37,7 +37,7 @@ const open = async (url) => {
 }
 const beside = () => served(new URL('./pattern.wasm', import.meta.url))
 // Where the host serves bloodterm.wasm itself, this one should lie beside it.
-const find = async (wasm) => {
+const loadWasm = async (wasm) => {
   if (wasm) try { return await open(new URL('pattern.wasm', new URL(wasm, document.baseURI)).href) } catch { /* A bundler can have renamed it. */ }
   return open(beside())
 }
@@ -46,7 +46,7 @@ let engine = null, loading = null
 export const patterns = {
   get ready() { return !!engine },
   // `wasm` is the host's address of bloodterm.wasm. After a failure the next call tries again.
-  load: (wasm) => loading ??= find(wasm).then((x) => { engine = x }).catch((e) => { loading = null; throw e }),
+  load: (wasm) => loading ??= loadWasm(wasm).then((x) => { engine = x }).catch((e) => { loading = null; throw e }),
   // After an error inside it. The next call to `load` makes a new one.
   forget() { engine = loading = null },
   // A matcher, or why there is none.

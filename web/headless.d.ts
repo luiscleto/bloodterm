@@ -8,14 +8,14 @@ export interface HeadlessOptions {
   rows?: number
   /** Maximum scrollback rows kept above the screen. Default `10000`. */
   history?: number
-  /** Keep track of `tmux -CC`, for browsers that use `bloodterm/tmux.js`. Default `false`: other browsers would show nothing. */
+  /** Track `tmux -CC` control mode for browsers using `bloodterm/tmux.js`. Default `false` (other browsers would show nothing). */
   tmux?: boolean
   /**
-   * Size of one character cell in dots of the screen: a page's `term.cell` times its `devicePixelRatio`.
-   * Programs can ask for it, and it decides how many rows a picture takes. Unknown by default.
+   * Size of one character cell in physical screen pixels (`term.cell` multiplied by `devicePixelRatio`).
+   * Used to answer program cell-size queries and calculate picture row counts. Unknown by default.
    */
   cell?: { width: number, height: number }
-  /** The page's theme, for programs that ask for colours. Defaults to Blood. */
+  /** Active browser theme, used to answer program colour queries. Defaults to Blood. */
   theme?: Theme
   /**
    * Called with terminal replies to program queries.
@@ -32,7 +32,7 @@ export interface HeadlessTerminal {
   write(output: string | Uint8Array): void
   /** Resize columns and rows, re-wrapping lines. */
   resize(cols: number, rows: number): void
-  /** Change the cell size or theme, for example when another page takes over. `undefined` restores the default. */
+  /** Update `cell` or `theme` (for example when another browser page takes over). Pass `undefined` to restore a default. */
   setOptions(options: Pick<HeadlessOptions, 'cell' | 'theme'>): void
   /** Current grid dimensions in columns and rows. */
   readonly size: Size

@@ -85,7 +85,7 @@ export function rowsPainter(t) {
     resized() {}, recolour: forget, remeasure() { forget(); box.style.lineHeight = `${layout.cell.h}px` },
     draw(s, { top, count }, { hides }) {
       // The faster the text moves, the more rows are made ready where it is going: what the next
-      // three pictures may need, up to four screens. Behind it, half a screen is enough.
+      // three frames may need, up to four screens. Behind it, half a screen is enough.
       const { h } = layout.cell, now = performance.now()
       const moved = top !== lastTop, speed = (top - lastTop) / Math.max(8, now - lastAt)
       const ahead = Math.min(count * 4, Math.max(count, Math.ceil(Math.abs(speed) * 50)))
@@ -97,7 +97,7 @@ export function rowsPainter(t) {
       // When old rows go, only the box moves, not every row in it.
       const at = `${(origin - layout.base) * h}px`
       if (at !== boxTop) box.style.top = boxTop = at
-      // While output moves the text by itself, the next picture replaces most rows. Those out of view
+      // While output moves the text by itself, the next frame replaces most rows. Those out of view
       // are made when it rests.
       const flows = moved && layout.follow && !layout.touching && !layout.moving()
       if (flows) resting.set(t.schedule, REST)
