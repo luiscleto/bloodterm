@@ -12,7 +12,7 @@ namespace bloodterm.exports
 
 /// Goes up with every change to these calls or to what their numbers mean. The page refuses a
 /// module with another number: the two are loaded apart, and a cache can mix versions.
-pub const INTERFACE: u32 = 3
+pub const INTERFACE: u32 = 4
 
 @export("bt_interface")
 pub fn bt_interface() -> u32 { INTERFACE }

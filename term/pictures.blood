@@ -1,5 +1,5 @@
-/// Pictures from programs: the Kitty protocol, and Sixel, which the engine turns into the same. The
-/// page draws them itself; here is where each one lies and what it shows.
+/// Pictures from programs: the Kitty protocol, and what is turned into the same: Sixel by the engine,
+/// iTerm2's files in files.blood. The page draws them itself; here is where each one lies and what it shows.
 namespace bloodterm
 
 /// Numbers per placed picture. See `push_pictures`.
@@ -126,7 +126,7 @@ priv fn Term.push_pieces(s: Term, list: Vec<vt.KittyPlacement>, place: u64, mut 
     }
 }
 
-/// What an image shows: its kind (1 RGB, 2 RGBA, 3 PNG), width, height, how many more pictures it
+/// What an image shows: its kind (1 RGB, 2 RGBA, or see `file_kind`), width, height, how many more pictures it
 /// has if it moves, its first picture's time in ms, whether it moves (0 stopped, 1 waiting for more, 2 yes), then the bytes.
 pub fn Term.push_image(s: Term, id: u32, mut o: std.bytes.Bytes) {
     let .Some(i) = s.image_at(id) else { return }
@@ -151,7 +151,18 @@ priv fn ms(n: i32) -> u32 { if n > 0 { n.to_u32() } else { 0 } }
 
 priv fn push_data(d: vt.KittyImageData, w: u32, h: u32, more: [u32], mut o: std.bytes.Bytes) {
     match d {
-        .Png { width: _, height: _, bytes } => { push_all(mut o, [3, w, h]); push_all(mut o, more); o.push_bytes(bytes.view_of()) },
+        .Png { width: _, height: _, bytes } => {
+            let b = bytes.view_of()
+            let kind = if b.len() > PNG_HEAD { file_kind(b[PNG_HEAD..]) } else { 0 }
+            if kind != 0 {
+                b = b[PNG_HEAD..]
+                // By Kitty's protocol a program can send this too, with a size that isn't the file's.
+                if size_of(b[0..std.num.min(b.len(), MOST_HEAD)]) != .Some((w, h)) { return }
+            }
+            push_all(mut o, [std.num.max(kind, KIND_PNG), w, h])
+            push_all(mut o, more)
+            o.push_bytes(b)
+        },
         .Rgb(b) => { push_all(mut o, [1, w, h]); push_all(mut o, more); o.push_bytes(b.view_of()) },
         .Rgba(b) => { push_all(mut o, [2, w, h]); push_all(mut o, more); o.push_bytes(b.view_of()) },
     }

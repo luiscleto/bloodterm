@@ -60,6 +60,7 @@ pub fn Term.image_at(s: Term, id: u32) -> Option<u64> { s.t.sink.kitty.get_image
 /// Whether programs may show pictures. Those that are there go when it is turned off.
 pub fn Term.allow_pictures(mut s: Term, allowed: bool) {
     s.t.sink.kitty.clear_all()
+    s.files = Files.new()
     s.t.sink.kitty.max_bytes = if allowed { vt.KITTY_DEFAULT_MAX_BYTES } else { 0 }
     s.look_again()
 }
@@ -71,6 +72,13 @@ pub fn Term.evicted(s: Term) -> u64 { s.t.primary.evicted_rows }
 /// also be the first half of the string's end.
 pub fn Term.after_escape(s: Term) -> bool {
     match s.t.parser.state { .Escape | .DcsEsc | .SosPmApcEsc => true, _ => false }
+}
+
+/// Whether an OSC is open whose text so far is `name` (true) or may become it (false).
+pub fn Term.in_osc(s: Term, name: [u8]) -> Option<bool> {
+    let p = s.t.parser
+    if !(p.state is .OscString) || p.osc_overflow || !name.starts_with(p.osc_buf.view_of()) { return .None }
+    .Some(p.osc_buf.len() == name.len())
 }
 
 pub fn Term.has_events(s: Term) -> bool { s.t.sink.events.len() > 0 }
