@@ -6,7 +6,8 @@ export default async ({ open, ok }) => {
   ok('the cursor blinks', await p.soon(`document.querySelector('.bt-cursor').classList.contains('blinks')`))
   // Blinking text must have come to rest too, and be seen.
   await run(`term.write('\\x1b[s\\x1b[1;1H\\x1b[5;31;41;97m\u2588\\x1b[0m\\x1b[u')`)
-  await sleep(12300)
+  // It blinks for 12 s from the last output, and then once more at most.
+  await sleep(12800)
   const n = await run('return term.debug.stats.draws')
   await sleep(1000)
   ok('and rests when nobody types, as does everything else', !await blinks() && await run('return term.debug.stats.draws') === n)

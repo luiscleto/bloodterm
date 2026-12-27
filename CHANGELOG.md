@@ -2,7 +2,7 @@
 
 ## 0.5.0
 
-- **Breaking — regular expressions:** lookahead, lookbehind and back references are no longer supported, the longest alternative wins (not the first), and `\w`, `\d` and `\b` match all alphabets and digits. `Found.why` reports why a pattern failed (`'incomplete'`, `'unsupported'` or `'failed'`).
+- **Breaking:** in regular expressions, lookahead, lookbehind and back references are no longer supported, the longest alternative wins (not the first), and `\w`, `\d` and `\b` match all alphabets and digits. `Found.why` reports why a pattern failed (`'incomplete'`, `'unsupported'` or `'failed'`).
 - **When updating:** regular-expression search now uses a separate WebAssembly module, `pattern.wasm`, loaded on the first pattern search. If you copy or serve `bloodterm.wasm` yourself, copy `pattern.wasm` beside it too.
 - `bloodterm/xterm.js`: drop-in adapter for pages written for xterm.js, including `FitAddon`, `AttachAddon`, `SearchAddon`, `WebLinksAddon` and `SerializeAddon`.
 - `examples/server`: a small, complete server for a persistent browser shell on desktop and phone.
@@ -12,7 +12,7 @@
 - Faster page-text (`rows`) rendering, reducing stutter during heavy output on devices without WebGPU.
 - `openHeadless` accepts `cell` and `theme` (and `setOptions({ cell, theme })` updates them) so server-side sessions answer program queries like the active browser page.
 - New host API: `write(output, done)`, `state`, `row()`, `clear()`, `select()`, `toRow()`, `onScroll` and `onLinkHover`.
-- tmux: box-drawing lines and wrapped rows survive attach, the prefix key works in editors using Kitty/extended keys (such as Neovim), and a new window no longer steals focus while renaming.
+- tmux: after attaching, box-drawing lines look right and rows stay in their place. The prefix key also works in editors such as Neovim, and a new window no longer steals focus while renaming.
 - tmux before 3.7: backgrounds are complete after attach, and multi-line pastes use tmux's paste buffer instead of running line by line.
 - Fixed: `onKey` returning `false` now also blocks keys that insert text (while keeping browser shortcuts such as Ctrl+V).
 - Fixed: pinching to resize at the bottom of a long history keeps the view at the bottom.

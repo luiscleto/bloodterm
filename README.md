@@ -12,9 +12,9 @@ A touch-first web terminal with its core written in [Blood](https://github.com/a
 npm install bloodterm
 ```
 
-Without npm, download `bloodterm-0.4.1.tgz` from the [releases](https://github.com/luiscleto/bloodterm/releases) and serve its `web/` folder. Nothing has to be built.
+Without npm, download `bloodterm-0.5.0.tgz` from the [releases](https://github.com/luiscleto/bloodterm/releases) and serve its `web/` folder. Nothing has to be built.
 
-Include `bloodterm/terminal.css` (or `web/terminal.css`), and `bloodterm/fonts.css` (`web/fonts.css`) for Blood's Open Mono font. Give the container element a height.
+Include `bloodterm/terminal.css` (or `web/terminal.css`), and `bloodterm/fonts.css` (`web/fonts.css`) if you want Blood's Open Mono font. Give the container element a height.
 
 ```js
 import { openTerminal } from 'bloodterm'      // or './web/terminal.js'
@@ -29,7 +29,7 @@ const term = await openTerminal(element, {
 socket.onmessage = (e) => term.write(typeof e.data === 'string' ? e.data : new Uint8Array(e.data))
 ```
 
-`term.write` accepts a string or a `Uint8Array`. Early version; works in Chrome, Safari and Firefox.
+`term.write` accepts a string or a `Uint8Array`. This is an early version. It works in Chrome, Safari and Firefox.
 
 ### With React
 
@@ -121,7 +121,7 @@ Program output is treated as untrusted:
 
 - Programs cannot read the clipboard unless you supply `readClipboard`.
 - Program links are limited to `schemes` (default `http`, `https` and `mailto`); their real address appears on hover and in a confirmation bar before a tap opens them.
-- With `bloodterm/tmux.js`, any output can claim to be tmux; the view then sends tmux commands containing at most numbers from that output. Without `tmux.js`, tmux control mode is ignored.
+- With `bloodterm/tmux.js`, any output can claim to be tmux. The view then sends tmux commands to the program, with at most numbers from the output in them. Without `tmux.js`, tmux control mode is ignored.
 - Programs may write to the clipboard unless `programCopies: false`, and show pictures unless `pictures: false`. Stored pictures are capped at 64 MB unpacked (about 16 megapixels).
 
 ### Bundlers and headers
@@ -147,7 +147,7 @@ Program output is treated as untrusted:
 The core has no browser code: output goes in; text, colours, links and selection come out. Needs Blood 0.0.25.
 
 ```sh
-blood pkg add github:luiscleto/bloodterm@v0.4.1 --path term --name bloodterm
+blood pkg add github:luiscleto/bloodterm@v0.5.0 --path term --name bloodterm
 ```
 
 ```blood
