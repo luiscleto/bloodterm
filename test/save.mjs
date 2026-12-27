@@ -45,5 +45,14 @@ export default async ({ open, ok, draw }) => {
     await run('setTimeout(() => location.reload())'); await sleep(50); await soon(`window.ready && !window.t`)
     await run(`window.t = await open_('a', { painter: '${draw}', autofit: false, cols: 60, rows: 12, cursorStyle: 'bar' }); t.write('more '.repeat(2e6)); t.restore(new TextEncoder().encode(sessionStorage.getItem('was')))`)
     ok('after a reload it is as it was', await run('return t.text()') === was[1] && (await run(cursor)).split(',')[1] === was[2].split(',')[1], [await run(cursor), was[2]])
+
+    // A picture and where the cursor is after it, the size in dots, and colours.
+    const asks = `\x1bPq#0${'~-'.repeat(20)}\x1b\\\x1b[6n\x1b[14t\x1b]11;?\x07\x1b]4;1;?\x07`, told = [], more = await openHeadless({ ...size, onData: (b) => told.push(String.fromCharCode(...b)) })
+    const page = await run(`window.b = await open_('b', { painter: '${draw}', autofit: false, cols: 60, rows: 12, theme: { base: '#102030' } }); b.write(${JSON.stringify(asks)}); const { width, height } = b.cell; return { said: b.heard('Data').join(''), theme: b.theme, cell: { width: width * devicePixelRatio, height: height * devicePixelRatio } }`)
+    const says = (text) => { told.length = 0; more.write(text); return told.join('') }
+    ok('with the cell and theme of a page it answers as the page does', says(asks) !== page.said && (more.setOptions({ cell: page.cell, theme: page.theme }), says(`\x1bc${asks}`)) === page.said, [told.join(''), page.said])
+    more.write('\x1b]11;#abcdef\x07'); more.setOptions({ theme: undefined })
+    ok('another theme leaves the colours a program chose', says('\x1b]11;?\x07').includes('abab/cdcd/efef') && says('\x1b]4;1;?\x07').includes('ffff/4d4d/6161'), told)
+    more.close()
   } finally { shell.kill(); quiet.close() }
 }

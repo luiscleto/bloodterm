@@ -12,7 +12,7 @@ A touch-first web terminal with its core written in [Blood](https://github.com/a
 npm install bloodterm
 ```
 
-Without npm, download `bloodterm-0.4.0.tgz` from the [release](https://github.com/luiscleto/bloodterm/releases) and serve its `web/` folder. Nothing has to be built.
+Without npm, download `bloodterm-0.4.1.tgz` from the [release](https://github.com/luiscleto/bloodterm/releases) and serve its `web/` folder. Nothing has to be built.
 
 Include `bloodterm/terminal.css` (or `web/terminal.css`), and `bloodterm/fonts.css` (`web/fonts.css`) if you want Blood's Open Mono font. Give the container element a height.
 
@@ -97,7 +97,7 @@ browser.send(kept.save())   // page calls term.restore(snapshot), then term.writ
 
 ![tmux with an editor, tests and a log side by side, and the same session on a phone, one pane at a time](docs/tmux.webp)
 
-Import `openTerminal` from `bloodterm/tmux.js` instead of `bloodterm`, and add `bloodterm/tmux.css`. Running `tmux -CC` or `tmux -CC attach` then shows tmux windows as tabs and panes as separate terminals (one at a time on a phone). Needs tmux 3.2 or newer and adds 10 KB compressed. Combined with `save()`, a new page can rejoin an already-running session (one page at a time).
+Import `openTerminal` from `bloodterm/tmux.js` instead of `bloodterm`, and add `bloodterm/tmux.css`. Running `tmux -CC` or `tmux -CC attach` then shows tmux windows as tabs and panes as separate terminals (one at a time on a phone). Needs tmux 3.2 or newer and adds 10 KB compressed. Combined with `save()`, a new page can rejoin an already-running session (one page at a time); on a server, open the headless terminal with `tmux: true`.
 
 ## Serving, sizes and security
 
@@ -107,6 +107,7 @@ Program output is treated as untrusted:
 
 - Programs cannot read the clipboard unless you supply `readClipboard`.
 - Program links are restricted to `schemes` (default `http`, `https` and `mailto`); their real address is shown on hover and in a confirmation bar before a tap opens them.
+- With `bloodterm/tmux.js`, any output can claim to be tmux. The view then sends tmux commands to the program, with at most numbers from the output in them. Without it, such output is ignored.
 - Programs may write to the clipboard unless you set `programCopies: false`, and show pictures unless you set `pictures: false`. Stored pictures are capped at 64 MB unpacked.
 
 ### Bundlers and headers
@@ -132,7 +133,7 @@ Program output is treated as untrusted:
 The core has no browser code: output goes in; text, colours, links and selection come out. Needs Blood 0.0.25.
 
 ```sh
-blood pkg add github:luiscleto/bloodterm@v0.4.0 --path term --name bloodterm
+blood pkg add github:luiscleto/bloodterm@v0.4.1 --path term --name bloodterm
 ```
 
 ```blood

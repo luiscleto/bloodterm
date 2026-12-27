@@ -56,6 +56,7 @@ export function links(t) {
       now = link; version++
       tip.hidden = !link || l.asking
       if (link) show(tip, link)
+      o.onLinkHover?.(link?.uri ?? null)
       return true
     },
     // A tapped link is asked about first, with its address: its text can say something else.
