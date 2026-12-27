@@ -24,6 +24,7 @@ priv const SESSION: str = "$$ tmux -CC\r\n\x1bP1000p%begin 17 5 0\r\n%end 17 5 0
 test "what tmux says is told, however it is cut, and none of it is text" {
     for size in [1u64, 2, 7, 1000] {
         let s = Term.new(40, 6, 100)
+        s.shows_tmux = true
         let b: [u8] = SESSION
         let at: u64 = 0
         let printed = ""
@@ -44,6 +45,7 @@ test "what tmux says is told, however it is cut, and none of it is text" {
 
 test "an ESC before it doesn't hide tmux" {
     let s = Term.new(40, 6, 100)
+    s.shows_tmux = true
     s.write("\x1b")
     s.write("\x1bP1000p%output %1 x\r\n")
     assert(told(mut s) == ["start", "%1 x"])
@@ -52,6 +54,7 @@ test "an ESC before it doesn't hide tmux" {
 test "a tmux that is gone without a word leaves the terminal usable" {
     for after in ["\r\n$$ ", "\x1b[1m$$ "] {
         let s = Term.new(40, 6, 100)
+        s.shows_tmux = true
         s.write("\x1bP1000p%output %1 x\r\n")
         s.write(after)
         assert(told(mut s) == ["start", "%1 x", "end "])
@@ -61,6 +64,7 @@ test "a tmux that is gone without a word leaves the terminal usable" {
 
 test "who joins later isn't told of an old failure at the end" {
     let s = Term.new(40, 6, 100)
+    s.shows_tmux = true
     s.write("\x1bP1000p")
     s.write("%begin 1 2 1\r\nno such pane\r\n%error 1 2 1\r\n%exit\r\n\x1b\\$$ ")
     assert(told(mut s) == ["start", "2: no such pane\n", "end "])
@@ -69,6 +73,7 @@ test "who joins later isn't told of an old failure at the end" {
 
 test "tmux's lines and answers don't grow without end" {
     let s = Term.new(40, 6, 100)
+    s.shows_tmux = true
     let much = "x".repeat(1 << 20)
     s.write("\x1bP1000p%")
     for _ in 0..3 { s.write(much) }
@@ -83,6 +88,7 @@ test "tmux's lines and answers don't grow without end" {
 
 test "a tmux that can't start says why" {
     let s = Term.new(40, 6, 100)
+    s.shows_tmux = true
     s.write("\x1bP1000p%begin 1 2 0\r\nno sessions\r\n%error 1 2 0\r\n%exit\r\n\x1b\\$$ ")
     assert(line(s, 0) == "no sessions")
     assert(line(s, 1) == "$$")
@@ -93,16 +99,19 @@ test "a terminal saved in control mode goes on in it, wherever that is cut" {
     let b: [u8] = all
     let start = "shell\x1bP1000p".len()
     let whole = Term.new(40, 5, 100)
+    whole.shows_tmux = true
     whole.write(b[0..start])
     let _ = told(mut whole)
     whole.write(b[start..])
     let rest = told(mut whole)
     for cut in start..b.len() - 7 {
         let s = Term.new(40, 5, 100)
+        s.shows_tmux = true
         s.write(b[0..cut])
         let before = told(mut s)
         let saved = s.save(100)
         let r = Term.new(40, 5, 100)
+        r.shows_tmux = true
         assert(r.restore(saved.view_of()))
         assert(r.tmux.on)
         r.write(b[cut..])
@@ -118,10 +127,21 @@ test "a terminal saved in control mode goes on in it, wherever that is cut" {
 
 test "a terminal given back where tmux was shown tells of its end first" {
     let s = Term.new(40, 6, 100)
+    s.shows_tmux = true
     let empty = s.save(9)
     s.write("\x1bP1000p%begin 1 2 1\r\nhalf")
     let _ = told(mut s)
     assert(s.restore(empty.view_of()) && told(mut s) == ["end "])
     s.write("text")
     assert(line(s, 0) == "text")
+}
+
+test "control mode is only for a page that shows it" {
+    let s = Term.new(40, 6, 100)
+    s.write("\x1b]0;t\x1bP1000p%begin 1 2 1\n\x07")
+    s.write("\x1b[0mhere")
+    assert !s.tmux.on
+    let text = std.bytes.Bytes.new()
+    s.push_line(0, mut text)
+    assert std.text.from_utf8_lossy(text.view_of()).contains("here")
 }

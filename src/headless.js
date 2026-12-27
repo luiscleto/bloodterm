@@ -6,11 +6,12 @@ import { modules, openCore } from './core.js'
 const NOT_SAVED = 'restore takes what save() gave, all of it and nothing else'
 const encoder = new TextEncoder()
 
-export async function openHeadless({ cols = 80, rows = 24, history = 10000, onData, wasm = new URL('./bloodterm.wasm', import.meta.url) } = {}) {
+export async function openHeadless({ cols = 80, rows = 24, history = 10000, tmux = false, onData, wasm = new URL('./bloodterm.wasm', import.meta.url) } = {}) {
   const key = String(wasm)
   // `fetch` doesn't read files everywhere.
   if (!modules.has(key)) modules.set(key, readFile(wasm).then((b) => WebAssembly.compile(b)).catch((e) => { modules.delete(key); throw e }))
   const core = await openCore({ cols, rows, history, wasm })
+  core.showsTmux(tmux)
   let closed = false
   // Taken out also when nobody wants them, so that they don't pile up.
   const flush = () => {

@@ -128,6 +128,7 @@ export async function openCore({ cols, rows, history, wasm }) {
     joins: (words, signs) => e.bt_joins(h, (words ? 1 : 0) | (signs ? 2 : 0)),
     allowPictures: (on) => e.bt_allow_pictures(h, on ? 1 : 0),
     allowCopies: (on) => e.bt_allow_copies(h, on ? 1 : 0),
+    showsTmux: (on) => e.bt_shows_tmux(h, on ? 1 : 0),
 
     // One object, filled again by each call.
     state: readState,

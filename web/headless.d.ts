@@ -8,6 +8,8 @@ export interface HeadlessOptions {
   rows?: number
   /** Maximum scrollback rows kept above the screen. Default `10000`. */
   history?: number
+  /** Keep track of `tmux -CC`, for browsers that use `bloodterm/tmux.js`. Default `false`: other browsers would show nothing. */
+  tmux?: boolean
   /**
    * Called with terminal replies to program queries.
    * Omit this while a browser terminal is attached to the same program, or both will reply.

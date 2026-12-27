@@ -72,6 +72,12 @@ pub fn bt_allow_pictures(h: u64, allowed: u32) {
     on(h, (), { s => s.allow_pictures(allowed != 0) })
 }
 
+/// Whether the page shows tmux's windows. Otherwise control mode is never entered.
+@export("bt_shows_tmux")
+pub fn bt_shows_tmux(h: u64, shows: u32) {
+    on(h, (), { s => s.shows_tmux = shows != 0 })
+}
+
 /// Whether the page copies what programs send for the clipboard.
 @export("bt_allow_copies")
 pub fn bt_allow_copies(h: u64, allowed: u32) {
