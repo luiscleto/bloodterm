@@ -1,0 +1,9 @@
+/// Regular expressions for searching, as a WebAssembly module of its own: the page loads it with the
+/// first pattern.
+Package {
+    name: "bloodterm.pattern"
+    version: "0.4.1"
+    caps: []
+    deps: [Dep { name: "regex", source: .Blood, caps: [] }]
+    ffi: Ffi { symbols: ["pt_*"] }
+}

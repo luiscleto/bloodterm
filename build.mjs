@@ -1,7 +1,7 @@
 // Builds the scripts and styles in web/ from src/: node build.mjs
 // With --check it writes nothing, and fails if web/ is not what src/ gives.
 import { build } from 'esbuild'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url))
@@ -15,3 +15,4 @@ const { outputFiles } = await build({
 const old = outputFiles.filter(({ path, text }) => { try { return readFileSync(path, 'utf8') !== text } catch { return true } })
 if (!process.argv.includes('--check')) for (const { path, text } of old) writeFileSync(path, text)
 else if (old.length) { console.error(`web/ is out of date, run node build.mjs: ${old.map((f) => f.path.split('/').pop()).join(', ')}`); process.exit(1) }
+for (const f of ['bloodterm', 'pattern']) if (!existsSync(here(`web/${f}.wasm`))) { console.error(`web/${f}.wasm is missing, run ./build.sh`); process.exit(1) }

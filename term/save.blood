@@ -172,6 +172,7 @@ pub fn Term.restore(mut s: Term, b: [u8]) -> bool {
     s.cut.clear()
     s.files = Files.new()
     s.wrapped = Wrapped.new()
+    s.forget_found()
     s.t.reset()
     s.use_own_cursor()
     // The size it was made for, so that every row wraps as it did.

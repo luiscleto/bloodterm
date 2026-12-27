@@ -5,7 +5,7 @@ const WORDS = {
   terminal: 'Terminal', output: 'Output', input: 'Terminal input',
   actions: 'Selection', copy: 'Copy', all: 'Select all', paste: 'Paste', openLink: 'Open link',
   link: 'Link', open: 'Open', latest: 'Latest ↓', sent: 'Copy what the program sent', more: '$n more rows',
-  find: 'Find', matchCase: 'Match capitals', wholeWord: 'Whole words', pattern: 'Regular expression', above: 'Previous match', below: 'Next match', close: 'Close', none: 'none', noPattern: 'incomplete',
+  find: 'Find', matchCase: 'Match capitals', wholeWord: 'Whole words', pattern: 'Regular expression', above: 'Previous match', below: 'Next match', close: 'Close', none: 'none', noPattern: 'incomplete', otherPattern: 'not supported', noPatterns: 'not loaded',
 }
 
 const DEFAULTS = {

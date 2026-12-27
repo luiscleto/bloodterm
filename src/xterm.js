@@ -431,7 +431,9 @@ export class SearchAddon {
     if (!term) return false
     const again = now === this.#last && !incremental
     this.#last = now
-    return (again ? term.findNext(by) : term.find(text, how)).count > 0
+    const { count, searching = false } = again ? term.findNext(by) : term.find(text, how)
+    // It may still find some.
+    return count > 0 || searching
   }
   findNext(text, options) { return this.#go(text, options, 1) }
   findPrevious(text, options) { return this.#go(text, options, -1) }

@@ -1,0 +1,106 @@
+/// Finds a pattern in pieces of text. src/match.js is the only file that calls this.
+namespace bloodterm.pattern
+
+/// Goes up with every change to these calls. The page refuses a module with another number.
+pub const INTERFACE: u32 = 1
+
+pub const FIND_CASE: u32 = 1
+pub const FIND_WORD: u32 = 2
+
+/// One call looks at about so many bytes. A search for one match takes time in proportion to the line,
+/// but every match can need another look at the rest of it, as with `a.*b|a`.
+const MOST: u64 = 1 << 18
+
+struct Look {
+    m: regex.Matcher
+    scratch: regex.Scratch
+    /// The line it is in: its number, and where it begins. Then how far it is.
+    line: u32
+    start: u64
+    at: u64
+}
+
+@export("pt_interface")
+pub fn pt_interface() -> u32 { INTERFACE }
+
+priv fn compiled(text: str, how: u32) -> Option<regex.Matcher> {
+    let options = regex.CompileOptions { word: how & FIND_WORD != 0, budget: .Runtime }
+    try { .Some(regex.Matcher.compile(if how & FIND_CASE != 0 { text } else { "(?i)${text}" }, options)?) } catch { _ => .None }
+}
+
+/// Takes a pattern: 1 for the same capitals, 2 for whole words. Returns 0 if it can't be used.
+@export("pt_open")
+pub fn pt_open(text: [u8], how: u32) -> u64 {
+    let .Some(m) = compiled(std.text.from_utf8_lossy(text), how) else { return 0 }
+    let scratch = m.scratch()
+    std.hot.box_new<Look>(Look { m, scratch, line: 0, start: 0, at: 0 })
+}
+
+@export("pt_close")
+pub fn pt_close(h: u64) { let _ = std.hot.try_box_take<Look>(h) }
+
+/// Goes on in a text, of which every line ends with a newline. Writes for each match its line, and its
+/// first byte and last plus one in that line. Returns twice how many matches these are, and one more
+/// at the end of the text; the next call is then for another text.
+@export("pt_find")
+pub fn pt_find(h: u64, text: [u8], mut o: [u32]) -> u32 {
+    on(h, 1, { s => s.find(text, mut o) })
+}
+
+priv fn on<R>(h: u64, move gone: R, f: |mut Look| -> R from { f }) -> R { std.hot.try_with_box_mut<Look, R>(h, f) ?? move gone }
+
+fn Look.find(mut s: Look, text: [u8], mut o: [u32]) -> u32 {
+    let n: u64 = 0
+    let seen: u64 = 0
+    while s.start < text.len() {
+        let end = s.start
+        while text[end] != '\n' { end += 1 }
+        let line = text[s.start..end]
+        while s.at <= line.len() {
+            if seen >= MOST || n * 3 + 3 > o.len() { return (n * 2).to_u32() }
+            seen += line.len() - s.at + 1
+            let .Some(m) = s.m.find_bytes_at_scratch(line, s.at, mut s.scratch) else { break }
+            s.at = m.hi
+            if m.hi == m.lo {
+                // None, so on to the next character.
+                s.at += 1
+                while s.at < line.len() && line[s.at] & 0xc0 == 0x80 { s.at += 1 }
+                continue
+            }
+            o[n * 3] = s.line
+            o[n * 3 + 1] = m.lo.to_u32()
+            o[n * 3 + 2] = m.hi.to_u32()
+            n += 1
+        }
+        s.line += 1
+        s.start = end + 1
+        s.at = 0
+    }
+    s.line = 0
+    s.start = 0
+    (n * 2 + 1).to_u32()
+}
+
+priv fn found(pattern: str, how: u32, text: str) -> str {
+    let .Some(m) = compiled(pattern, how) else { return "refused" }
+    let scratch = m.scratch()
+    let s = Look { m, scratch, line: 0, start: 0, at: 0 }
+    let bytes = std.bytes.of_str(text)
+    // Little room, so that it has to go on.
+    let o: [u32; 6] = [0; 6]
+    let out = ""
+    loop {
+        let n = s.find(bytes.view_of(), mut o[0..6])
+        for i in 0..(n / 2).to_u64() { out.push("${o[i * 3]}:${o[i * 3 + 1]}-${o[i * 3 + 2]} ") }
+        if n % 2 == 1 { return out }
+    }
+}
+
+test "finds in every line, and goes on where it stopped" {
+    assert(found("a\\d+", 0, "a1 A23 a4\n\nxa5\n") == "0:0-2 0:3-6 0:7-9 2:1-3 ")
+    assert(found("a\\d+", FIND_CASE, "a1 A23 a4\n") == "0:0-2 0:7-9 ")
+    assert(found("\\d+", FIND_WORD, "ab12 34\n") == "0:5-7 ")
+    assert(found("x*", 0, "axxb\n") == "0:1-3 ")
+    assert(found("^b|c$", 0, "bc\nbc\n") == "0:0-1 0:1-2 1:0-1 1:1-2 ")
+    assert(found("(", 0, "a\n") == "refused" && found("(a)\\1", 0, "a\n") == "refused")
+}

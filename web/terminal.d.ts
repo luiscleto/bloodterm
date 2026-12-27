@@ -43,10 +43,22 @@ export type Bytes = ReturnType<typeof Uint8Array.from>
 /** Grid size in columns and rows. */
 export interface Size { cols: number, rows: number }
 
-/** Search result: total match count, 0-based active match index (`-1` if none), and `wrong` if a regex pattern is invalid. */
-export interface Found { count: number, index: number, wrong?: boolean }
+/**
+ * Search result: total match count and 0-based active match index (`-1` if none).
+ * - `searching`: a long search goes on, or the first pattern still loads its module. Matches near the view come first, `count` and `index` still grow, and `onFind` tells the end.
+ * - `wrong`: there is no search, and `why`: the pattern is `'incomplete'` or not valid, uses something `'unsupported'`, or `pattern.wasm` could not be loaded or broke (`'failed'`; the next `find()` tries again).
+ */
+export interface Found { count: number, index: number, searching?: boolean, wrong?: boolean, why?: 'incomplete' | 'unsupported' | 'failed' }
 
-/** Options for `find()`. All default to `false`. When `pattern` is `true`, `text` is a regular expression that runs in linear time. */
+/**
+ * Options for `find()`. All default to `false`.
+ *
+ * When `pattern` is `true`, `text` is a regular expression, matched line by line in time that grows only with the length of the line. It is close to JavaScript's, with these differences:
+ * - Lookahead, lookbehind and back references (`(?=x)`, `(?<=x)`, `\1`) are not supported.
+ * - Of several alternatives the longest wins, not the first: `a|ab` finds all of `ab`.
+ * - Inside `[...]` a bracket is written `\[`, and `&&` and `--` combine sets.
+ * - `\w`, `\d` and `\b` know the letters and digits of all alphabets.
+ */
 export interface FindOptions { matchCase?: boolean, wholeWord?: boolean, pattern?: boolean }
 
 /** A cell: its row, counted from the oldest kept one (`0`), and its column. */
@@ -170,7 +182,7 @@ export interface ChangingOptions {
   onMark?: (mark: { kind: 'prompt' | 'command' | 'output' | 'end', code: number | null }) => void
   /** Called after text is copied to the clipboard. */
   onCopy?: (text: string) => void
-  /** Called when search results or the active match change. */
+  /** Called when search results or the active match change, and now and then during a long search. */
   onFind?: (found: Found) => void
   /** Called when the selection changes; `false` when cleared. */
   onSelection?: (selected: boolean) => void
@@ -206,7 +218,7 @@ export interface Options extends ChangingOptions {
   painter?: Painter | 'auto'
   /** UI and screen-reader strings to override; pass only the keys you want to change (see `src/options.js`). */
   words?: Record<string, string>
-  /** URL of `bloodterm.wasm`, if it is not served beside the scripts. */
+  /** URL of `bloodterm.wasm`, if it is not served beside the scripts. `pattern.wasm`, for searches with a pattern, is then looked for beside it first. */
   wasm?: string | URL
 }
 
@@ -269,7 +281,7 @@ export interface Terminal {
   /** Select the output of the command currently in view, when the shell emits OSC 133 prompt marks. */
   selectOutput(): boolean
 
-  /** Find all matches and jump to the nearest match above the bottom of the view. */
+  /** Find all matches and jump to the nearest match above the bottom of the view. In a long history the result is not final yet, see `searching`. */
   find(text: string, options?: FindOptions): Found
   /** Move to the next (`1`, default) or previous (`-1`) search match, wrapping around at the ends. */
   findNext(by?: 1 | -1): Found
