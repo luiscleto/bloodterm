@@ -70,8 +70,10 @@ export function checkOptions(given) {
   for (const k of Object.keys(given)) if (!(k in DEFAULTS)) throw new TypeError(`unknown option: ${k}`)
 }
 
+// An option that is given as undefined is the default.
+export const settled = (given) => Object.fromEntries(Object.entries(given).map(([k, v]) => [k, v === undefined ? DEFAULTS[k] : v]))
+
 export function withDefaults(given) {
   checkOptions(given)
-  const set = Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined))
-  return { ...DEFAULTS, ...set, words: { ...WORDS, ...set.words } }
+  return { ...DEFAULTS, ...settled(given), words: { ...WORDS, ...given.words } }
 }

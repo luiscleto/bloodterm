@@ -1,15 +1,17 @@
 {
   "name": "bloodterm",
   "version": "0.3.6",
-  "private": true,
   "description": "Touch-first web terminal, core written in Blood: WebGPU or page text, native scrolling, selection handles, links, search and pictures",
+  "keywords": ["terminal", "terminal-emulator", "web-terminal", "touch", "mobile", "webgpu", "wasm", "react"],
   "homepage": "https://cleto.dev/bloodterm/",
+  "bugs": "https://github.com/luiscleto/bloodterm/issues",
   "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/luiscleto/bloodterm.git"
   },
   "type": "module",
+  "sideEffects": ["./web/*.css"],
   "files": [
     "web",
     "NOTICE.md",
@@ -20,13 +22,24 @@
     "./preload.js": { "types": "./web/preload.d.ts", "default": "./web/preload.js" },
     "./theme.js": { "types": "./web/theme.d.ts", "default": "./web/theme.js" },
     "./themes.js": { "types": "./web/themes.d.ts", "default": "./web/themes.js" },
-    "./terminal.css": "./web/terminal.css",
-    "./fonts.css": "./web/fonts.css",
+    "./react.js": { "types": "./web/react.d.ts", "default": "./web/react.js" },
+    "./terminal.css": { "types": "./web/css.d.ts", "default": "./web/terminal.css" },
+    "./fonts.css": { "types": "./web/css.d.ts", "default": "./web/fonts.css" },
     "./bloodterm.wasm": "./web/bloodterm.wasm",
     "./package.json": "./package.json"
   },
+  "peerDependencies": {
+    "@types/react": ">=18",
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "@types/react": { "optional": true },
+    "react": { "optional": true }
+  },
   "devDependencies": {
     "binaryen": "134.0.0",
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   }
 }
