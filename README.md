@@ -31,7 +31,8 @@ socket.onmessage = (e) => term.write(new Uint8Array(e.data))
 - Safari keeps refusing a script that once failed to load, until the page is loaded anew. Offer that, or serve the folder under a second address.
 - If `bloodterm.wasm` isn't beside the scripts, pass its address as `wasm`. Serve it as `application/wasm`.
 - A content security policy has to allow `'wasm-unsafe-eval'` in `script-src`.
-- WebGPU needs `https` or `localhost`. Anywhere else, page text is used.
+- WebGPU needs `https` or `localhost`. Anywhere else, page text is used. With page text, very quick swipes can briefly show an empty band.
+- The download, compressed: 312 KB for the module, 51 KB for scripts and styles, 4 KB for the extra themes. The font is 84 KB for Latin (regular, bold and italic), and more only when a character needs it.
 
 This is an early version. It works in Chrome, Safari and Firefox.
 
@@ -108,66 +109,7 @@ There are two painters behind one interface: WebGPU where there is any, and page
 
 Every row has a place, counted from the first row there ever was. It stays the same when old rows are dropped, which is what keeps the text still.
 
-| To change | Look in |
-|---|---|
-| Wiring, draw loop, output queue | `web/terminal.js` |
-| Options and defaults | `web/options.js`, `web/terminal.d.ts` |
-| What a key, paste or click sends | `term/typing.blood` |
-| Fingers, mouse, keyboard | `web/touch.js`, `pinch.js`, `mouse.js`, `typing.js`, `term/fling.blood` |
-| Scrolling, sizes | `web/layout.js`, `term/term.blood` |
-| How text is drawn | `web/gpu.js`, `rows.js`, `term/cells.blood`, `glyphs.blood` |
-| Cursor, trail, prompt marks | `web/overlay.js`, `trail.js` |
-| Selection and handles | `web/select.js`, `term/pick.blood` |
-| Search and prompt jumps | `web/find.js`, `findbar.js`, `term/find.blood` |
-| Links | `web/links.js`, `term/links.blood` |
-| Pictures (Kitty, Sixel) | `web/pictures.js`, `term/pictures.blood` |
-| Bell, title, clipboard, progress | `web/program.js`, `term/term.blood` |
-| Screen reader output | `web/reader.js`, `term/reader.blood` |
-| Colours and themes | `web/theme.js`, `themes.js`, `terminal.css` |
-| How the engine stores rows, links, pictures | `term/engine.blood` |
-| What the core and the page tell each other | `exports/exports.blood` and `web/core.js`, always both |
-
-## Build and test
-
-`web/bloodterm.wasm` is in the repository. To build it: `./build.sh`, with Blood 0.0.24 and `wasm-ld`.
-
-```sh
-blood test term                    # the core alone, 2 seconds
-node test/run.mjs                  # the page in Chromium, half a minute, with and without WebGPU
-node test/run.mjs phone shell      # only these; --gpu or --rows for one of the two
-node test/run.mjs --webkit         # what needs no fingers, in WebKit; --firefox for Firefox
-```
-
-The browser tests use the demo page as a person does: with fingers, a keyboard and a mouse. They need Node and Chromium. For WebKit they need WebKitGTK, for Firefox geckodriver, and both need sway, which gives them a display without a screen.
-
-| `test/` | |
-|---|---|
-| `phone.mjs` | fingers, a phone's keyboard, selecting, links, programs, a screen reader |
-| `desk.mjs` | mouse, keyboard, search, other languages' input |
-| `shell.mjs`, `games.mjs` | the demo's shell and what runs in it |
-| `live.mjs` | a real shell behind a WebSocket |
-| `host.mjs` | what a page can ask of the terminal, and what it is told |
-| `harm.mjs`, `crash.mjs` | hostile output, floods, a graphics card that goes away |
-| `rest.mjs` | nothing is drawn while nothing happens |
-| `measure/` | speed, not run by default: `node test/measure/bench.mjs URL gpu` |
-
-The diagrams come from `docs/*.mmd`; `docs/render.mjs` says how.
-
-## Measured
-
-Headless Chromium on a laptop (i9-13950HX, RTX 4080), at 390 by 760 and scale 3, while other programs were busy. Compare the columns, not the numbers with those of other computers. No phone was measured.
-
-| | WebGPU | Page text |
-|---|---|---|
-| Our work for one picture, in a busy program | 0.6 ms | 1.0 ms |
-| The same, swiping through a log | 0.4 ms | 0.5 ms |
-| Late pictures, of about 1,100 | 0 | 0 |
-| Start to first picture, module loaded | 36–49 ms | 5–7 ms |
-| At rest | draws nothing | draws nothing |
-
-With page text, very quick swipes can show an empty band for a moment, because rows are made just before they come into view. With the processor slowed four times that was between 6 and 57 of about 90 pictures. With WebGPU it doesn't happen.
-
-To download, compressed (gzip): 312 KB for the module, 51 KB for scripts and styles, 4 KB for the extra themes. The font is 84 KB for Latin (regular, bold and italic), and more only when a character needs it.
+To build, test or change it, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Others
 
