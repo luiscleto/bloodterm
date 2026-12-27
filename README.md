@@ -9,10 +9,10 @@ A touch-first web terminal, its core written in [Blood](https://github.com/anoma
 ## Use it in a page
 
 ```sh
-npm install github:luiscleto/bloodterm#v0.3.3
+npm install github:luiscleto/bloodterm#v0.3.4
 ```
 
-Without npm, take `bloodterm-0.3.3.tgz` from the [release](https://github.com/luiscleto/bloodterm/releases) and serve its `web/` folder. Nothing has to be built.
+Without npm, take `bloodterm-0.3.4.tgz` from the [release](https://github.com/luiscleto/bloodterm/releases) and serve its `web/` folder. Nothing has to be built.
 
 ```js
 import { openTerminal } from 'bloodterm'      // or './web/terminal.js'
@@ -33,14 +33,14 @@ socket.onmessage = (e) => term.write(new Uint8Array(e.data))
 - A content security policy has to allow `'wasm-unsafe-eval'` in `script-src`.
 - WebGPU needs `https` or `localhost`. Anywhere else, page text is used.
 
-This is an early version. It was tried on one Android phone. In Firefox and in WebKit, Safari's engine, it passes the tests that need no fingers. It was not yet tried on an iPhone.
+This is an early version. It was tried by hand on one Android phone and, in Safari, on one iPhone, there without autocorrect and suggestions. In Firefox and in WebKit, Safari's engine, it passes the tests that need no fingers.
 
 ## Use the core in a Blood program
 
 The core has no page in it: output in, text, colours, links and selection out. Needs Blood 0.0.24.
 
 ```sh
-blood pkg add github:luiscleto/bloodterm@v0.3.3 --path term --name bloodterm
+blood pkg add github:luiscleto/bloodterm@v0.3.4 --path term --name bloodterm
 ```
 
 ```blood
@@ -183,7 +183,7 @@ What each says about itself, as of December 2026:
 
 ## Not there yet
 
-- Safari itself, an iPhone, Firefox on a phone and a real screen reader have not been tried.
+- Autocorrect and suggestions on an iPhone, Safari on a Mac, Firefox on a phone and a real screen reader have not been tried.
 - iTerm2's pictures. xterm.js's interface.
 - Arabic and Hebrew: words are drawn whole and from right to left, but follow each other from left to right, as in kitty. Selecting a part of such a word selects other letters than those under the finger. `joinLetters: false` is for programs that order the letters themselves.
 
