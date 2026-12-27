@@ -1,0 +1,51 @@
+/// What a program in tmux sends past it: `ESC P tmux; ... ESC \`, with every escape inside doubled. In
+/// control mode tmux hands on what a pane printed as it is, so it is unwrapped here.
+namespace bloodterm
+
+priv const WRAP: str = "\x1bPtmux;"
+
+pub struct Wrapped {
+    on: bool
+    /// How much of WRAP has arrived.
+    seen: u64
+    /// The last byte was an escape: with another one it is one of the text, else it ends all.
+    escaped: bool
+}
+
+pub fn Wrapped.new() -> Wrapped { Wrapped { on: false, seen: 0, escaped: false } }
+
+/// How much of `b` comes before the text, with what starts it. See `Tmux.before`.
+pub fn Wrapped.before(mut w: Wrapped, b: [u8]) -> u64 {
+    let .Some(n) = begins(b, WRAP, mut w.seen) else { return b.len() }
+    w.on = true
+    n
+}
+
+/// Takes output while it is wrapped. Returns how much of it that was.
+pub fn Term.take_wrapped(mut s: Term, b: [u8]) -> u64 {
+    let text = std.bytes.Bytes.new()
+    let i: u64 = 0
+    while i < b.len() && s.wrapped.on {
+        if s.wrapped.escaped {
+            s.wrapped.escaped = false
+            s.wrapped.on = b[i] == 0x1b
+            if s.wrapped.on || b[i] != '\\' { text.push_byte(0x1b) }
+            if s.wrapped.on || b[i] == '\\' { i += 1 }
+            continue
+        }
+        let end = std.bytes.find_byte(b, i, b.len(), 0x1b)
+        text.push_bytes(b[i..end])
+        s.wrapped.escaped = end < b.len()
+        i = std.num.min(end + 1, b.len())
+    }
+    s.feed_text(text.view_of())
+    i
+}
+
+/// What has no end yet, for a saved terminal.
+pub fn Term.push_cut(s: Term, mut o: std.bytes.Bytes) {
+    if !s.wrapped.on { o.push_bytes(s.cut.view_of()); return }
+    o.push_str(WRAP)
+    for c in s.cut.view_of() { if c == 0x1b { o.push_byte(c) }; o.push_byte(c) }
+    if s.wrapped.escaped { o.push_byte(0x1b) }
+}

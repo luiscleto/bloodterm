@@ -5,6 +5,8 @@ import { make } from './dom.js'
 // Decoded pictures kept: this many images, and bytes for all of them together. An image that moves
 // only does if its pictures take less than a quarter of that.
 const MOST = 32, MOST_BYTES = 128 << 20
+// Decoded at the same time, the others wait. A browser can't be stopped once it began.
+const MOST_AT_ONCE = 4
 // What the canvases in view may take together. More are left out.
 const MOST_DRAWN = 128 << 20
 // For one that moves without saying how fast, in ms.
@@ -15,8 +17,13 @@ const withAlpha = (rgb) => {
   for (let i = 0, j = 0; i < rgb.length; i += 3, j += 4) { out[j] = rgb[i]; out[j + 1] = rgb[i + 1]; out[j + 2] = rgb[i + 2]; out[j + 3] = 255 }
   return out
 }
-const decode = ({ format, w, h, data }) => {
-  if (format === 'png') return createImageBitmap(new Blob([data], { type: 'image/png' }))
+const decode = async ({ format, w, h, data }) => {
+  if (!format.startsWith('rgb')) {
+    const picture = await createImageBitmap(new Blob([data], { type: `image/${format}` }))
+    if (picture.width === w && picture.height === h) return picture
+    // Its head said something else, and all the rest goes by that.
+    try { return await createImageBitmap(picture, { resizeWidth: w, resizeHeight: h }) } finally { picture.close() }
+  }
   return createImageBitmap(new ImageData(format === 'rgb' ? withAlpha(data) : new Uint8ClampedArray(data.buffer, data.byteOffset, w * h * 4), w, h))
 }
 
@@ -25,8 +32,9 @@ export function pictures(t) {
   const [under, above] = [0, 1].map(() => make('div', 'bt-pictures', null, { 'aria-hidden': 'true' }))
   // What is on the page, by all its numbers: { el, id, y, and what `paint` needs }.
   const shown = new Map()
-  // Decoded images by id, the last used at the end: { gen, frames, times, bytes, at, timer }.
+  // Decoded images by id, the last used at the end: { gen, begun, frames, times, bytes, at, timer }.
   const images = new Map()
+  let underWay = 0
 
   const drop = (id) => {
     const i = images.get(id)
@@ -75,6 +83,15 @@ export function pictures(t) {
     for (const p of shown.values()) if (p.id === id) { seen = true; paint(p) }
     image.timer = seen ? setTimeout(step, Math.max(SHORTEST_TIME, image.times[image.at] || USUAL_TIME), id, image) : 0
   }
+  const loadNext = () => {
+    for (const [id, i] of images) {
+      if (underWay >= MOST_AT_ONCE) return
+      if (i.begun) continue
+      i.begun = true
+      underWay++
+      load(id, i).catch(() => {}).finally(() => { underWay--; loadNext() })
+    }
+  }
   // Says that an image is used, and loads it if it is new or has changed.
   const use = (id, gen) => {
     let i = images.get(id)
@@ -84,9 +101,9 @@ export function pictures(t) {
       if (i.frames?.length > 1 && !i.timer) step(id, i)
       return
     }
-    images.set(id, i = { gen, frames: null, times: [], bytes: 0, at: 0, timer: 0 })
-    load(id, i).catch(() => {})
+    images.set(id, i = { gen, begun: false, frames: null, times: [], bytes: 0, at: 0, timer: 0 })
     for (const old of images.keys()) { if (images.size <= MOST) break; drop(old) }
+    loadNext()
   }
 
   const paint = (p) => {

@@ -12,7 +12,7 @@ namespace bloodterm.exports
 
 /// Goes up with every change to these calls or to what their numbers mean. The page refuses a
 /// module with another number: the two are loaded apart, and a cache can mix versions.
-pub const INTERFACE: u32 = 3
+pub const INTERFACE: u32 = 5
 
 @export("bt_interface")
 pub fn bt_interface() -> u32 { INTERFACE }
@@ -90,6 +90,12 @@ pub fn bt_write(h: u64, b: [u8]) -> u32 {
     on(h, b.len().to_u32(), { s => s.take(b).to_u32() })
 }
 
+/// Drops all that is above the cursor's row.
+@export("bt_clear")
+pub fn bt_clear(h: u64) {
+    on(h, (), { s => s.clear() })
+}
+
 /// The cursor until a program chooses one, by its DECSCUSR number.
 @export("bt_cursor")
 pub fn bt_cursor(h: u64, shape: u32) {
@@ -131,6 +137,12 @@ pub fn bt_runs(h: u64, place: u32, mut o: [u8]) -> u32 {
 @export("bt_line")
 pub fn bt_line(h: u64, place: u32, mut o: [u8]) -> u32 {
     bytes(h, mut o, { s, b => s.push_line(s.full_place(place), mut b) })
+}
+
+/// A row with the column of each character. See `Term.push_row`.
+@export("bt_row")
+pub fn bt_row(h: u64, place: u32, mut o: [u8]) -> u32 {
+    bytes(h, mut o, { s, b => s.push_row(s.full_place(place), mut b) })
 }
 
 @export("bt_paint")

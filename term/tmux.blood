@@ -54,17 +54,24 @@ pub fn Tmux.new() -> Tmux {
 /// How much of `b` comes before control mode, with what starts it. That is only looked for where `b`
 /// starts, and in what was cut off by its end: `part_of` ends a part before any such sequence.
 pub fn Tmux.before(mut c: Tmux, b: [u8]) -> u64 {
-    if b.len() == 0 { return 0 }
+    let .Some(n) = begins(b, INTRO, mut c.seen) else { return b.len() }
+    c.on = true
+    n
+}
+
+/// Where in `b` the sequence `intro` ends, if it does. `seen` is how much of it came before.
+pub fn begins(b: [u8], intro: [u8], mut seen: u64) -> Option<u64> {
+    if b.len() == 0 { return .None }
     // What was cut off was something else, and this may start it.
-    if b[0] != INTRO[c.seen] { c.seen = 0 }
+    if b[0] != intro[seen] { seen = 0 }
     let i: u64 = 0
-    while i < b.len() && b[i] == INTRO[c.seen] {
-        c.seen += 1
+    while i < b.len() && b[i] == intro[seen] {
+        seen += 1
         i += 1
-        if c.seen == INTRO.len() { c.seen = 0; c.on = true; return i }
+        if seen == intro.len() { seen = 0; return .Some(i) }
     }
-    if i < b.len() { c.seen = if b[b.len() - 1] == 0x1b { 1 } else { 0 } }
-    b.len()
+    if i < b.len() { seen = if b[b.len() - 1] == 0x1b { 1 } else { 0 } }
+    .None
 }
 
 /// Control mode as far as it has come, for a saved terminal: what starts it, and what has no end yet.

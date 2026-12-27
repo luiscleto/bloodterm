@@ -429,3 +429,35 @@ pub fn Term.push_line(s: Term, place: u64, mut o: std.bytes.Bytes) {
     }
     o.truncate(end)
 }
+
+/// Row `place` for a host, as far as something was written: whether it goes on from the row above, the
+/// column after its last cell, how many characters it has and the column of each, all as u32, then the text.
+pub fn Term.push_row(s: Term, place: u64, mut o: std.bytes.Bytes) {
+    let gone = s.dropped()
+    let sc = s.screen()
+    if place < gone || place - gone >= kept_rows(sc) { return }
+    let y = place - gone
+    let at = row_at(sc, y)
+    let p = page_of(sc, at)
+    let end = sc.cols
+    while end > 0 && is_unwritten(cell_in(p, at, end - 1)) { end -= 1 }
+    let text = std.bytes.Bytes.new()
+    let columns = std.bytes.Bytes.new()
+    for x in 0..end {
+        let c = cell_in(p, at, x)
+        if c.width_bits() == vt.WIDE_TAIL { continue }
+        let was = text.len()
+        push_cell_text(p, c, mut text)
+        if text.len() == was { text.push_byte(' ') }
+        for i in was..text.len() { if text.byte(i) & 0xc0 != 0x80 { push_u32(mut columns, x.to_u32()) } }
+    }
+    push_u32(mut o, bit(y > 0 && sc.row_meta(y - 1).is_wrapped()))
+    push_u32(mut o, end.to_u32())
+    push_u32(mut o, (columns.len() / 4).to_u32())
+    o.push_bytes(columns.view_of())
+    o.push_bytes(text.view_of())
+}
+
+priv fn is_unwritten(c: vt.Cell) -> bool {
+    c.width_bits() != vt.WIDE_TAIL && c.tag_bits() != vt.TAG_GRAPHEME && (c.tag_bits() != vt.TAG_CODEPOINT || c.codepoint() == 0)
+}
