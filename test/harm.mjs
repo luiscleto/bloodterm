@@ -17,6 +17,7 @@ export default async ({ open, ok, draw }) => {
   ok('a flood of output leaves the page its turns', waits > 0 && gap < 1500, { waits, gap })
   ok('and everything is worked through in order', (await run('return t.text()')).includes('after and later'))
   await send('\x1bc')
+  await floods(open, ok, draw)
 
   await send(`\x1b]8;;https://e.test/${'u'.repeat(15000)}\x1b\\${'x'.repeat(120000)}\x1b]8;;\x1b\\`); await settle()
   let t0 = Date.now()
@@ -60,4 +61,29 @@ export default async ({ open, ok, draw }) => {
 
   await send('\x1b]22;none\x1b\\')
   ok("a program can't hide the mouse", await run('return t.debug.pane.style.cursor') === '')
+}
+
+// Several terminals with more output than can be worked through at once.
+async function floods(open, ok, draw) {
+  const b = await open('/test/page.html', { width: 900, height: 600 }), { run } = b
+  b.expects = /on purpose|^THROWN onData@/
+  await run(`document.body.append(Object.assign(document.createElement('div'), { id: 'c' }))
+    window.later = setTimeout.bind(window); window.lines = new TextEncoder().encode('\\x1b[32mINFO\\x1b[0m a few words more\\r\\n'.repeat(1000000))
+    window.ended = async (...all) => { const t0 = performance.now(); while (all.some((t) => t.waiting) && performance.now() - t0 < 20000) await new Promise((r) => later(r, 5)); return all.every((t) => !t.waiting && t.text(0).includes('the end')) }
+    for (const id of ['a', 'b', 'c']) window[id + '_'] = await open_(id, { painter: '${draw}', ...(id === 'a' && { onData() { throw Error('on purpose') } }) })`)
+  const gaps = await run(`const gaps = []; let last = 0, on = true; const f = (now) => { if (last) gaps.push(now - last); last = now; if (on) requestAnimationFrame(f) }; requestAnimationFrame(f)
+    for (const t of [a_, b_, c_]) { t.write(lines); t.write('the end') }
+    const all = await ended(a_, b_, c_); on = false; return all && gaps.sort((x, y) => x - y)`)
+  ok('three floods end, and leave the page its pictures', gaps && gaps.length > 5 && gaps[gaps.length >> 1] < 60, gaps && { pictures: gaps.length, usual: gaps[gaps.length >> 1], longest: gaps.at(-1) })
+  // A browser draws nothing on a page that isn't seen, and holds its timers back.
+  const unseen = await run(`const { setTimeout, requestAnimationFrame } = window; window.setTimeout = window.requestAnimationFrame = () => 0; Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+    for (const t of [b_, c_]) { t.write('\\x1bc'); t.write(lines); t.write('the end') }
+    const all = await ended(b_, c_); Object.assign(window, { setTimeout, requestAnimationFrame }); delete document.hidden; return all`)
+  ok('they end too where nobody sees them', unseen)
+  const after = await run(`for (const t of [a_, b_, c_]) { t.write('\\x1bc'); t.write(lines) }
+    a_.write('\\x1b[c'.repeat(3)); for (const t of [a_, b_]) t.write('the end')
+    const had = c_.waiting; c_.close(); const left = [had > 0, c_.waiting, b_.waiting > 0]
+    const saved = new TextDecoder().decode(b_.save({ history: 0 })); return [...left, b_.waiting, saved.includes('the end'), await ended(a_, b_)]`)
+  ok('one that is closed, saved or whose host throws holds up no other', JSON.stringify(after) === '[true,0,true,0,true,true]', after)
+  await run('a_.close(); b_.close()')
 }
