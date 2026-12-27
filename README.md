@@ -107,7 +107,7 @@ Program output is treated as untrusted:
 
 - Programs cannot read the clipboard unless you supply `readClipboard`.
 - Program links are restricted to `schemes` (default `http`, `https` and `mailto`); their real address is shown on hover and in a confirmation bar before a tap opens them.
-- With `bloodterm/tmux.js`, any output can claim to be tmux. The view then sends tmux's own list commands to the program, but never text from the output. Without it, such output is ignored.
+- With `bloodterm/tmux.js`, any output can claim to be tmux. The view then sends tmux commands to the program, with at most numbers from the output in them. Without it, such output is ignored.
 - Programs may write to the clipboard unless you set `programCopies: false`, and show pictures unless you set `pictures: false`. Stored pictures are capped at 64 MB unpacked.
 
 ### Bundlers and headers
