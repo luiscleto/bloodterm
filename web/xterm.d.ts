@@ -1,6 +1,7 @@
 /**
  * The interface of xterm.js (`@xterm/xterm` 6 and some of its add-ons), as far as bloodterm covers it.
- * Use `bloodterm/terminal.css` in place of xterm.js's style sheet. What isn't covered throws an error that names it.
+ * Use `bloodterm/terminal.css` in place of xterm.js's style sheet. What isn't covered throws an error that names it;
+ * an option that isn't covered only warns on the console, once.
  */
 import type { Terminal as BloodTerminal } from './terminal.js'
 
@@ -36,6 +37,8 @@ export interface ITheme {
   brightMagenta?: string
   brightCyan?: string
   brightWhite?: string
+  /** Not covered: warns. */
+  extendedAnsi?: string[]
   /** Ignored. */
   selectionForeground?: string
   /** Ignored. */
@@ -52,6 +55,8 @@ export interface ITheme {
 
 /** What links do. Without one, a click opens them in a new tab. */
 export interface ILinkHandler {
+  /** Not covered: warns. Links go to web and mail addresses. */
+  allowNonHttpProtocols?: boolean
   activate(event: MouseEvent, uri: string): void
   hover?(event: MouseEvent, uri: string): void
   leave?(event: MouseEvent, uri: string): void
@@ -71,7 +76,7 @@ export interface ITerminalOptions {
   lineHeight?: number
   linkHandler?: ILinkHandler | null
   minimumContrastRatio?: number
-  /** Can't change once the terminal is there. */
+  /** Stays as it is once the terminal is there: a change warns. */
   scrollback?: number
   theme?: ITheme
 
@@ -94,7 +99,7 @@ export interface ITerminalOptions {
   scrollSensitivity?: number
   smoothScrollDuration?: number
 
-  /** Of this and the following only the default is possible. */
+  /** Of this and the following only the default is possible: another value warns, and the default stays. */
   ignoreBracketedPasteMode?: boolean
   macOptionClickForcesSelection?: boolean
   macOptionIsMeta?: boolean
@@ -270,6 +275,8 @@ export class WebLinksAddon implements ITerminalAddon {
   constructor(handler?: (event: MouseEvent, uri: string) => void, options?: {
     hover?(event: MouseEvent, uri: string): void
     leave?(event: MouseEvent, uri: string): void
+    /** Not covered: warns. */
+    urlRegex?: RegExp
   })
   activate(terminal: Terminal): void
   dispose(): void

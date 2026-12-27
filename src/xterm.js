@@ -4,13 +4,16 @@
 //
 // `new Terminal()` and `open()` return at once, `openTerminal` doesn't. So the terminal opens in an
 // element of its own, also before it is in the page, and what the host does meanwhile waits in order.
-// What isn't covered throws and says its name, but for options that only tune how xterm.js draws.
+// What isn't covered throws and says its name. An option that isn't only warns, and the page goes on;
+// those that tune how xterm.js draws are ignored.
 import { measured } from './layout.js'
 import { withDefaults } from './options.js'
 import { openTerminal } from './terminal.js'
 import { BLOOD, number } from './theme.js'
 
 const missing = (what) => new Error(`bloodterm/xterm.js doesn't cover ${what}`)
+const warned = new Set()
+const warn = (what) => { if (!warned.has(what)) { warned.add(what); console.warn(missing(what).message) } }
 const own = withDefaults({}), WEIGHTS = { normal: 400, bold: 700 }, weight = (w) => WEIGHTS[w] ?? Number(w)
 const ANSI = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white']
 const COLORS = [...ANSI, ...ANSI.map((c) => `bright${c[0].toUpperCase()}${c.slice(1)}`)]
@@ -32,7 +35,7 @@ const IGNORED = {
   drawBoldTextInBrightColors: true, fastScrollModifier: 'alt', fastScrollSensitivity: 5, logLevel: 'info', logger: null, overviewRuler: {}, rescaleOverlappingGlyphs: false,
   screenReaderMode: true, scrollSensitivity: 1, smoothScrollDuration: 0,
 }
-// Of these only the value that does nothing is possible.
+// Of these only the value that does nothing is possible, and stays.
 const FIXED = {
   ignoreBracketedPasteMode: false, macOptionClickForcesSelection: false, macOptionIsMeta: false, reflowCursorLine: false, rightClickSelectsWord: false, scrollOnEraseInDisplay: false,
   scrollOnUserInput: true, tabStopWidth: 8, windowOptions: {}, windowsMode: false, windowsPty: {}, wordSeparator: ' ()[]{}\',"`',
@@ -51,7 +54,7 @@ const color = (c) => {
   return a[0] === '#' ? { value: number(a), strength: 1 } : { value: parts.slice(0, 3).reduce((n, p) => n * 256 + Number(p), 0), strength: Number(parts[3]) }
 }
 function themeFrom(theme) {
-  if (theme?.extendedAnsi?.length) throw missing('theme.extendedAnsi')
+  if (theme?.extendedAnsi?.length) warn('theme.extendedAnsi')
   const t = {}, set = (to, from) => { const c = color(theme?.[from]); if (c) t[to] = c.value; return c }
   for (const [to, from] of [['ink', 'foreground'], ['base', 'background'], ['cursor', 'cursor'], ['cursorText', 'cursorAccent']]) set(to, from)
   const pick = set('pick', 'selectionBackground')
@@ -198,10 +201,11 @@ export class Terminal {
   #change(name, value) {
     const all = this.#shown
     if (name === 'cols' || name === 'rows') throw new Error(`The option ${name} can only be given to the constructor`)
-    if (!(name in OPTIONS)) throw missing(`the option ${name}`)
-    if (name === 'scrollback' && this.#started && value !== all.scrollback) throw missing('changing the option scrollback once the terminal is there')
-    if (name in FIXED && value !== undefined && value !== FIXED[name] && !(doesNothing(value) && doesNothing(FIXED[name]))) throw missing(`the option ${name}: ${JSON.stringify(value)}`)
-    if (name === 'linkHandler' && value?.allowNonHttpProtocols) throw missing('linkHandler.allowNonHttpProtocols')
+    // `options` goes on showing what is so.
+    if (!(name in OPTIONS)) return warn(`the option ${name}`)
+    if (name === 'scrollback' && this.#started && value !== all.scrollback) return warn('changing the option scrollback once the terminal is there')
+    if (name in FIXED && value !== undefined && value !== FIXED[name] && !(doesNothing(value) && doesNothing(FIXED[name]))) return warn(`the option ${name}: ${JSON.stringify(value)}`)
+    if (name === 'linkHandler' && value?.allowNonHttpProtocols) warn('linkHandler.allowNonHttpProtocols')
     all[name] = value === undefined ? OPTIONS[name] : value
     if (name === 'linkHandler') this.#setLinks()
     else if (name === 'disableStdin') this.#setInput()
@@ -439,7 +443,7 @@ export class SearchAddon {
 export class WebLinksAddon {
   #in = null; #web
   constructor(open, { hover, leave, urlRegex } = {}) {
-    if (urlRegex) throw missing("WebLinksAddon's urlRegex")
+    if (urlRegex) warn("WebLinksAddon's urlRegex")
     this.#web = { open, hover, leave }
   }
   activate(terminal) { this.#in = inside(terminal); this.#in.links(this.#web) }
