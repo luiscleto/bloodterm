@@ -59,6 +59,14 @@ test "a tmux that is gone without a word leaves the terminal usable" {
     }
 }
 
+test "who joins later isn't told of an old failure at the end" {
+    let s = Term.new(40, 6, 100)
+    s.write("\x1bP1000p")
+    s.write("%begin 1 2 1\r\nno such pane\r\n%error 1 2 1\r\n%exit\r\n\x1b\\$$ ")
+    assert(told(mut s) == ["start", "2: no such pane\n", "end "])
+    assert(line(s, 0) == "$$")
+}
+
 test "tmux's lines and answers don't grow without end" {
     let s = Term.new(40, 6, 100)
     let much = "x".repeat(1 << 20)

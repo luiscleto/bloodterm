@@ -27,6 +27,8 @@ const NARROW = 600
 const BEHIND = 5
 // How long tmux may take to detach, in ms. After that it is taken for gone.
 const GONE = 3000
+// If tmux doesn't name its session in so many ms, it has been running before this page came, see `hail`.
+const SOON = 300
 // The mark of windows that were zoomed here, because the screen is narrow.
 const OURS = '@bloodterm-zoomed'
 const LIST = `list-windows -F '#{window_id} #{window_active} #{pane_id} #{?${OURS},1,0} #{session_attached} #{window_layout} #{window_visible_layout} #{window_name}'`
@@ -73,7 +75,7 @@ function tmuxView(host, own, o) {
   const words = { ...WORDS, ...o.words }, life = lifetime(), coarse = matchMedia('(pointer: coarse)')
   const el = make('section', 'bt bt-tmux', null, { 'aria-label': 'tmux' }), bar = make('div', 'bt-tmux-bar', el)
   const tabs = make('div', 'bt-tmux-tabs', bar, { role: 'group', 'aria-label': words.windows }), body = make('div', 'bt-tmux-body', el)
-  const note = make('div', 'bt-panel bt-tmux-note', el, { role: 'status' }), noting = life.timer(), leaving = life.timer()
+  const note = make('div', 'bt-panel bt-tmux-note', el, { role: 'status' }), noting = life.timer(), leaving = life.timer(), joining = life.timer()
   // By their numbers. `at` is the window in use, `front` the pane that is in front of the user.
   const windows = new Map(), panes = new Map()
   let at = null, front = null, session = '', started = false, alone = true
@@ -83,6 +85,13 @@ function tmuxView(host, own, o) {
   // After `detach-client` a shell can be listening, so that is the last thing said.
   let left = false
   const asked = []
+  // The first thing asked, by a word of its own. A terminal that was saved can be in control mode already, and
+  // then what comes before the answer is for the page that was there before.
+  let token = ''
+  const hail = (then) => {
+    token = `bloodterm-${crypto.getRandomValues(new Uint32Array(4)).join('-')}`
+    tell([`display-message -p '${token} #{session_id}'`], then)
+  }
   // Commands of one line are done at once. If one fails, tmux leaves out the rest. `then` gets the answers.
   const tell = (commands, then, from = 'terminal') => {
     if (left) return
@@ -91,7 +100,8 @@ function tmuxView(host, own, o) {
   }
   const answered = (answer) => {
     const q = asked[0]
-    if (!q) return
+    if (!q || (token && !answer.text.startsWith(token))) return
+    token = ''
     q.answers.push(answer)
     if (answer.ok && --q.left) return
     asked.shift()
@@ -142,7 +152,7 @@ function tmuxView(host, own, o) {
     __proto__: null,
     'session-changed'(rest) {
       session = rest.split(' ')[0]
-      if (!started) start()
+      if (!started) { if (!asked.length) hail(); start() }
       load()
     },
     'session-window-changed'(rest) {
@@ -405,9 +415,10 @@ function tmuxView(host, own, o) {
 
   // ---- Starting and ending. The terminal below keeps its place in the page, without any height.
   const dress = () => { applyTheme(el, own.theme); el.style.backgroundImage = own.theme.backdrop ?? ''; el.style.fontFamily = o.fontFamily }
-  const start = () => {
+  const start = (joined = false) => {
     started = true
-    tell([`refresh-client -f pause-after=${BEHIND}`])
+    // tmux still does what a page before this one, on a phone, may have asked for.
+    tell([`refresh-client -f 'pause-after=${BEHIND}${joined ? ',!ignore-size' : ''}'`])
     tell(["display-message -p '#{prefix}'"], ([{ ok, text }]) => { if (ok) prefix = prefixOf(text.trim()) })
     // Since when tmux can number the rows it captures isn't worth knowing.
     tell(['capture-pane -p -L -F -N -E 0'], ([{ ok }]) => { numbered = ok })
@@ -415,6 +426,7 @@ function tmuxView(host, own, o) {
     host.append(el)
   }
   dress()
+  joining.set(() => { if (!started) hail(([{ text }]) => { if (!started) { session = text.trim().split(' ')[1]; start(true); load() } }) }, SOON)
   life.listen(matchMedia('(prefers-color-scheme: dark)'), 'change', dress)
   const sizes = new ResizeObserver(changed)
   sizes.observe(body)
