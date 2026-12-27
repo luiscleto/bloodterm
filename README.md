@@ -43,12 +43,21 @@ import 'bloodterm/fonts.css'
 
 Needs React 18 or newer. Every option is a prop, and `ref` receives the terminal once it opens (or use `onReady`). To change one of the six fixed options listed below, change `key` so React opens a new terminal.
 
+### Coming from xterm.js
+
+```js
+import { Terminal, FitAddon } from 'bloodterm/xterm.js'   // in place of '@xterm/xterm' and '@xterm/addon-fit'
+import 'bloodterm/terminal.css'
+```
+
+Pages that use xterm.js's public interface in the usual way need only these lines changed. The add-ons for fitting, sockets, search, links and saving come from the same file. What isn't covered, such as `terminal.parser` and decorations, throws an error that names it; an option that isn't covered only warns. `await terminal.ready` gives you bloodterm's own terminal for everything else.
+
 ## Features
 
 - **Touch**: native scrolling that glides like the rest of the device; long-press selection with handles and a Copy button; tapped links show their address before opening.
 - **Typing**: phone keyboards, input methods, dead keys, pastes, and Kitty's keyboard protocol.
 - **Pinch to resize**: two fingers scale the text and re-wrap lines.
-- **Reading**: search (including regular expressions), clickable links (including long addresses wrapped across lines or inside boxes), Kitty and Sixel pictures, emoji, prompt jumps, and screen-reader announcements.
+- **Reading**: search (including regular expressions), clickable links (including long addresses wrapped across lines or inside boxes), Kitty, Sixel and iTerm2 pictures, emoji, prompt jumps, and screen-reader announcements.
 - **Staying put**: output arriving below never shifts the text you are reading.
 - **tmux**: `tmux -CC` windows become tabs and panes become terminals, one at a time on a phone.
 - **Sessions**: save a terminal and go on after a reload, a lost connection or on another device.
@@ -93,11 +102,15 @@ program.onData((bytes) => { kept.write(bytes); for (const b of browsers) b.send(
 browser.send(kept.save())   // page calls term.restore(snapshot), then term.write for later bytes
 ```
 
+Programs can ask a terminal for its colours and the size of its cells. To give them the page's answers, pass `theme` and `cell` (`term.cell` times `devicePixelRatio`) to `openHeadless`, and call `kept.setOptions({ theme, cell })` when another page takes over.
+
+[`examples/server`](examples/server) is a small complete server to copy: log in and get a shell in the browser, on a phone too, that is still there after a reload or a lost connection.
+
 ### tmux windows and panes
 
 ![tmux with an editor, tests and a log side by side, and the same session on a phone, one pane at a time](docs/tmux.webp)
 
-Import `openTerminal` from `bloodterm/tmux.js` instead of `bloodterm`, and add `bloodterm/tmux.css`. Running `tmux -CC` or `tmux -CC attach` then shows tmux windows as tabs and panes as separate terminals (one at a time on a phone). Needs tmux 3.2 or newer and adds 10 KB compressed. Combined with `save()`, a new page can rejoin an already-running session (one page at a time); on a server, open the headless terminal with `tmux: true`.
+Import `openTerminal` from `bloodterm/tmux.js` instead of `bloodterm`, and add `bloodterm/tmux.css`. Running `tmux -CC` or `tmux -CC attach` then shows tmux windows as tabs and panes as separate terminals (one at a time on a phone). Needs tmux 3.2 or newer and adds 10 KB compressed. Combined with `save()`, a new page can rejoin an already-running session (one page at a time); on a server, open the headless terminal with `tmux: true`. Pictures work inside tmux too, if the program supports it (`kitten icat --unicode-placeholder`) and tmux has `set -g allow-passthrough on`.
 
 ## Serving, sizes and security
 
@@ -113,8 +126,8 @@ Program output is treated as untrusted:
 ### Bundlers and headers
 
 - **Vite, webpack and Next.js** need no extra configuration.
-- **esbuild**: copy `bloodterm.wasm` beside your output script and pass `--loader:.woff2=file` for the font.
-- **WebAssembly path and MIME type**: if `bloodterm.wasm` is not beside the scripts, pass its URL as `wasm`. Serve it as `application/wasm`.
+- **esbuild**: copy `bloodterm.wasm` and `pattern.wasm` beside your output script and pass `--loader:.woff2=file` for the font.
+- **WebAssembly path and MIME type**: if `bloodterm.wasm` is not beside the scripts, pass its URL as `wasm`. `pattern.wasm`, for searching with regular expressions, belongs beside it. Serve both as `application/wasm`.
 - **Content Security Policy**: allow `'wasm-unsafe-eval'` in `script-src`.
 - **WebGPU**: requires `https` or `localhost`. Elsewhere bloodterm uses page text, where very fast swipes can briefly show a blank band.
 - **Faster first open**: when serving `web/` directly, call `preload()` from `bloodterm/preload.js` (`web/preload.js`) early so the script and WebAssembly module load in parallel. Set a `Cache-Control` header so the browser keeps them.
@@ -124,7 +137,9 @@ Program output is treated as untrusted:
 
 - `bloodterm.wasm`: 313 KB gzip (256 KB Brotli)
 - `terminal.js` and styles (`terminal.css`, `fonts.css`): 32 KB gzip
+- `pattern.wasm`: 223 KB gzip (179 KB Brotli), loaded only when somebody searches with a regular expression
 - `themes.js`: 4 KB gzip
+- `xterm.js`: 8 KB gzip
 - `tmux.js` and `tmux.css`: 10 KB gzip
 - Open Mono font: 84 KB for Latin (regular, bold and italic); other character ranges load only when needed
 
@@ -163,7 +178,8 @@ What each says about itself, as of December 2026:
 
 ## Limitations
 
-- No iTerm2 inline pictures and no xterm.js compatibility layer.
+- Animated GIFs sent as iTerm2 pictures show their first picture only. Pictures over 64 MB unpacked, about 16 megapixels, are not shown.
+- Regular expressions have no lookahead, lookbehind or back references.
 - Arabic and Hebrew words are drawn whole and right to left, but words still run left to right (as in kitty). Selecting part of a right-to-left word can highlight different letters than those under your finger. Set `joinLetters: false` for programs that reorder right-to-left text themselves.
 
 ## Licence

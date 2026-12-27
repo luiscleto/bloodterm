@@ -1,5 +1,21 @@
 # Changes
 
+## 0.5.0
+
+- `bloodterm/xterm.js`: use bloodterm in a page written for xterm.js.
+- `examples/server`: a small server that gives you a shell in the browser and keeps it while you are away.
+- Shows iTerm2's inline pictures, as `imgcat` sends them: PNG, JPEG, GIF (first picture) and WebP. Pictures that programs send through tmux also show in `tmux -CC` panes.
+- Searching a long history no longer freezes the page. The nearest matches come first; `searching` in the result of `find` and in `onFind` says that the count still grows.
+- No regular expression can hang the page any more. Blood's own engine finds them, in a file of its own that is loaded with the first pattern: if you copy `bloodterm.wasm` somewhere, copy `pattern.wasm` too.
+- **Changed:** regular expressions have no lookahead, lookbehind or back references any more, the longest alternative wins, and `\w` knows all alphabets. `why` says what is wrong with a pattern.
+- Search ignores capitals in all alphabets, not only in English letters.
+- Without WebGPU, text is drawn faster, so a flood of output is read faster and stutters less on slow phones.
+- `openHeadless` takes the page's `cell` size and `theme`, so that programs get the same answers from a server as from the page. `setOptions` changes them later.
+- New for hosts: `write(output, done)` tells when output has been processed; `state`, `row()`, `clear()`, `select()`, `toRow()`, `onScroll` and `onLinkHover`.
+- Fixed: `onKey` returning `false` now also stops keys that type text.
+- Fixed: a new theme no longer drops the colours that a program has set.
+- `text()`, `html()` and copied HTML no longer contain stray characters where a picture was.
+
 ## 0.4.1
 
 - Security: in 0.4.0, a file shown in the terminal could stop all typing and put a button in focus that types `detach-client` into the shell. Please update. tmux's control mode is now ignored unless you use `bloodterm/tmux.js`, and the button is gone.
