@@ -37,6 +37,9 @@ export interface Theme {
 /** A dark and light theme pair that follows the system colour scheme automatically. */
 export interface ThemePair { dark: Theme, light: Theme }
 
+/** A `Uint8Array` that sockets and requests accept as it is, in every TypeScript version. */
+export type Bytes = ReturnType<typeof Uint8Array.from>
+
 /** Grid size in columns and rows. */
 export interface Size { cols: number, rows: number }
 
@@ -120,7 +123,7 @@ export interface ChangingOptions {
    * Called with bytes to send to the program.
    * `from` is `'user'` for typing, keys, pastes and mouse events, or `'terminal'` for replies to program queries and focus reports.
    */
-  onData?: (bytes: Uint8Array, from: 'user' | 'terminal') => void
+  onData?: (bytes: Bytes, from: 'user' | 'terminal') => void
   /** Called when the terminal grid dimensions change. */
   onSize?: (size: Size) => void
   /** Called with the new font size in pixels after a pinch gesture. */
@@ -256,7 +259,7 @@ export interface Terminal {
    * Snapshot the terminal (screen, history and modes) for `restore()`. Drains queued output first.
    * Pictures and the selection are not included. `lines` limits scrollback rows above the screen.
    */
-  save(lines?: number): Uint8Array
+  save(lines?: number): Bytes
   /**
    * Restore a snapshot from `save()`, in this terminal or a new one (or from a headless terminal).
    * Replaces visible content, discards queued output, and sends nothing to the program. Throws `TypeError` on invalid input.

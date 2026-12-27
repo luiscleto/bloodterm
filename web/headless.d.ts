@@ -1,4 +1,4 @@
-import type { Size } from './terminal.js'
+import type { Bytes, Size } from './terminal.js'
 
 /** Options for `openHeadless()`. */
 export interface HeadlessOptions {
@@ -12,7 +12,7 @@ export interface HeadlessOptions {
    * Called with terminal replies to program queries.
    * Omit this while a browser terminal is attached to the same program, or both will reply.
    */
-  onData?: (bytes: Uint8Array) => void
+  onData?: (bytes: Bytes) => void
   /** File path or `file:` URL of `bloodterm.wasm`, if it is not beside `headless.js`. */
   wasm?: string | URL
 }
@@ -31,7 +31,7 @@ export interface HeadlessTerminal {
    * Snapshot the terminal for `restore()` in any bloodterm instance.
    * Send this to a connecting browser, followed by subsequent program output. `lines` limits scrollback rows.
    */
-  save(lines?: number): Uint8Array
+  save(lines?: number): Bytes
   /** Restore a snapshot from `save()`. Throws `TypeError` on invalid input. */
   restore(saved: Uint8Array): void
   /** Free the terminal's memory. */
