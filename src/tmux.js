@@ -10,7 +10,7 @@ import { lifetime, make } from './dom.js'
 import { withDefaults } from './options.js'
 import { openTerminal as open } from './terminal.js'
 import { applyTheme } from './theme.js'
-import { capture, layoutOf, quote, redraw } from './tmuxtext.js'
+import { capture, layoutOf, pasted, quote, redraw } from './tmuxtext.js'
 
 const WORDS = {
   windows: 'tmux windows', add: 'New window', more: 'More', other: 'Next pane',
@@ -111,7 +111,7 @@ function tmuxView(host, own, o) {
     asked.shift()
     q.then?.(q.answers)
   }
-  // Before tmux 3.8, captured rows aren't numbered, so a pane's content could include a fake `%end`
+  // Before tmux 3.7, captured rows aren't numbered, so a pane's content could include a fake `%end`
   // line and spoof tmux replies. `fetch` follows `capture-pane` with a random sentinel (`q.word`)
   // and buffers events here until that sentinel answer arrives. If tmux's real `%end`/`%error` leaks
   // as news or the answer count doesn't match, detach.
@@ -213,8 +213,9 @@ function tmuxView(host, own, o) {
   const drop = (p) => { panes.delete(p.id); p.term?.close(); p.el.remove(); if (front === p) front = null }
   const openPane = ({ id, cols, rows }) => {
     // `ready` when it has what tmux had, `mode` when tmux may show something else in it, such as its copy mode.
-    // `paused` if tmux paused it before it was ready.
-    const p = { id, cols, rows, el: make('div', 'bt-tmux-pane waiting', body), term: null, ready: false, mode: false, paused: false, title: '', inside: null }
+    // `paused` if tmux paused it before it was ready. `asksPastes` if tmux didn't tell whether its program
+    // wants pastes marked. The terminal then always marks them, and tmux is asked to paste.
+    const p = { id, cols, rows, el: make('div', 'bt-tmux-pane waiting', body), term: null, ready: false, mode: false, paused: false, asksPastes: false, title: '', inside: null }
     panes.set(id, p)
     open(p.el, {
       ...o, cols, rows, autofit: false, onTmux: undefined, onSize: undefined, onFit: undefined, onPainter: undefined, readClipboard: undefined,
@@ -245,7 +246,7 @@ function tmuxView(host, own, o) {
       const all = panes.get(p.id) === p && redraw(answers, numbered)
       if (!all) return
       p.term.write(all.text)
-      Object.assign(p, { ready: true, mode: all.mode, title: all.title })
+      Object.assign(p, { ready: true, mode: all.mode, title: all.title, asksPastes: all.asksPastes })
       if (p.paused) fetch(p)
       changed()
     }, 'terminal', word)
@@ -272,8 +273,13 @@ function tmuxView(host, own, o) {
     const [, ctrl, key] = name.match(/^(C-)?(Space|[!-~])$/) ?? [], c = key === 'Space' ? ' ' : key
     return !c ? '' : ctrl ? String.fromCharCode(c.toUpperCase().charCodeAt(0) & 31) : c
   }
+  // A program can ask for keys to be told apart. Ctrl-B is then ESC [98;5u or ESC [27;5;98~.
+  const plainKey = (text) => {
+    const [, code, held] = text.replace(/^\x1b\[27;(\d);(\d+)~$/, '\x1b[$2;$1u').match(/^\x1b\[(\d{1,3});([25])u$/) ?? []
+    return code ? String.fromCharCode(held === '5' ? code & 31 : code) : text
+  }
   const typed = (p, bytes) => {
-    const text = bytes.length < 9 ? String.fromCharCode(...bytes) : '', mouse = /^\x1b\[[<M]/.test(text)
+    const text = bytes.length < 12 ? plainKey(String.fromCharCode(...bytes)) : '', mouse = /^\x1b\[[<M]/.test(text)
     if (prefixed && !mouse) {
       setPrefixed(false)
       const arrow = text.match(/^\x1b[[O]([A-D])$/)?.[1]
@@ -286,6 +292,10 @@ function tmuxView(host, own, o) {
     } else if (prefix && text === prefix) { setPrefixed(true); return }
     // Typing ends such a mode, as it would be typed into that instead.
     if (p.mode) { p.mode = false; tell([`copy-mode -q -t %${p.id}`], null, 'user') }
+    if (p.asksPastes && bytes.length > 12 && String.fromCharCode(...bytes.subarray(0, 6)) === '\x1b[200~') {
+      for (const command of pasted(p.id, secret(), bytes.subarray(6, -6), PIECE)) tell([command], null, 'user')
+      return
+    }
     for (let i = 0; i < bytes.length; i += PIECE) {
       const hex = Array.from(bytes.subarray(i, i + PIECE), (b) => b.toString(16).padStart(2, '0')).join(' ')
       tell([`send-keys -H -t %${p.id} ${hex}`], null, 'user')
@@ -326,10 +336,9 @@ function tmuxView(host, own, o) {
   }
   // Undoes what was only for this screen.
   const giveBack = () => { if (!o.readOnly) for (const w of windows.values()) if (w.ours) unzoom(w) }
+  // Who only watches says nothing, but hears nothing more either.
   const leave = () => {
-    if (o.readOnly) return
-    giveBack()
-    tell(['detach-client'], null, 'user')
+    if (!o.readOnly) { giveBack(); tell(['detach-client'], null, 'user') }
     left = true
   }
   const rename = () => {
@@ -428,7 +437,7 @@ function tmuxView(host, own, o) {
     if (!next.ready) return
     for (const q of list) { const p = panes.get(q.id); p.el.classList.remove('waiting'); p.el.hidden = false }
     if (front !== next) {
-      const focused = (front ? el : own.element).contains(document.activeElement)
+      const had = document.activeElement, focused = (front ? el : own.element).contains(had) && !had.matches('.bt-tmux-name')
       front = next
       // Before the other one goes: a phone's keyboard stays open only if the focus moves on.
       if (focused) next.term.focus()

@@ -11,11 +11,11 @@ import { ALT, CTRL, SHIFT, person, sleep } from './browser.mjs'
 const KEYS = { Enter: '\ue007', Tab: '\ue004', Backspace: '\ue003', Escape: '\ue00c', Home: '\ue011', End: '\ue010', ArrowLeft: '\ue012', ArrowUp: '\ue013', ArrowRight: '\ue014', ArrowDown: '\ue015' }
 const HELD = [[CTRL, '\ue009'], [SHIFT, '\ue008'], [ALT, '\ue00a']], BUTTONS = { left: 0, middle: 1, right: 2 }
 // `lacks` is what a browser doesn't do when it is driven: `clicks` counts them, `focus` is that of
-// the window, `pinch` a wheel with Ctrl, `media` what the system prefers. After a `menu` of its
+// the window, `pinch` a wheel with Ctrl, `media` what the system prefers, `touch` fingers. After a `menu` of its
 // own, WebKit's driver loses the Shift key and the mouse.
 const BROWSERS = {
-  webkit: { lacks: ['clicks', 'focus', 'pinch', 'media', 'menu'], driver: 'WebKitWebDriver', args: (port) => [`--port=${port}`], wants: (dir) => ({ 'webkitgtk:browserOptions': { binary: '/usr/lib/webkit2gtk-4.1/MiniBrowser', args: ['--automation', `--user-script-at-start=${join(dir, 'hear.js')}`] } }) },
-  firefox: { lacks: ['media'], driver: 'geckodriver', args: (port, other) => ['--port', port, '--websocket-port', other], wants: (dir, gpu) => ({ webSocketUrl: true, 'moz:firefoxOptions': { prefs: { 'browser.shell.checkDefaultBrowser': false, 'dom.webgpu.enabled': gpu } } }) },
+  webkit: { lacks: ['clicks', 'focus', 'pinch', 'media', 'menu', 'touch'], driver: 'WebKitWebDriver', args: (port) => [`--port=${port}`], wants: (dir) => ({ 'webkitgtk:browserOptions': { binary: '/usr/lib/webkit2gtk-4.1/MiniBrowser', args: ['--automation', `--user-script-at-start=${join(dir, 'hear.js')}`] } }) },
+  firefox: { lacks: ['media', 'touch'], driver: 'geckodriver', args: (port, other) => ['--port', port, '--websocket-port', other], wants: (dir, gpu) => ({ webSocketUrl: true, 'moz:firefoxOptions': { prefs: { 'browser.shell.checkDefaultBrowser': false, 'dom.webgpu.enabled': gpu } } }) },
 }
 // What goes wrong on the page. Firefox reports it itself.
 const HEAR = `window.heard = []; addEventListener('error', (e) => heard.push('THROWN ' + (e.error?.stack || e.message))); addEventListener('unhandledrejection', (e) => heard.push('THROWN ' + (e.reason?.stack || e.reason)));
@@ -49,7 +49,7 @@ export async function launch({ kind = 'webkit', gpu = false } = {}) {
   process.setMaxListeners(30)
   const pages = new Set()
   return {
-    dir: cache,
+    dir: cache, lacks,
     // Every page is a browser of its own, with its own display.
     async open(url, { width = 1000, height = 700, touch = false } = {}) {
       if (touch) throw Error(`${kind} has no fingers here`)
