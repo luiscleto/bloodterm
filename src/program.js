@@ -1,6 +1,7 @@
 // What a program tells the terminal and its host: bell, title, clipboard, progress and so on.
 import { make } from './dom.js'
 
+const TMUX = ['start', 'output', 'answer', 'news', 'end']
 const PROGRESS = ['none', 'normal', 'error', 'unknown', 'paused'], MARKS = ['prompt', 'command', 'output', 'end']
 const encoder = new TextEncoder(), decoder = new TextDecoder()
 const fromBase64 = (s) => decoder.decode(Uint8Array.from(atob(s), (c) => c.charCodeAt(0)))
@@ -12,7 +13,10 @@ export function program(t) {
   const bar = make('div', 'bt-progress', frame, { role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100' })
   let waiting = ''
   const ask = t.button(frame, o.words.sent, () => { ask.hidden = true; void t.select.copyText(waiting) }, { name: 'bt-panel bt-pill bt-ask' })
-  bar.hidden = ask.hidden = true
+  // tmux's control mode, with nobody here who shows its windows.
+  const leave = t.button(frame, o.words.tmux, () => o.onData?.(encoder.encode('detach-client\n'), 'user'), { name: 'bt-panel bt-pill bt-ask' })
+  let controlled = false
+  bar.hidden = ask.hidden = leave.hidden = true
 
   const showProgress = (state, percent) => {
     bar.hidden = !o.progress || state === 'none'
@@ -27,7 +31,7 @@ export function program(t) {
   }
   const answer = async (which) => {
     const text = await o.readClipboard(which)
-    if (!t.closed && typeof text === 'string') o.onData?.(encoder.encode(`\x1b]52;${which || 'c'};${toBase64(text)}\x1b\\`), 'terminal')
+    if (!t.closed && !controlled && typeof text === 'string') o.onData?.(encoder.encode(`\x1b]52;${which || 'c'};${toBase64(text)}\x1b\\`), 'terminal')
   }
   const hear = {
     bell() {
@@ -46,7 +50,24 @@ export function program(t) {
       o.onProgress?.({ state, percent })
     },
     mark: (b) => o.onMark?.({ kind: MARKS[b[0]], code: b.length > 1 ? new DataView(b.buffer, b.byteOffset).getInt32(1, true) : null }),
+    tmux(b) {
+      const kind = TMUX[b[0]], text = (from) => decoder.decode(b.subarray(from))
+      if (kind === 'start' || kind === 'end') {
+        controlled = kind === 'start'
+        const { focused } = t.typing, had = document.activeElement === leave
+        leave.hidden = !controlled || !!o.onTmux
+        leave.disabled = o.readOnly
+        if (focused && !leave.hidden) leave.focus(); else if (had) t.typing.focus()
+      }
+      if (kind === 'output') o.onTmux?.({ kind, pane: new DataView(b.buffer, b.byteOffset).getUint32(1, true), bytes: b.subarray(5) })
+      else if (kind === 'answer') o.onTmux?.({ kind, ok: !!(b[1] & 1), asked: !!(b[1] & 2), cut: !!(b[1] & 4), text: text(2) })
+      else o.onTmux?.({ kind, text: text(1) })
+    },
     pointer(b) { const name = decoder.decode(b); pane.style.cursor = name !== 'none' && CSS.supports('cursor', name) ? name : '' },
   }
-  return { hear: ({ name, bytes }) => hear[name]?.(bytes) }
+  return {
+    hear: ({ name, bytes }) => hear[name]?.(bytes),
+    // Whether bytes for the program have to stay here: tmux would take them for commands.
+    keeps: (events) => controlled && !events.some(({ name, bytes }) => name === 'tmux' && TMUX[bytes[0]] === 'end'),
+  }
 }

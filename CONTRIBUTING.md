@@ -57,6 +57,7 @@ What we do only because Blood doesn't yet. Go through it with every new Blood ve
 |---|---|---|
 | Add Sixel to the answer about what the terminal can do | `term/term.blood` | [#8971](https://github.com/anomalyco/blood/issues/8971) is fixed |
 | Take titles sent with `ESC k` out of the output | `term/term.blood` | [#8972](https://github.com/anomalyco/blood/issues/8972) is fixed |
+| Read tmux's control mode ourselves | `term/tmux.blood`, `Term.write` | the engine takes what is between `%begin` and `%end` as an answer, whatever it says, and hands on the bytes of `%output`; not reported |
 | Give the engine more room for old rows when the terminal gets wider | `term/engine.blood` | it sets the room by the width of now; not reported |
 | Look past prompt marks on rows that were erased | `term/find.blood` | erasing the screen removes its marks; not reported |
 | Carry 28 KB of code for unpacking compressed old rows, which we never make | `web/bloodterm.wasm` | the engine can be built without it; not reported |

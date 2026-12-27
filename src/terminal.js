@@ -144,8 +144,9 @@ export async function openTerminal(host, options = {}) {
   // can change something is followed by this.
   const flush = (from = 'terminal') => {
     const s = core.state(), { saidBytes, eventBytes } = s
-    if (saidBytes) o.onData?.(core.said(), from)
-    if (eventBytes) core.events().forEach(t.program.hear)
+    const said = saidBytes ? core.said() : null, events = eventBytes ? core.events() : []
+    if (said && !t.program.keeps(events)) o.onData?.(said, from)
+    events.forEach(t.program.hear)
     schedule()
   }
 
@@ -231,6 +232,7 @@ export async function openTerminal(host, options = {}) {
     element: frame,
     get size() { const { cols, rows } = core.state(); return { cols, rows } },
     get fits() { return l.fits },
+    get cell() { return { width: l.cell.w, height: l.cell.h } },
     resize: l.resize, refit: l.refit,
 
     focus: keys.focus,

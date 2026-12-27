@@ -47,6 +47,7 @@ pub struct Term {
     lines: u64
     /// Whether the host copies what programs send for the clipboard.
     copies: bool
+    tmux: Tmux
 }
 
 pub fn Term.new(cols: u64, rows: u64, lines: u64) -> Term {
@@ -59,7 +60,7 @@ pub fn Term.new(cols: u64, rows: u64, lines: u64) -> Term {
     Term {
         t, said: std.bytes.Bytes.new(), events: std.bytes.Bytes.new(), news: std.bytes.Bytes.new(), glyphs: Glyphs.new()
         slots: Vec.new<vt.RowKey>(), slot_cols: 0, fling: Fling.new(), told: 0, told_top: 0, told_text: std.bytes.Bytes.new(), even: 0, joins: true, queue: Vec.new<vt.Event>()
-        looks: 0, reversed: false, contrast: 10, found: Vec.new<Found>(), note_title: "", note_body: "", cell_w: 0, cell_h: 0, lines, copies: false
+        looks: 0, reversed: false, contrast: 10, found: Vec.new<Found>(), note_title: "", note_body: "", cell_w: 0, cell_h: 0, lines, copies: false, tmux: Tmux.new()
     }
 }
 
@@ -117,10 +118,10 @@ priv fn escape_to(b: [u8], from: u64, x: u8, y: u8) -> u64 {
     b.len()
 }
 
-/// Takes a program's output.
-pub fn Term.write(mut s: Term, b: [u8]) {
-    // Until Blood knows screen's titles, `ESC k text ESC \` (anomalyco/blood#8972): the engine gets them as
-    // its own, `ESC ] 2 ; text ESC \`, and so finds their end and bounds them. Then `s.t.feed(b)` will do.
+/// Hands text to the engine. Until Blood knows screen's titles, `ESC k text ESC \` (anomalyco/blood#8972):
+/// the engine gets them as its own, `ESC ] 2 ; text ESC \`, and so finds their end and bounds them. Then
+/// `s.t.feed(b)` will do.
+priv fn Term.feed_text(mut s: Term, b: [u8]) {
     let from: u64 = 0
     let at = if b.len() > 0 && b[0] == 'k' { 0 } else { escape_to(b, 0, 'k', 'k') + 1 }
     while at < b.len() {
@@ -130,6 +131,23 @@ pub fn Term.write(mut s: Term, b: [u8]) {
         at = escape_to(b, at, 'k', 'k') + 1
     }
     s.t.feed(b[from..])
+}
+
+/// Takes a program's output, best in the parts that `part_of` gives: tmux's control mode is only
+/// noticed where one starts.
+pub fn Term.write(mut s: Term, b: [u8]) {
+    // Until Blood reads what is between %begin and %end as an answer, whatever it looks like, and hands
+    // on its bytes, control mode is read in tmux.blood. Then `.TmuxControl` in `collect` could do. Today
+    // "\x1bP1000p%begin 1 2 1\r\n%exit\r\n" gives `Exit()`, though a pane may just show that word.
+    let at: u64 = 0
+    while at < b.len() {
+        if s.tmux.on { at += s.take_tmux(b[at..b.len()]); continue }
+        let n = s.tmux.before(b[at..b.len()])
+        s.feed_text(b[at..at + n])
+        at += n
+        if s.tmux.on { s.tell_tmux(TMUX_START, "", "") }
+    }
+    s.tell_printed()
     if s.t.modes.reverse_video != s.reversed { s.reversed = s.t.modes.reverse_video; s.look_again() }
     s.collect()
 }
@@ -222,8 +240,10 @@ pub const EVENT_PROGRESS: u8 = 7
 pub const EVENT_MARK: u8 = 8
 /// The mouse pointer's shape by its CSS name, or nothing.
 pub const EVENT_POINTER: u8 = 9
+/// What tmux says in control mode. See tmux.blood.
+pub const EVENT_TMUX: u8 = 10
 
-priv fn Term.event(mut s: Term, kind: u8, text: [u8]) {
+pub fn Term.event(mut s: Term, kind: u8, text: [u8]) {
     s.events.push_byte(kind)
     push_u32(mut s.events, text.len().to_u32())
     s.events.push_bytes(text)

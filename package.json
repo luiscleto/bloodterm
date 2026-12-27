@@ -23,6 +23,8 @@
     "./theme.js": { "types": "./web/theme.d.ts", "default": "./web/theme.js" },
     "./themes.js": { "types": "./web/themes.d.ts", "default": "./web/themes.js" },
     "./react.js": { "types": "./web/react.d.ts", "default": "./web/react.js" },
+    "./tmux.js": { "types": "./web/tmux.d.ts", "default": "./web/tmux.js" },
+    "./tmux.css": { "types": "./web/css.d.ts", "default": "./web/tmux.css" },
     "./terminal.css": { "types": "./web/css.d.ts", "default": "./web/terminal.css" },
     "./fonts.css": { "types": "./web/css.d.ts", "default": "./web/fonts.css" },
     "./bloodterm.wasm": "./web/bloodterm.wasm",

@@ -1,0 +1,81 @@
+/// tmux's control mode, as tmux 3.8 writes it.
+namespace bloodterm
+
+/// What the terminal told the page about tmux, a line for each event.
+priv fn told(mut s: Term) -> Vec<str> {
+    let b = std.mem.replace(mut s.events, std.bytes.Bytes.new())
+    let all = Vec.new<str>()
+    let at: u64 = 0
+    while at < b.len() {
+        let size: u64 = 0
+        for i in 0..4 { size |= b.byte(at + 1 + i).to_u64() << (i * 8) }
+        let e = b.view_of()[at + 5..at + 5 + size]
+        let text = std.text.from_utf8_lossy(e[std.num.min(e.len(), match e[0] { TMUX_OUTPUT => 5, TMUX_ANSWER => 2, _ => 1 })..e.len()])
+        all.push(match e[0] {
+            TMUX_START => "start", TMUX_OUTPUT => "%${e[1]} $text", TMUX_ANSWER => "${e[1]}: $text", TMUX_NEWS => "news $text", _ => "end $text",
+        })
+        at += 5 + size
+    }
+    all
+}
+
+priv const SESSION: str = "$$ tmux -CC\r\n\x1bP1000p%begin 17 5 0\r\n%end 17 5 0\r\n%window-add @1\r\n%output %1 a\\033[1mb\\134\r\n%output %1 c\r\n%extended-output %2 40 : : d\r\n%begin 17 6 1\r\n%exit\r\n%output %1 no\r\n%end 17 5 1\r\nx\r\n%end 17 6 1\r\n%begin 17 7 1\r\noh\r\n%error 17 7 1\r\n%exit gone\r\n\x1b\\$$ "
+
+test "what tmux says is told, however it is cut, and none of it is text" {
+    for size in [1u64, 2, 7, 1000] {
+        let s = Term.new(40, 6, 100)
+        let b: [u8] = SESSION
+        let at: u64 = 0
+        let printed = ""
+        let rest = Vec.new<str>()
+        while at < b.len() {
+            let n = part_of(b[at..std.num.min(at + size, b.len())])
+            s.write(b[at..at + n])
+            // Pieces of what one pane printed are one text.
+            for e in told(mut s) { if e.starts_with("%1 ") { printed.push(e.replace("%1 ", "")) } else { rest.push(e.clone()) } }
+            at += n
+        }
+        assert(printed == "a\x1b[1mb\\c")
+        assert(rest == ["start", "1: ", "news %window-add @1", "%2 : d", "3: %exit\n%output %1 no\n%end 17 5 1\nx\n", "2: oh\n", "end gone"])
+        assert(line(s, 0) == "$$ tmux -CC")
+        assert(line(s, 1) == "$$")
+    }
+}
+
+test "an ESC before it doesn't hide tmux" {
+    let s = Term.new(40, 6, 100)
+    s.write("\x1b")
+    s.write("\x1bP1000p%output %1 x\r\n")
+    assert(told(mut s) == ["start", "%1 x"])
+}
+
+test "a tmux that is gone without a word leaves the terminal usable" {
+    for after in ["\r\n$$ ", "\x1b[1m$$ "] {
+        let s = Term.new(40, 6, 100)
+        s.write("\x1bP1000p%output %1 x\r\n")
+        s.write(after)
+        assert(told(mut s) == ["start", "%1 x", "end "])
+        assert(line(s, 0) == "$$")
+    }
+}
+
+test "tmux's lines and answers don't grow without end" {
+    let s = Term.new(40, 6, 100)
+    let much = "x".repeat(1 << 20)
+    s.write("\x1bP1000p%")
+    for _ in 0..3 { s.write(much) }
+    assert(s.tmux.line.len() <= MOST_LINE)
+    s.write("\n%begin 1 2 1\n")
+    for _ in 0..40 { s.write(much); s.write("\n") }
+    assert(s.tmux.answer.len() <= MOST_ANSWER)
+    let _ = told(mut s)
+    s.write("%end 1 2 1\n")
+    assert(told(mut s)[0].starts_with("7: x"))
+}
+
+test "a tmux that can't start says why" {
+    let s = Term.new(40, 6, 100)
+    s.write("\x1bP1000p%begin 1 2 0\r\nno sessions\r\n%error 1 2 0\r\n%exit\r\n\x1b\\$$ ")
+    assert(line(s, 0) == "no sessions")
+    assert(line(s, 1) == "$$")
+}

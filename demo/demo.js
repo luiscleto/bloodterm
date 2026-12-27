@@ -1,4 +1,3 @@
-import { openTerminal } from '../web/terminal.js'
 import { css, fromGhostty } from '../web/theme.js'
 import { THEMES } from '../web/themes.js'
 import { liveShell } from './live.js'
@@ -19,6 +18,8 @@ const step = (time) => {
 const wake = () => { if (!awake) { awake = true; requestAnimationFrame(step) } }
 
 const decoder = new TextDecoder()
+// Only a real shell can run tmux.
+const { openTerminal } = await import(query.get('key') ? '../web/tmux.js' : '../web/terminal.js')
 const term = await openTerminal($('term'), {
   painter: query.get('draw') ?? 'auto', fontSize: size, theme: THEMES[query.get('theme')], paddingX: narrow ? 10 : 18, paddingY: narrow ? 6 : 14,
   onData(bytes) { now.input?.(decoder.decode(bytes)); wake() },
