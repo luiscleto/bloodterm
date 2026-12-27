@@ -28,11 +28,12 @@ socket.onmessage = (e) => term.write(new Uint8Array(e.data))
 - The page also needs `web/terminal.css` (`bloodterm/terminal.css`), and `web/fonts.css` (`bloodterm/fonts.css`) for Blood's font.
 - Give the element a height.
 - To open the first terminal without a wait, call `preload()` from `web/preload.js` when the page loads. It fetches everything at once. Give the files a `Cache-Control` that lets the browser keep them.
+- Safari keeps refusing a script that once failed to load, until the page is loaded anew. Offer that, or serve the folder under a second address.
 - If `bloodterm.wasm` isn't beside the scripts, pass its address as `wasm`. Serve it as `application/wasm`.
 - A content security policy has to allow `'wasm-unsafe-eval'` in `script-src`.
 - WebGPU needs `https` or `localhost`. Anywhere else, page text is used.
 
-This is an early version. It was tried on one Android phone, and not yet in Safari or Firefox.
+This is an early version. It was tried on one Android phone. In WebKit, Safari's engine, it passes the tests that need no fingers. It was not yet tried on an iPhone or in Firefox.
 
 ## Use the core in a Blood program
 
@@ -134,9 +135,10 @@ Every row has a place, counted from the first row there ever was. It stays the s
 blood test term                    # the core alone, 2 seconds
 node test/run.mjs                  # the page in Chromium, half a minute, with and without WebGPU
 node test/run.mjs phone shell      # only these; --gpu or --rows for one of the two
+node test/run.mjs --webkit         # what needs no fingers, in WebKit
 ```
 
-The browser tests use the demo page as a person does: with fingers, a keyboard and a mouse. They need Node and Chromium, and nothing to install.
+The browser tests use the demo page as a person does: with fingers, a keyboard and a mouse. They need Node and Chromium. For WebKit they need WebKitGTK and sway, which gives it a display without a screen.
 
 | `test/` | |
 |---|---|
@@ -165,7 +167,7 @@ Headless Chromium on a laptop (i9-13950HX, RTX 4080), at 390 by 760 and scale 3,
 
 With page text, very quick swipes can show an empty band for a moment, because rows are made just before they come into view. With the processor slowed four times that was between 6 and 57 of about 90 pictures. With WebGPU it doesn't happen.
 
-To download, compressed (gzip): 312 KB for the module, 51 KB for scripts and styles, 4 KB for the extra themes. The font is 105 KB for Latin (regular, bold and italic), and more only when a character needs it.
+To download, compressed (gzip): 312 KB for the module, 51 KB for scripts and styles, 4 KB for the extra themes. The font is 84 KB for Latin (regular, bold and italic), and more only when a character needs it.
 
 ## Others
 
@@ -181,7 +183,7 @@ What each says about itself, as of December 2026:
 
 ## Not there yet
 
-- Safari, Firefox and a real screen reader have not been tried.
+- Safari itself, an iPhone, Firefox and a real screen reader have not been tried.
 - iTerm2's pictures. xterm.js's interface.
 - Arabic and Hebrew: words are drawn whole and from right to left, but follow each other from left to right, as in kitty. Selecting a part of such a word selects other letters than those under the finger. `joinLetters: false` is for programs that order the letters themselves.
 

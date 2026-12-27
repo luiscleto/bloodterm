@@ -56,7 +56,7 @@ export default async ({ open, ok, draw }) => {
   await is('unless the host decides otherwise', `const s = t.heard('Data').at(-1); return [copied.length, s.slice(0, 7), new TextDecoder().decode(Uint8Array.from(atob(s.slice(7, -2)), (c) => c.charCodeAt(0)))]`, [1, '\x1b]52;c;', 'geheim é'])
   await is('so was all that was typed; the answer was the terminal’s', `return t.heard('From').join(' ')`, 'user '.repeat(7) + 'terminal')
   await run(`t.write('\\x1b[?1004h\\x1b[?1000h\\x1b[c'); t.debug.pane.scrollTop = 0; document.activeElement.blur()`); await click([200, 200])
-  await is('as are answers and the focus, but not the mouse', `const n = t.heard('Data').length - 8, d = t.heard('Data').slice(-n), f = t.heard('From').slice(-n); t.write('\\x1b[?1004l\\x1b[?1000l'); return [...new Set(d.map((x, i) => f[i] + ' ' + x.slice(1, 3)))].sort()`, ['terminal [?', 'terminal [I', 'terminal [O', 'user [M'])
+  await is('as are answers and the focus, but not the mouse', `const n = t.heard('Data').length - 8, d = t.heard('Data').slice(-n), f = t.heard('From').slice(-n); t.write('\\x1b[?1004l\\x1b[?1000l'); return [...new Set(d.map((x, i) => f[i] + ' ' + x.slice(1, 3)))].sort()`, b.lacks.includes('focus') ? ['terminal [?', 'user [M'] : ['terminal [?', 'terminal [I', 'terminal [O', 'user [M'])
 
   // Pictures
   const asks = '\\x1b_Ga=q,i=7,f=24,s=1,v=1;AAAA\\x1b\\\\\\x1b[c', dot = '\\x1b_Ga=T,i=8,f=24,s=1,v=1,c=2,r=1,q=2;AAAA\\x1b\\\\', sixel = '\\x1bPq#0~~\\x1b\\\\'
@@ -103,11 +103,13 @@ export default async ({ open, ok, draw }) => {
   await is('selects everything, as text and as a page', `return [t.selection().split('\\n').length, t.selectionHtml().includes('row 199')]`, [200, true])
   await run('t.clearSelection(); await t.debug.drawNow()')
   await is('and tells when a selection starts and ends', `return t.heard('Selection').slice(-2)`, [true, false])
-  await is('focus is told too', `t.focus(); document.activeElement.blur(); return t.heard('Focus').slice(-2)`, [true, false])
-  const other = draw === 'gpu' ? 'rows' : 'gpu'
-  await run(`await t.usePainter('${other}'); await t.debug.drawNow()`)
-  await is('and tells', `return t.heard('Painter')`, [other])
-  ok('changing the painter keeps the place', await run('return t.painter') === other && await top() === at - 3 && await run(`return document.querySelectorAll('#a .bt-canvas').length + document.querySelectorAll('#a .bt-rows').length`) === 1, await top())
+  if (!b.lacks.includes('focus')) await is('focus is told too', `t.focus(); document.activeElement.blur(); return t.heard('Focus').slice(-2)`, [true, false])
+  if (await run('return !!navigator.gpu')) {
+    const other = draw === 'gpu' ? 'rows' : 'gpu'
+    await run(`await t.usePainter('${other}'); await t.debug.drawNow()`)
+    await is('and tells', `return t.heard('Painter')`, [other])
+    ok('changing the painter keeps the place', await run('return t.painter') === other && await top() === at - 3 && await run(`return document.querySelectorAll('#a .bt-canvas').length + document.querySelectorAll('#a .bt-rows').length`) === 1, await top())
+  }
 
   // Screen readers
   await run(`t.write('\\x1bc'); await new Promise((r) => setTimeout(r, 700)); for (let i = 0; i < 9; i++) t.write('\\r\\n' + String.fromCharCode(97 + i).repeat(t.size.cols - 1))`); await b.soon(`document.querySelector('.bt-said').textContent.includes('iiii')`)

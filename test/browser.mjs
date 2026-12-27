@@ -55,7 +55,7 @@ export async function launch({ gpu = true } = {}) {
 }
 
 // What one can see and do in a page. The page's terminal is `term`.
-function person(cmd, logs) {
+export function person(cmd, logs) {
   const run = async (code) => {
     const r = await cmd('Runtime.evaluate', { expression: `(async () => { ${code} })()`, awaitPromise: true, returnByValue: true })
     if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description ?? 'failed')
@@ -85,7 +85,8 @@ function person(cmd, logs) {
   const type = (t) => cmd('Input.insertText', { text: t })
   const click = async (at, more) => { await mouse('mousePressed', at, more); await mouse('mouseReleased', at, more) }
   return {
-    cmd, logs, run, soon, until, drawn, rows, text, key, mouse, finger, cell, find, middle, tap, type, click,
+    // What webdriver.mjs can't do in this browser; Chromium lacks nothing.
+    lacks: [], cmd, logs, run, soon, until, drawn, rows, text, key, mouse, finger, cell, find, middle, tap, type, click,
     shows: async (what, ms = 4000) => { const t0 = Date.now(); while (!(await text()).includes(what)) if (Date.now() - t0 > ms) return false; return true },
     // Runs a line in the page's shell until it has ended, or until its program is there. Gives what was printed.
     async does(line) {

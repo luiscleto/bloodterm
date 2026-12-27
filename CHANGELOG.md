@@ -2,6 +2,7 @@
 
 ## Next
 
+- Italics in Blood's font now also show in WebKit, as in Safari. It refused the font's file. That is also smaller now: 25 KB instead of 45.
 - Built with Blood 0.0.24. Coloured output is read in about half the time.
 
 ## 0.3.3
