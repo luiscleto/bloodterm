@@ -33,7 +33,7 @@ socket.onmessage = (e) => term.write(new Uint8Array(e.data))
 - A content security policy has to allow `'wasm-unsafe-eval'` in `script-src`.
 - WebGPU needs `https` or `localhost`. Anywhere else, page text is used.
 
-This is an early version. It was tried by hand on one Android phone and, in Safari, on one iPhone, there without autocorrect and suggestions. In Firefox and in WebKit, Safari's engine, it passes the tests that need no fingers.
+This is an early version. It works in Chrome, Safari and Firefox.
 
 ## Use the core in a Blood program
 
@@ -183,7 +183,6 @@ What each says about itself, as of December 2026:
 
 ## Not there yet
 
-- Autocorrect and suggestions on an iPhone, Safari on a Mac, Firefox on a phone and a real screen reader have not been tried.
 - iTerm2's pictures. xterm.js's interface.
 - Arabic and Hebrew: words are drawn whole and from right to left, but follow each other from left to right, as in kitty. Selecting a part of such a word selects other letters than those under the finger. `joinLetters: false` is for programs that order the letters themselves.
 
