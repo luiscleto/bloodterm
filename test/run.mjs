@@ -14,7 +14,7 @@ const ROUNDS = (kind ? [
 ] : [
   // The last ones measure time, end the graphics process or open pages on the live server, whose folders
   // `live` counts. So nothing else runs meanwhile.
-  { gpu: true, beside: ['phone', 'games', 'shell', 'desk', 'look', 'host', 'react', 'xterm', 'live', 'save', 'rest'], alone: ['tmux', 'harm', 'crash'] },
+  { gpu: true, beside: ['phone', 'games', 'shell', 'desk', 'look', 'host', 'react', 'xterm', 'live', 'save', 'rest'], alone: ['tmux', 'server', 'harm', 'crash'] },
   { gpu: false, beside: ['phone', 'desk', 'look', 'tmux'], alone: ['harm'] },
 ]).filter((r) => !(words.includes('--rows') && r.gpu) && !(words.includes('--gpu') && !r.gpu))
 // What is tested is web/, so it has to be what src/ gives.
