@@ -7,6 +7,8 @@
 - `term.save()` gives the whole terminal as output, to go on after a reload or a lost connection. `bloodterm/headless.js` keeps a session on a server, without a page.
 - tmux: with `openTerminal` from `bloodterm/tmux.js`, `tmux -CC` shows windows as tabs and panes as terminals. Without it, a button offers to detach. `onTmux` tells a page what tmux says.
 - A long address that a program broke over several lines is one link, also in a box.
+- A flood of output no longer makes the page stutter, also with several terminals. Reading it takes longer on slow devices.
+- While output rushes by, screen readers hear it, and every tap opens the keyboard.
 - Programs that ask are told that Sixel pictures and copying work, where you allow them.
 - Titles set the way `screen` and tmux do are titles, and no longer appear as text.
 - Text that a program lets blink does. It rests with the cursor, and never blinks for who asked the system for less motion. `blinkText: false` turns it off.

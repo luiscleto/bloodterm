@@ -10,7 +10,8 @@ export function reader(t) {
   const { o, core, layout } = t
   const box = make('div', 'bt-mirror', t.el.content, { role: 'list', 'aria-label': o.words.output }), live = make('div', 'bt-said', t.el.frame, { 'aria-live': 'polite' })
   const refresh = t.timer(), speaking = t.timer(), rows = []
-  let saidAt = 0
+  // Since when there has been something to say.
+  let since = 0
 
   const update = () => {
     const s = core.state(), { top, count: most } = layout.range(), count = Math.max(0, Math.min(most, layout.end(s) - top))
@@ -23,12 +24,17 @@ export function reader(t) {
     })
   }
   const say = () => {
-    saidAt = performance.now()
+    since = 0
     const text = core.news(o.words.more)
     if (text.trim()) live.textContent = text
   }
   return {
     drawn() { if (!refresh.running) refresh.set(update, REFRESH) },
-    wrote() { speaking.set(say, saidAt && performance.now() - saidAt > AT_LEAST ? 0 : PAUSE) },
+    wrote() {
+      since ||= performance.now()
+      const left = since + AT_LEAST - performance.now()
+      // Once it is due, more output doesn't put it off.
+      if (left > 0 || !speaking.running) speaking.set(say, Math.max(0, Math.min(left, PAUSE)))
+    },
   }
 }

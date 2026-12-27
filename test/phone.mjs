@@ -200,5 +200,6 @@ export default async ({ open, ok, draw }) => {
   let opened = 0
   for (let i = 0; i < 8; i++) { await q.run('document.activeElement.blur()'); await q.tap([150, 200]); await sleep(40); opened += await q.run(`return document.activeElement.matches('.bt-typing')`) }
   ok('and every tap opens the keyboard', opened === 8, opened)
+  ok('and it is read aloud meanwhile', await q.soon(`document.querySelector('.bt-said').textContent.includes('some words')`))
   await q.run('clearInterval(flow); t.close()')
 }

@@ -40,7 +40,8 @@ Raise the version in `package.json` and the two `package.blood`, and push the ta
 
 | To change | Look in |
 |---|---|
-| Wiring, draw loop, output queue | `src/terminal.js` |
+| Wiring, draw loop | `src/terminal.js` |
+| Output that waits | `src/output.js` |
 | Options and defaults | `src/options.js`, `web/terminal.d.ts` |
 | What a key, paste or click sends | `term/typing.blood` |
 | Fingers, mouse, keyboard | `src/touch.js`, `pinch.js`, `mouse.js`, `typing.js`, `term/fling.blood` |
