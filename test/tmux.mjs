@@ -121,16 +121,16 @@ export default async ({ open, ok, live, base, draw }) => {
   }
 
   const strangers = async () => {
-    const p = await open('/', { width: 800, height: 500 }), START = '\\x1bP1000p%begin 1 1 0\\r\\n%end 1 1 0\\r\\n%session-changed $0 x\\r\\n'
-    await p.run(`window.sent = []; term.setOptions({ onData: (b, from) => sent.push(new TextDecoder().decode(b)) }); term.focus(); term.write('${START}%output %0 secret\\r\\n')`)
-    await p.type('ls'); await p.run(`term.paste('a\\nb\\n'); term.key('Enter'); term.type('x\\n')`)
-    ok('without a view for it nothing typed reaches tmux, and nothing is shown', await p.run('return sent.length') === 0 && !(await p.text()).includes('secret'), await p.run('return sent'))
-    await p.click(await p.middle('.bt-ask:not([hidden])')); ok('but one can detach', await p.run('return sent.join()') === 'detach-client\n', await p.run('return sent'))
-    await p.run(`term.write('%exit\\r\\n\\x1b\\\\\\r\\n$ ')`); await p.type('ls'); ok('and then goes on', await p.run('return sent.at(-1)') === 'ls' && !await p.middle('.bt-ask'))
-    // A file that starts an answer nobody ends. It stays so in what is saved, and nothing answers the button.
-    await p.run(`term.write('\\x1bP1000p%begin 1 1 1\\r\\nswallowed\\r\\n'); term.restore(term.save()); sent.length = 0`)
-    await p.click(await p.middle('.bt-ask:not([hidden])')); await sleep(3300); await p.type('ls')
-    ok('also where no tmux is', (await p.run('return sent.join()')).endsWith('ls') && !await p.middle('.bt-ask'), await p.run('return sent'))
+    const START = '\\x1bP1000p%begin 1 1 0\\r\\n%end 1 1 0\\r\\n%session-changed $0 x\\r\\n'
+    // Any file can start control mode, also from inside a title. Without a view for it that means nothing.
+    const p = await open('/', { width: 800, height: 500 }); await p.shows('help')
+    await p.run(`window.sent = []; term.setOptions({ onData: (b) => sent.push(new TextDecoder().decode(b)) }); term.focus(); window.had = document.activeElement; term.write('\\x1b]0;t\\x1bP1000p%begin 1 2 1\\n\\x07'); term.write('\\x1b[0mstill here\\r\\n')`)
+    await p.type('ls'); await p.key('Enter'); await p.key('c', CTRL)
+    ok('a file that says it is tmux changes nothing', (await p.run('return sent.join()')) === 'ls,\r,\x03' && (await p.text()).includes('still here') && await p.run('return document.activeElement === had'), await p.run('return sent'))
+
+    // With a view for it, one that never goes on is given up.
+    const r = await open(path, { width: 800, height: 500 }); await r.shows('demo'); await r.run('term.focus()')
+    const stuck = (async () => { await r.type(`printf '\\033P1000p%%begin 1 2 1\\n'`); await r.key('Enter'); await sleep(9500); await r.type('echo al""ive'); await r.key('Enter'); ok('an answer without an end is given up', await r.soon(`term.text().includes('\\nalive')`), await r.text()) })()
 
     // A file can say that it is tmux. Whatever is sent then lands in a shell.
     const q = await open(path, { width: 800, height: 500 }), layout = 'b25d,80x24,0,0,0'
@@ -149,6 +149,7 @@ export default async ({ open, ok, live, base, draw }) => {
     ok('and does nothing in a shell', !execFileSync('bash', ['-c', `cd / && PATH= ; exec 2>&1; ${lines}true`], { encoding: 'utf8' }).split('\n').some((l) => l && !/No such file|not found/.test(l)))
     await q.run(`term.write('\\r\\n$ ')`)
     ok('when it turns out to be none, the terminal is back', await q.soon(`!document.querySelector('.bt-tmux')`))
+    await stuck
   }
   // A tmux that can't number the rows it captures, with a program in its pane that knows how tmux ends an answer.
   const forgers = async () => {
@@ -182,7 +183,7 @@ export default async ({ open, ok, live, base, draw }) => {
   // Between tmux and the page is a terminal that keeps the session, as on a server. The page comes twice.
   // With one of the painters as if tmux were older than 3.8.
   const reload = async () => {
-    const tm = startTmux(`bloodterm-test-${process.pid}-${draw}-reload`), kept = await openHeadless({ cols: 90, rows: 20 })
+    const tm = startTmux(`bloodterm-test-${process.pid}-${draw}-reload`), kept = await openHeadless({ cols: 90, rows: 20, tmux: true })
     const shell = spawn('python3', [new URL('../demo/shell.py', import.meta.url).pathname, '90', '20'], { stdio: ['pipe', 'pipe', 'inherit', 'pipe'], env: { PATH: process.env.PATH, TERM: 'xterm-256color', LANG: 'C.UTF-8', PS1: '$ ' } })
     try {
       const p = await open('/test/page.html', { width: 900, height: 600 })

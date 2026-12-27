@@ -34,6 +34,9 @@ export default async ({ open, ok, draw }) => {
   const drawnTo = (cols) => run(`const pane = document.querySelector('#a .bt-pane'); t.resize(${cols}, 7); await t.debug.drawNow(); await new Promise((r) => setTimeout(r, 100)); await t.debug.drawNow(); return { bar: pane.offsetHeight - pane.clientHeight, short: ${draw === 'gpu'} ? Math.round(pane.clientHeight - document.querySelector('#a canvas').getBoundingClientRect().height) : 0 }`)
   const wide = await drawnTo(300), narrow = await drawnTo(33)
   ok('a bar to scroll sideways leaves no gap behind', !wide.short && !narrow.short, { wide, narrow })
+  await run(`t.setOptions({ autofit: true }); window.fit = t.fits.rows; t.resize(300, 7); await new Promise((r) => setTimeout(r, 200))`)
+  await is('nor does it take back the size that the host set', 'return [t.size, t.fits.rows === fit]', [{ cols: 300, rows: 7 }, true])
+  await run(`t.setOptions({ autofit: false }); t.resize(33, 7)`)
   await run(`t.write('text'); t.resize(300, 7); await t.debug.drawNow(); t.selectAll()`)
   const bar = await run(`const p = t.debug.pane, r = p.getBoundingClientRect(); return p.offsetHeight > p.clientHeight ? [r.x + 60, r.bottom - 4] : null`)
   if (bar) { await click(bar); await is('the scroll bar below is not the text', `return t.selection().includes('text')`, true) }
