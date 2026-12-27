@@ -188,4 +188,17 @@ export default async ({ open, ok, draw }) => {
   await p.cmd('Emulation.setDeviceMetricsOverride', { width: 390, height: 420, deviceScaleFactor: 2, mobile: true })
   await soon('term.size.rows < 20')
   ok('with the keyboard open, the line is in view', (await p.text()).endsWith('›') && await run(`return document.querySelector('.bt-cursor').getBoundingClientRect().bottom <= document.querySelector('.bt-pane').getBoundingClientRect().bottom + 1`), await p.text())
+
+  // Output that never rests, with as many rows as are kept: the oldest go all the time.
+  const q = await open('/test/page.html', { width: 390, height: 500, scale: 2, touch: true })
+  const busy = await q.run(`window.t = await open_('a', { painter: '${draw}', history: 1000 }); const rows = (n) => 'some words\\r\\n'.repeat(n)
+    t.write(rows(20000)); window.flow = setInterval(() => t.write(rows(100)), 5)
+    await new Promise((r) => setTimeout(r, 300))
+    let frames = 0, on = true; const f = () => { frames++; if (on) requestAnimationFrame(f) }; requestAnimationFrame(f); const { draws } = t.debug.stats
+    await new Promise((r) => setTimeout(r, 700)); on = false; return { frames, draws: t.debug.stats.draws - draws }`)
+  ok('while output rushes by, every picture is drawn once', busy.draws > 5 && busy.draws <= busy.frames + 2, busy)
+  let opened = 0
+  for (let i = 0; i < 8; i++) { await q.run('document.activeElement.blur()'); await q.tap([150, 200]); await sleep(40); opened += await q.run(`return document.activeElement.matches('.bt-typing')`) }
+  ok('and every tap opens the keyboard', opened === 8, opened)
+  await q.run('clearInterval(flow); t.close()')
 }

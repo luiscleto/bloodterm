@@ -14,6 +14,7 @@ import { fontOf, layout } from './layout.js'
 import { links } from './links.js'
 import { mouse } from './mouse.js'
 import { FIXED, checkOptions, settled, withDefaults } from './options.js'
+import { output } from './output.js'
 import { overlay } from './overlay.js'
 import { pictures } from './pictures.js'
 import { pinch } from './pinch.js'
@@ -31,8 +32,6 @@ const PAINTERS = ['auto', 'gpu', 'rows']
 const MEASURED = ['fontFamily', 'fontSize', 'fontWeight', 'fontWeightBold', 'lineHeight', 'letterSpacing', 'paddingX', 'paddingY']
 // What DECSCUSR calls the cursor's shapes when they don't blink; one less when they do.
 const CURSORS = { block: 2, underline: 4, bar: 6 }
-// Output is worked through for this long at a time, in ms. Then the page gets a turn.
-const WORK_MOST = 50
 // A program that marks its updates (mode 2026) is drawn when one is complete, but never later than this, in ms.
 const HELD_MOST = 1000, HELD_AGAIN = 50
 // The first text waits no longer than this for its font and for the graphics card, in ms. Whatever
@@ -128,19 +127,7 @@ export async function openTerminal(host, options = {}) {
     const ms = performance.now() - now
     stats.draws++; stats.drawMs += ms; stats.worstMs = Math.max(stats.worstMs, ms)
   }
-  // Works through the output that waits.
-  const queue = [], pausing = t.timer()
-  let waiting = 0, done = 0
-  const work = (most = WORK_MOST) => {
-    const from = performance.now()
-    while (queue.length) {
-      const n = core.write(queue[0], done)
-      waiting -= n; done += n
-      if (done >= queue[0].length) { queue.shift(); done = 0 }
-      if (queue.length && performance.now() - from > most) { pausing.set(work, 0); break }
-    }
-    t.links.wrote(); t.finder.changed(); flush(); t.reader.wrote()
-  }
+  const incoming = output(core.write, () => { t.links.wrote(); t.finder.changed(); flush(); t.reader.wrote() })
   // Hands on what the core has to say, and whether the user or the terminal says it. Every call that
   // can change something is followed by this.
   const flush = (from = 'terminal') => {
@@ -228,10 +215,9 @@ export async function openTerminal(host, options = {}) {
     write(b) {
       const bytes = typeof b === 'string' ? encoder.encode(b) : b
       if (life.closed || !bytes.length) return
-      queue.push(bytes); waiting += bytes.length
-      if (!pausing.running) work()
+      incoming.add(bytes)
     },
-    get waiting() { return waiting },
+    get waiting() { return incoming.waiting },
     element: frame,
     get size() { const { cols, rows } = core.state(); return { cols, rows } },
     get fits() { return l.fits },
@@ -254,13 +240,13 @@ export async function openTerminal(host, options = {}) {
     toPrompt: (by) => toPrompt(by > 0),
 
     text: core.text, output: core.output, html: core.html,
-    save({ history } = {}) { if (waiting && !life.closed) work(Infinity); return core.save(history) },
+    save({ history } = {}) { incoming.finish(); return core.save(history) },
 
     setOptions, setTheme, get theme() { return theme },
     usePainter, get painter() { return t.painter?.name },
     close() {
       if (life.closed) return
-      life.end(); sizes?.disconnect(); picks.endEdge(); t.pictures.close(); t.painter?.close(); core.close(); frame.remove()
+      life.end(); incoming.end(); sizes?.disconnect(); picks.endEdge(); t.pictures.close(); t.painter?.close(); core.close(); frame.remove()
     },
     // For tests and measuring; not part of the interface.
     debug: {
