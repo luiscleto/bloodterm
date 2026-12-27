@@ -101,4 +101,4 @@ Workarounds kept only until Blood supports them. Review this table with each new
 
 ## Publish
 
-Update the version in `package.json`, `package-lock.json`, `term/package.blood`, `exports/package.blood`, `README.md` and `CHANGELOG.md`, then push the tag `v<version>`. `.github/workflows/publish.yml` checks that the tag matches `package.json` and that `web/` is up to date, then publishes to npm.
+Update the version in `package.json`, `package-lock.json`, `term/package.blood`, `exports/package.blood`, `README.md` and `CHANGELOG.md`, then push the tag `v<version>`. `.github/workflows/publish.yml` checks that the tag matches `package.json` and that `web/` is up to date, then hands the version to npm, where a maintainer approves it (`npm stage list`, `npm stage approve`).

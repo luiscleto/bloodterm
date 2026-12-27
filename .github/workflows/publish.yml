@@ -1,5 +1,5 @@
-# Publishes a pushed version tag, such as v1.2.3, to npm. npm knows this file by its name and trusts
-# it (trusted publishing), so there is no token.
+# Hands a pushed version tag, such as v1.2.3, to npm. It is public once a maintainer approves it there.
+# npm knows this file by its name and trusts it (trusted publishing), so there is no token.
 name: publish
 on:
   push:
@@ -39,4 +39,4 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
-      - run: npm publish --ignore-scripts
+      - run: npm stage publish --ignore-scripts
