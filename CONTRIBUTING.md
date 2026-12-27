@@ -101,6 +101,7 @@ Workarounds kept only until Blood supports them. Review this table with each new
 | Scan output for cursor resets ourselves | `term/cursor.blood` | `vt` distinguishes a reset from a chosen steady block; not reported |
 | Grow scrollback byte budget when the terminal widens | `term/engine.blood` | `vt` sizes scrollback for the current width; not reported |
 | Ignore stale prompt marks on erased rows | `term/find.blood` | erasing the screen clears its marks; not reported |
+| Keep old rows uncompressed | `term/engine.blood` | a new width no longer unpacks them all at once: [#9433](https://github.com/anomalyco/blood/issues/9433). |
 | Ship 28 KB of cold-scrollback decompression code we never use | `web/bloodterm.wasm` | `vt` can be built without it; not reported |
 
 ## Publish
