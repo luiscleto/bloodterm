@@ -143,6 +143,7 @@ export function typing(t) {
       if (document.activeElement === box) return
     }
     core.focused(e.type === 'focus')
+    if (e.type === 'focus') t.overlay.active()
     if (e.type === 'blur') { isComposing = false; composing.hidden = true; if (!menu) reset() }
     t.flush()
     o.onFocus?.(e.type === 'focus')

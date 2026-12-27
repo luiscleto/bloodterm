@@ -4,7 +4,7 @@ import { make } from './dom.js'
 import { trail } from './trail.js'
 
 const SHAPES = ['block', 'under', 'bar']
-// A cursor stops blinking when nobody has typed for this long, so that the computer can rest.
+// A cursor stops blinking when nobody has typed or come back for this long, so that the computer can rest.
 const BLINKS = 12000
 // Marks need this much room beside the text.
 const MARK_ROOM = 8
@@ -85,8 +85,8 @@ export function overlay(t) {
 
   return {
     boxes,
-    // Somebody typed.
-    active() { activeAt = performance.now() },
+    // Somebody typed or came back. The cursor is seen at once, and blinks anew.
+    active() { activeAt = performance.now(); for (const a of cursor.getAnimations()) a.currentTime = 0 },
     // `x` and `y` are how far the pane is scrolled.
     draw(s, x, y, range) {
       drawMarks(s, range)

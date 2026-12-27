@@ -75,7 +75,7 @@ export interface ChangingOptions {
   minimumContrast?: number
   /** Cursor shape, until a program sets or resets it. */
   cursorStyle?: 'block' | 'underline' | 'bar'
-  /** Whether the cursor blinks, until a program sets or resets it. */
+  /** Whether the cursor blinks, until a program sets or resets it. Defaults to true. */
   cursorBlink?: boolean
   /** Draws a short trail when a block cursor jumps. */
   cursorTrail?: boolean

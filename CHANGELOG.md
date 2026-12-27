@@ -1,5 +1,9 @@
 # Changes
 
+## Next
+
+- The cursor blinks by default, and starts again when you come back to the terminal. `cursorBlink: false` keeps it still.
+
 ## 0.3.5
 
 - Blood programs that use the core now need Blood 0.0.25. For web pages nothing changes.

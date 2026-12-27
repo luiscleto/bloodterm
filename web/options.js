@@ -29,7 +29,7 @@ const DEFAULTS = {
   joinLetters: true, // words in Arabic, Hindi and the like are drawn whole, right to left where they are
   minimumContrast: 1, // 4.5 makes any text a program colours readable
   cursorStyle: undefined, // 'block', 'underline' or 'bar', until a program sets or resets it
-  cursorBlink: undefined, // the same
+  cursorBlink: true, // the same; it rests when nobody types for a while
   cursorTrail: true,
   commandMarks: true, // beside prompts, whether the command failed (OSC 133)
   bell: true, // glow when a program rings
