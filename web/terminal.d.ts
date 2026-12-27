@@ -45,45 +45,59 @@ export interface Size { cols: number, rows: number }
 
 /**
  * Search result: total match count and 0-based active match index (`-1` if none).
- * - `searching`: a long search goes on, or the first pattern still loads its module. Matches near the view come first, `count` and `index` still grow, and `onFind` tells the end.
- * - `wrong`: there is no search, and `why`: the pattern is `'incomplete'` or not valid, uses something `'unsupported'`, or `pattern.wasm` could not be loaded or broke (`'failed'`; the next `find()` tries again).
+ * - `searching`: `true` while a search over a long history is still running, or while `pattern.wasm` loads for the first regular expression. Matches near the view appear first; `onFind` fires again as results arrive and when finished.
+ * - `wrong`: `true` when no search could run; `why` explains the cause: `'incomplete'` (invalid syntax), `'unsupported'` (uses lookahead, lookbehind or back references), or `'failed'` (`pattern.wasm` failed to load or threw; the next `find()` retries).
  */
 export interface Found { count: number, index: number, searching?: boolean, wrong?: boolean, why?: 'incomplete' | 'unsupported' | 'failed' }
 
 /**
  * Options for `find()`. All default to `false`.
  *
- * When `pattern` is `true`, `text` is a regular expression, matched line by line in time that grows only with the length of the line. It is close to JavaScript's, with these differences:
+ * When `pattern` is `true`, `text` is matched line by line in linear time using `pattern.wasm`.
+ * Differences from JavaScript regular expressions:
  * - Lookahead, lookbehind and back references (`(?=x)`, `(?<=x)`, `\1`) are not supported.
- * - Of several alternatives the longest wins, not the first: `a|ab` finds all of `ab`.
- * - Inside `[...]` a bracket is written `\[`, and `&&` and `--` combine sets.
- * - `\w`, `\d` and `\b` know the letters and digits of all alphabets.
+ * - The longest alternative wins rather than the first (`a|ab` matches all of `ab`).
+ * - Inside `[...]`, escape a literal bracket as `\[`; `&&` and `--` combine character classes.
+ * - `\w`, `\d` and `\b` match letters and digits across all alphabets.
  */
-export interface FindOptions { matchCase?: boolean, wholeWord?: boolean, pattern?: boolean }
+export interface FindOptions {
+  /** Match letter case. Default `false` (case-insensitive across all alphabets). */
+  matchCase?: boolean
+  /** Match whole words only. Default `false`. */
+  wholeWord?: boolean
+  /** Treat `text` as a regular expression. Default `false`. */
+  pattern?: boolean
+}
 
-/** A cell: its row, counted from the oldest kept one (`0`), and its column. */
-export interface Cell { row: number, col: number }
+/** A cell position: 0-based `row` counted from the oldest kept row, and 0-based `col`. */
+export interface Cell {
+  /** 0-based row counted from the oldest kept row. */
+  row: number
+  /** 0-based column. */
+  col: number
+}
 
-/** Where things are, from `Terminal.state`. Row numbers shift once old rows are dropped. */
+/** Snapshot of view, cursor and selection positions from `Terminal.state`. Row numbers shift once old scrollback rows are dropped. */
 export interface State {
-  /** Rows kept, those of the screen included. */
+  /** Total kept rows, including both scrollback and the visible screen. */
   rows: number
-  /** First row in view. */
+  /** 0-based index of the first row currently in view. */
   top: number
-  /** The cursor's cell. */
+  /** Cursor cell position. */
   cursor: Cell
-  /** Whether a full-screen program shows a screen of its own (alternate screen); then only its rows are counted. */
+  /** Whether a full-screen program is using the alternate screen (only its rows are counted). */
   fullScreen: boolean
-  /** First and last selected cell, both included, or `null`. */
+  /** First and last selected cells (both inclusive), or `null` if nothing is selected. */
   selected: { from: Cell, to: Cell } | null
 }
 
-/** One row, as far as something was written in it. */
+/** One kept row read via `Terminal.row()`, trimmed after the last written cell. */
 export interface Row {
+  /** Text written in this row. */
   text: string
-  /** The column of each UTF-16 unit of `text`, and at the end the column after the last one. */
+  /** Column index of each UTF-16 code unit in `text`, plus one final entry for the column after the last written cell. */
   columns: number[]
-  /** Whether it goes on from the row above. */
+  /** Whether this row continues from the row above. */
   wrapped: boolean
 }
 
@@ -182,13 +196,13 @@ export interface ChangingOptions {
   onMark?: (mark: { kind: 'prompt' | 'command' | 'output' | 'end', code: number | null }) => void
   /** Called after text is copied to the clipboard. */
   onCopy?: (text: string) => void
-  /** Called when search results or the active match change, and now and then during a long search. */
+  /** Called when search results or the active match change, and periodically during a long search. */
   onFind?: (found: Found) => void
   /** Called when the selection changes; `false` when cleared. */
   onSelection?: (selected: boolean) => void
   /** Called when the view starts or stops staying pinned to the latest output. */
   onFollowing?: (following: boolean) => void
-  /** Called when another row comes to the top of the view, by scrolling or output, with its number (`State.top`). At most once per drawn frame. */
+  /** Called when the top visible row changes (by scrolling or output), with its 0-based index (`State.top`). Fired at most once per animation frame. */
   onScroll?: (top: number) => void
   /** Called when the terminal gains or loses keyboard focus. */
   onFocus?: (focused: boolean) => void
@@ -196,13 +210,13 @@ export interface ChangingOptions {
   onPainter?: (painter: Painter) => void
   /** Called when held modifier bits set via `holdModifiers()` change. */
   onModifiers?: (bits: number) => void
-  /** Intercept keyboard events; return `false` to prevent bloodterm from handling the key or typing its text. The browser's own shortcuts, such as pasting with Ctrl+V, still work. */
+  /** Intercept keyboard events; return `false` to stop bloodterm handling the key or inserting its text. Browser shortcuts (such as Ctrl+V paste) still work. */
   onKey?: (event: KeyboardEvent) => boolean | void
   /** Return custom links for a wrapped line of text (e.g. file paths or issue numbers). */
   findLinks?: (line: string) => HostLink[] | null | undefined
   /** Handle opening a link yourself instead of opening it in a new browser tab. */
   onLink?: (uri: string, event: Event) => void
-  /** Called with the link under the mouse, and with `null` when the mouse leaves it. */
+  /** Called with the URI of the link under the mouse, or `null` when the mouse leaves it. */
   onLinkHover?: (uri: string | null) => void
 }
 
@@ -218,14 +232,14 @@ export interface Options extends ChangingOptions {
   painter?: Painter | 'auto'
   /** UI and screen-reader strings to override; pass only the keys you want to change (see `src/options.js`). */
   words?: Record<string, string>
-  /** URL of `bloodterm.wasm`, if it is not served beside the scripts. `pattern.wasm`, for searches with a pattern, is then looked for beside it first. */
+  /** URL of `bloodterm.wasm`, if not served beside the scripts. `pattern.wasm` (for regular-expression search) is looked for beside this URL first. */
   wasm?: string | URL
 }
 
 export interface Terminal {
   /**
    * Feed program output (string or bytes, split anywhere). Do not mutate a `Uint8Array` while `waiting > 0`.
-   * `done` is called once this output has been processed, always after `write` has returned; not if `restore()` or `close()` discards it.
+   * If `done` is given, it runs once this output has been processed (always after `write()` returns), unless `restore()` or `close()` discards it first.
    */
   write(output: string | Uint8Array, done?: () => void): void
   /** Number of queued output bytes not yet processed; use this to throttle fast programs. */
@@ -246,11 +260,11 @@ export interface Terminal {
   /** Re-measure the container element; only needed if its size changed without firing `ResizeObserver`. */
   refit(): void
 
-  /** Where the view, the cursor and the selection are. */
+  /** Current view, cursor and selection positions. */
   readonly state: State
-  /** Read a kept row, `0` being the oldest; `null` if there is none with that number. */
+  /** Read a kept row (`0` is the oldest), or `null` if out of range. */
   row(row: number): Row | null
-  /** Drop everything above the cursor's row, which becomes the first. Does nothing while a full-screen program runs. */
+  /** Drop scrollback and all rows above the cursor's row, moving it to row `0`. Does nothing while a full-screen program runs. */
   clear(): void
 
   /** Move keyboard focus to the terminal. */
@@ -270,7 +284,7 @@ export interface Terminal {
   selection(): string
   /** Currently selected text as styled HTML. */
   selectionHtml(): string
-  /** Select from one cell to another, both included. */
+  /** Select from `from` to `to` (both cells inclusive). */
   select(from: Cell, to: Cell): void
   /** Select all kept output up to the last non-empty row. */
   selectAll(): void
@@ -281,7 +295,7 @@ export interface Terminal {
   /** Select the output of the command currently in view, when the shell emits OSC 133 prompt marks. */
   selectOutput(): boolean
 
-  /** Find all matches and jump to the nearest match above the bottom of the view. In a long history the result is not final yet, see `searching`. */
+  /** Find matches and jump to the nearest one above the bottom of the view. In a long history, results arrive incrementally (see `Found.searching`). */
   find(text: string, options?: FindOptions): Found
   /** Move to the next (`1`, default) or previous (`-1`) search match, wrapping around at the ends. */
   findNext(by?: 1 | -1): Found
@@ -300,7 +314,7 @@ export interface Terminal {
   scrollLines(lines: number): void
   /** Scroll vertically by `pages` screenfuls (negative scrolls up). */
   scrollPages(pages: number): void
-  /** Scroll so that a kept row, `0` being the oldest, is at the top of the view. */
+  /** Scroll so that kept row `row` (`0` is the oldest) is at the top of the view. */
   toRow(row: number): void
   /** Jump to the next (`1`) or previous (`-1`) shell prompt (OSC 133); returns whether one was found. */
   toPrompt(by: 1 | -1): boolean
