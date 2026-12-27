@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { CTRL, sleep } from './browser.mjs'
+import { openHeadless } from '../web/headless.js'
 
 const SHELL = "env PS1='$ ' bash --norc --noprofile"
 const startTmux = (name) => {
@@ -11,7 +12,7 @@ const startTmux = (name) => {
   const tm = (...words) => execFileSync('tmux', ['-L', name, '-f', '/dev/null', ...words], { encoding: 'utf8', env, cwd, stdio: ['ignore', 'pipe', 'pipe'] }).trimEnd()
   tm('new', '-d', '-s', 't', '-x', '90', '-y', '20', SHELL)
   tm('set', '-g', 'default-command', SHELL)
-  const end = () => { try { tm('kill-server') } catch { /* it is gone already */ } rmSync(`/tmp/tmux-${userInfo().uid}/${name}`, { force: true }); rmSync(cwd, { recursive: true, force: true }) }
+  const end = () => { process.off('exit', end); try { tm('kill-server') } catch { /* it is gone already */ } rmSync(`/tmp/tmux-${userInfo().uid}/${name}`, { force: true }); rmSync(cwd, { recursive: true, force: true }) }
   process.once('exit', end)
   return Object.assign(tm, { end, id: name })
 }
@@ -132,7 +133,7 @@ export default async ({ open, ok, live, base, draw }) => {
     const list = (layout, name) => `@0 1 %0 0 1 ${layout} ${layout} ${name}`
     // The shell must not say a word now, as that would end it.
     await q.shows('demo'); await q.run(`shell.input('exec sleep 99\\n')`); await q.shows('sleep 99'); await sleep(200)
-    await q.run(`window.sent = []; term.setOptions({ onData: (b) => sent.push(new TextDecoder().decode(b)) }); window.answer = (...texts) => { for (const t of texts) term.write('%begin 1 9 1\\r\\n' + t + '\\r\\n%end 1 9 1\\r\\n') }; term.write('${START}'); answer('', 'C-b', '')`)
+    await q.run(`window.sent = []; term.setOptions({ onData: (b) => sent.push(new TextDecoder().decode(b)) }); window.answer = (...texts) => { for (const t of texts) term.write('%begin 1 9 1\\r\\n' + t + '\\r\\n%end 1 9 1\\r\\n') }; term.write('${START}'); answer('not for this page', sent[0].match(/bloodterm-[\\d-]+/)[0] + ' $0', '', 'C-b', '')`)
     for (const bad of ['b25d,99999x24,0,0,0', 'b25d,80x24,0,0{800x24,0,0,0}', 'b25d,80x24,0,0', "x;kill-server"]) { await q.run(`answer(${JSON.stringify(list(bad, 'n'))}); term.write('%window-add @1\\r\\n')`) }
     ok('a layout that makes no sense is left out', await q.run(`return document.querySelectorAll('.bt-tmux-tab, .bt-tmux-pane').length`) === 0)
     await q.run(`answer(${JSON.stringify(list(layout, '<img src=x onerror=alert(1)>; $(id) `id`'))})`)
@@ -145,7 +146,46 @@ export default async ({ open, ok, live, base, draw }) => {
     await q.run(`term.write('\\r\\n$ ')`)
     ok('when it turns out to be none, the terminal is back', await q.soon(`!document.querySelector('.bt-tmux')`))
   }
+  // Between tmux and the page is a terminal that keeps the session, as on a server. The page comes twice.
+  const reload = async () => {
+    const tm = startTmux(`bloodterm-test-${process.pid}-${draw}-reload`), kept = await openHeadless({ cols: 90, rows: 20 })
+    const shell = spawn('python3', [new URL('../demo/shell.py', import.meta.url).pathname, '90', '20'], { stdio: ['pipe', 'pipe', 'inherit', 'pipe'], env: { PATH: process.env.PATH, TERM: 'xterm-256color', LANG: 'C.UTF-8', PS1: '$ ' } })
+    try {
+      const p = await open('/test/page.html', { width: 900, height: 600 })
+      let joined = false, late = '', said = '', order = Promise.resolve()
+      const send = (b) => { order = order.then(() => p.run(`term.write(Uint8Array.from(atob('${Buffer.from(b).toString('base64')}'), (c) => c.charCodeAt(0)))`)).catch(() => {}); return order }
+      shell.stdout.on('data', (b) => { kept.write(b); if (joined) send(b) })
+      p.hear('Runtime.bindingCalled', ({ payload }) => { said += payload; shell.stdin.write(late + payload); late = '' })
+      await p.cmd('Runtime.enable'); await p.cmd('Runtime.addBinding', { name: 'toShell' })
+      const join = async () => {
+        await p.run(`const { openTerminal } = await import('/web/tmux.js'), look = document.createElement('link'); look.rel = 'stylesheet'; look.href = '/web/tmux.css'; document.head.append(look); await new Promise((r) => { look.onload = r })
+          document.getElementById('a').style.height = '560px'; window.term = await openTerminal(document.getElementById('a'), { painter: '${draw}', onData: (b) => toShell(new TextDecoder().decode(b)) }); term.focus()`)
+        joined = true; await send(kept.save())
+      }
+      const sees = (what) => soon(async () => (await p.run('return term.text()')).includes(what)), shown = `document.querySelector('.bt-tmux-pane:not(.waiting)')`
+      await join(); shell.stdin.write(`tmux -L ${tm.id} -CC attach\n`)
+      ok('the first page shows tmux', await p.soon(shown))
+      tm('split-window', '-h', '-t', 't'); await p.soon(`document.querySelectorAll('.bt-tmux-pane:not(.waiting)').length === 2`)
+      tm('send-keys', '-t', 't', 'clear; for i in $(seq 1500); do echo n$i.; sleep .001; done', 'Enter'); await sleep(300)
+
+      joined = false; await p.run('setTimeout(() => location.reload())'); await sleep(50); await p.soon('window.ready && !window.term')
+      // What the page asked last is answered only when the next one is there and has asked something itself.
+      late = "refresh-client -f ignore-size\nlist-windows\nno-such-command\nselect-pane -t %9 ; list-panes\n"; said = ''
+      await p.cmd('Emulation.setDeviceMetricsOverride', { width: 1100, height: 600, deviceScaleFactor: 1, mobile: false })
+      await join(); ok('the next one too, though nothing tells it to start', await p.soon(shown) && late === '', said.slice(0, 300))
+      ok('with both panes, in one tab', await p.soon(`document.querySelectorAll('.bt-tmux-pane:not(.waiting)').length === 2 && document.querySelectorAll('.bt-tmux-tab').length === 1`))
+      ok('and all that was printed meanwhile', await sees('n1500.'), (await p.run('return term.text()')).slice(-200))
+      const numbers = [...(await p.run('return term.text()')).matchAll(/^n(\d+)\.$/gm)].map((m) => Number(m[1]))
+      ok('without a gap', numbers.length === 1500 && numbers.every((n, i) => n === i + 1), [numbers.length, numbers.find((n, i) => n !== i + 1)])
+      const flags = () => tm('list-clients', '-F', '#{window_width} #{client_flags}')
+      ok('its size counts', await soon(() => parseInt(flags()) > 110 && !flags().includes('ignore-size')), flags())
+      await p.type('echo here-$((6*7))'); await p.key('Enter'); ok('and one can type', await sees('here-42'), await p.run('return term.text(5)'))
+      await p.key('b', CTRL); await p.type('d'); ok('and detach', await p.soon(`!document.querySelector('.bt-tmux')`) && await sees('$ tmux'), await p.run('return term.text()'))
+      ok('with nothing left over', !/bloodterm-\d|not found|unknown command/.test(await p.run('return term.text()')), await p.run('return term.text()'))
+    } finally { shell.kill(); kept.close(); tm.end() }
+  }
+
   // One that breaks off doesn't hide what the others find.
-  await Promise.all([strangers, ...(haveTmux() ? [desk, phone] : [])].map((part) => part().catch((e) => ok(`${part.name} broke off`, false, String(e.stack)))))
+  await Promise.all([strangers, ...(haveTmux() ? [desk, phone, reload] : [])].map((part) => part().catch((e) => ok(`${part.name} broke off`, false, String(e.stack)))))
 }
 const haveTmux = () => { try { execFileSync('tmux', ['-V']); return true } catch { console.log('    tmux: not installed, left out'); return false } }

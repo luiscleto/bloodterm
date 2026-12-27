@@ -35,7 +35,7 @@ pub struct Tmux {
     block: std.bytes.Bytes
     answer: std.bytes.Bytes
     cut: bool
-    /// The first answer is about starting. If that failed, it says why.
+    /// The first answer, which nobody asked for, is about starting. If that failed, it says why.
     attached: bool
     trouble: std.bytes.Bytes
     reason: std.bytes.Bytes
@@ -147,7 +147,7 @@ priv fn Term.tmux_line(mut s: Term) {
             let answer = std.mem.replace(mut s.tmux.answer, std.bytes.Bytes.new())
             let how: [u8; 1] = [(if ok { 1 } else { 0 }) + (if block.view_of().ends_with(" 1") { 2 } else { 0 }) + (if s.tmux.cut { 4 } else { 0 })]
             s.tell_tmux(TMUX_ANSWER, how, answer.view_of())
-            if !ok && !s.tmux.attached { s.tmux.trouble = move answer }
+            if !ok && !s.tmux.attached && how[0] & 2 == 0 { s.tmux.trouble = move answer }
             s.tmux.attached = true
             s.tmux.cut = false
         } else if s.tmux.answer.len() + l.len() < MOST_ANSWER {
