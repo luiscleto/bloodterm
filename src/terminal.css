@@ -14,7 +14,9 @@
 /* Touches go to the pane: one whose element is replaced while it lasts would be lost. */
 .bt-rows, .bt-mirror { position: absolute; top: 0; left: 0; right: 0; height: 100%; white-space: pre; pointer-events: none; }
 .bt-row { position: absolute; left: 0; right: 0; height: var(--bt-h); padding-left: var(--bt-pad-x); overflow: hidden; contain: strict; }
-.bt-row span { display: inline-block; height: 100%; vertical-align: top; }
+/* No line of its own, so that another font's can't move the row's. */
+.bt-row span { line-height: 0; }
+.bt-row .bt-box { display: inline-block; height: 100%; line-height: var(--bt-h); vertical-align: top; }
 .bt-rows.hides .blinks { color: transparent !important; text-decoration-color: transparent !important; }
 .bt-mirror { color: transparent; }
 .bt-pictures { position: absolute; inset: 0; pointer-events: none; }

@@ -20,6 +20,9 @@ pub const CELL_NUMBERS: u64 = 5
 @derive(Copy, Eq)
 pub struct Look { fg: u32, bg: u32, lines: u32, line: u32 }
 
+/// Whether nothing of a blank with this look can be seen.
+priv fn Look.is_bare(l: Look) -> bool { l.bg & CLEAR != 0 && l.lines & ANY_LINE == 0 }
+
 /// The cell at row `y`, counted from the oldest kept. Outside the screen it is empty.
 pub fn Term.cell(s: Term, y: u64, x: u64) -> vt.Cell {
     let sc = s.screen()
@@ -246,6 +249,10 @@ pub fn Term.push_runs(s: Term, place: u64, mut o: std.bytes.Bytes) {
         let plain = empty || (c.tag_bits() == vt.TAG_CODEPOINT && !wide && is_plain(c.codepoint(), s.even))
         let end = if empty || (plain && !how.signs) { x } else { whole_end(p, at, x, sc.cols, how, mut apart) }
         if plain && end > x + 1 { plain = false; last.lines |= SIGNS }
+        // Blanks nobody can see take the look of the text beside them, so that it is fewer runs.
+        if plain && last.is_bare() && now is .Some(n) && n.is_bare() {
+            if empty { last = n } else if blanks == x - from { now = .Some(last) }
+        }
         let joins = plain && now is .Some(n) && n == last
         if !joins {
             if now is .Some(n) { push_run(mut o, n, from, x, mut text, 0) }
@@ -278,7 +285,7 @@ pub fn Term.push_runs(s: Term, place: u64, mut o: std.bytes.Bytes) {
 priv fn push_run(mut o: std.bytes.Bytes, l: Look, from: u64, to: u64, mut text: std.bytes.Bytes, blanks: u64) {
     // Spaces at the row's end that nobody can see.
     let end = to
-    if l.bg & CLEAR != 0 && l.lines & ANY_LINE == 0 {
+    if l.is_bare() {
         end -= blanks
         text.truncate(text.len() - blanks)
     }

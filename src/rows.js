@@ -7,6 +7,8 @@ import { make } from './dom.js'
 const UNDERLINES = ['', 'underline', 'underline double', 'underline wavy', 'underline dotted', 'underline dashed']
 // Rows are placed from an origin. Further from it than this, positions would lose precision.
 const FAR = 50000
+// Text that has moved by itself rests when it hasn't for this long, in ms.
+const REST = 120
 
 // The interface of a painter; gpu.js has the same.
 //   scrolls      the page scrolls what it draws, and what lies over the text with it
@@ -22,12 +24,14 @@ export function rowsPainter(t) {
   box.setAttribute('aria-hidden', 'true')
   t.el.content.prepend(box)
   const shown = new Map() // place -> { el, id, gen, cursor, blinks, runs: [{ span, look, name, text }] }
+  const resting = t.timer()
   let origin = 0, boxTop = '', hidden = false, lastTop = 0, lastAt = 0
 
   const ruler = new OffscreenCanvas(1, 1).getContext('2d')
   const widthOf = (text, lines) => { ruler.font = layout.font(1, lines & BOLD, lines & ITALIC); return ruler.measureText(text).width }
-  // How a run looks, as CSS. Blocks are areas of colour: as characters they would have thin gaps
-  // between them.
+  // How a run looks, as CSS, and whether it needs a box, for a width of its own or all of the cells'
+  // height. Text without one is laid out much faster. Blocks are areas of colour: as characters they
+  // would have thin gaps between them.
   const lookOf = ({ ink, ground, lines, line, cols, text }) => {
     const underline = lines & UNDERLINE, block = !underline && !(lines & (STRUCK | OVERLINED)) && /^(█+|▀+|▄+)$/.test(text) ? text[0] : ''
     const style = [`color:${css(ink)}`]
@@ -42,8 +46,9 @@ export function rowsPainter(t) {
     if (underline || lines & STRUCK) style.push(`text-decoration:${UNDERLINES[underline]} ${lines & STRUCK ? 'line-through' : ''} ${css(line)}`)
     if (lines & BOLD) style.push('font-weight:var(--bt-bold)')
     if (lines & ITALIC) style.push('font-style:italic')
+    const other = /[^\x20-\x7e]/.test(text), boxed = other || !(ground & OWN_GROUND) || !!(lines & (OVERLINED | SIGNS))
     // Characters whose width the font decides differently get exactly their cells.
-    if (/[^\x20-\x7e]/.test(text)) {
+    if (other) {
       style.push('overflow:hidden', `width:${cols * layout.cell.w}px`)
       // Slanted ones stick out of their cells.
       if (lines & ITALIC) style.push('box-sizing:content-box', 'padding:0 .25em', 'margin:0 -.25em', 'background-clip:content-box')
@@ -58,22 +63,22 @@ export function rowsPainter(t) {
       if (RIGHT_TO_LEFT.test(text)) style.push('text-align:right')
       if (needs > room) style.push(`font-size:${100 * room / needs}%`)
     }
-    return style.join(';')
+    return { look: style.join(';'), boxed }
   }
   // Elements are used again, and only touched where something changed.
   const fill = (row, place) => {
     const runs = core.runs(place)
     row.blinks = false
     runs.forEach((run, i) => {
-      const had = row.runs[i] ??= { span: make('span', '', row.el), look: '', name: '', text: '' }, look = lookOf(run), name = run.lines & BLINK ? 'blinks' : ''
-      if (name) row.blinks = true
+      const had = row.runs[i] ??= { span: make('span', '', row.el), look: '', name: '', text: '' }, { look, boxed } = lookOf(run), name = `${boxed ? 'bt-box' : ''}${run.lines & BLINK ? ' blinks' : ''}`
+      if (run.lines & BLINK) row.blinks = true
       if (had.name !== name) had.span.className = had.name = name
       if (had.look !== look) had.span.style.cssText = had.look = look
       if (had.text !== run.text) had.span.textContent = had.text = run.text
     })
     for (const { span } of row.runs.splice(runs.length)) span.remove()
   }
-  const forget = () => { for (const r of shown.values()) r.el.remove(); shown.clear() }
+  const forget = () => { box.replaceChildren(); shown.clear() }
 
   return {
     name: 'rows', scrolls: true, paintsPick: false,
@@ -82,7 +87,7 @@ export function rowsPainter(t) {
       // The faster the text moves, the more rows are made ready where it is going: what the next
       // three pictures may need, up to four screens. Behind it, half a screen is enough.
       const { h } = layout.cell, now = performance.now()
-      const speed = (top - lastTop) / Math.max(8, now - lastAt)
+      const moved = top !== lastTop, speed = (top - lastTop) / Math.max(8, now - lastAt)
       const ahead = Math.min(count * 4, Math.max(count, Math.ceil(Math.abs(speed) * 50)))
       const behind = Math.abs(speed) > 0.1 ? count >> 1 : count
       lastTop = top; lastAt = now
@@ -92,28 +97,34 @@ export function rowsPainter(t) {
       // When old rows go, only the box moves, not every row in it.
       const at = `${(origin - layout.base) * h}px`
       if (at !== boxTop) box.style.top = boxTop = at
-      for (const [place, r] of shown) if (place < from || place >= to) { r.el.remove(); shown.delete(place) }
+      // While output moves the text by itself, the next picture replaces most rows. Those out of view
+      // are made when it rests.
+      const flows = moved && layout.follow && !layout.touching && !layout.moving()
+      if (flows) resting.set(t.schedule, REST)
+      const spare = []
+      for (const [place, r] of shown) if (place < from || place >= to) { spare.push(r); shown.delete(place) }
       const keys = to > from ? core.rowKeys(from, to - from).slice() : []
-      let next = null, blinks = false
+      let blinks = false
       for (let place = to - 1; place >= from; place--) {
         const id = keys[(place - from) * 2], gen = keys[(place - from) * 2 + 1]
         let r = shown.get(place)
         if (!r) {
-          const el = make('div', 'bt-row')
-          el.style.top = `${(place - origin) * h}px`
-          box.insertBefore(el, next)
-          shown.set(place, r = { el, id: -1, gen: -1, cursor: -1, blinks: false, runs: [] })
+          if (flows && place < top) continue
+          r = spare.pop() ?? { el: make('div', 'bt-row', box), blinks: false, runs: [] }
+          r.el.style.top = `${(place - origin) * h}px`
+          r.id = -1
+          shown.set(place, r)
         }
         // Signs under the cursor are drawn apart.
         const cursor = o.ligatures && s.cursorShown && place === s.cursorPlace ? s.cursorCol : -1
         if (r.id !== id || r.gen !== gen || r.cursor !== cursor) { fill(r, place); r.id = id; r.gen = gen; r.cursor = cursor }
         if (r.blinks && place >= top && place < top + count) blinks = true
-        next = r.el
       }
+      for (const r of spare) r.el.remove()
       if (hidden !== (blinks && hides)) box.classList.toggle('hides', hidden = blinks && hides)
       return blinks
     },
     async done() {},
-    close() { box.remove() },
+    close() { resting.clear(); box.remove() },
   }
 }

@@ -201,5 +201,10 @@ export default async ({ open, ok, draw }) => {
   for (let i = 0; i < 8; i++) { await q.run('document.activeElement.blur()'); await q.tap([150, 200]); await sleep(40); opened += await q.run(`return document.activeElement.matches('.bt-typing')`) }
   ok('and every tap opens the keyboard', opened === 8, opened)
   ok('and it is read aloud meanwhile', await q.soon(`document.querySelector('.bt-said').textContent.includes('some words')`))
+  if (draw === 'rows') {
+    const made = `document.querySelectorAll('.bt-rows .bt-row').length`, seen = await q.run('return t.size.rows + 2'), during = await q.run(`return ${made}`)
+    await q.run('clearInterval(flow)')
+    ok('rows out of view are only made when the text rests, and ready for a finger then', during <= seen && await q.soon(`${made} > ${seen} * 1.4`), { seen, during, after: await q.run(`return ${made}`) })
+  }
   await q.run('clearInterval(flow); t.close()')
 }
