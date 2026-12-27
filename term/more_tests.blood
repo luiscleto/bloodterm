@@ -292,4 +292,96 @@ test "an address broken at the last column goes on, unless another one begins th
     assert(uri(s, 3, 0) == "3:0-3:19 https://b.example/12")
     assert(uri(s, 4, 0) == "4:0-4:18 https://c.example/1")
     assert(uri(s, 5, 0) == "")
+    s = showing(20, ["https://b.example/12", "- next", "https://b.example/12", "[c]: d"])
+    assert(uri(s, 0, 0) == "0:0-0:19 https://b.example/12" && uri(s, 2, 0) == "2:0-2:19 https://b.example/12")
+}
+
+/// Writes rows into an empty terminal.
+priv fn showing(cols: u64, rows: [str]) -> Term {
+    let s = Term.new(cols, 24, 100)
+    for r in rows { s.write(r); s.write("\r\n") }
+    s
+}
+
+test "an address that a program broke is one, from each of its rows" {
+    // As wide as the terminal but for the margins, after the sign of a list.
+    let s = showing(34, ["* https://a.example/authorize?cli", "  ent=9d1c250a-e61b-44d9-88ed-594", "  4d1962f5e&scope=user. Then go"])
+    for at in [Spot { place: 0, col: 5 }, Spot { place: 1, col: 2 }, Spot { place: 1, col: 30 }, Spot { place: 2, col: 9 }] {
+        assert(uri(s, at.place, at.col) == "0:2-2:21 https://a.example/authorize?client=9d1c250a-e61b-44d9-88ed-5944d1962f5e&scope=user")
+    }
+    let .Some(l) = s.link_at(Spot { place: 1, col: 5 }) else { assert(false); return }
+    assert(l.left == 2 && l.right == 33)
+    assert(uri(s, 0, 0) == "" && uri(s, 2, 24) == "")
+    // After a hyphen, as some programs do, and with an end that could be a word.
+    s = showing(60, ["  Look here: https://a.example/some", "  /long/path?client=88ed-44d9-5944-", "  61abcdef&redirect=there&scope=in-", "  finite&more=aaaaaaaaaaaaaaaaaaaaa", "  bc and on"])
+    for y in 0..5 { assert(uri(s, y, 14 - y * 3) == "0:13-4:3 https://a.example/some/long/path?client=88ed-44d9-5944-61abcdef&redirect=there&scope=in-finite&more=aaaaaaaaaaaaaaaaaaaaabc") }
+    // In a box as wide as the terminal.
+    s = showing(34, ["\u{256d}${"\u{2500}".repeat(32)}\u{256e}", "\u{2502} https://a.example/some/long/pa \u{2502}", "\u{2502} th/to?x=1                      \u{2502}", "\u{2570}${"\u{2500}".repeat(32)}\u{256f}"])
+    for y in [1u64, 2] { assert(uri(s, y, 4) == "1:2-2:10 https://a.example/some/long/path/to?x=1") }
+    // In a paragraph narrower than the terminal.
+    s = showing(80, ["  Some words that end where all do", "  and then the address comes, here", "  https://a.example/some/long/path", "  /and/more.html, and on"])
+    for y in [2u64, 3] { assert(uri(s, y, 4) == "2:2-3:15 https://a.example/some/long/path/and/more.html") }
+}
+
+test "an address stays as it is when what follows may be something else" {
+    let whole = "0:2-0:31 https://a.example/some/long/pa"
+    for next in ["  and some words", "  Done", "  well-known", "  3 files changed", "  2. second", "  - src/a.js", "  (see/this)", "  www.b.example/x", "  ftp://b.example/x"
+        "  user@host:~$", "  git@b.example:x/y.git", "  user@host:~/src$ ls", "  ==============================", "  \u{8acb}\u{770b}/a", "  https://b.example/x", "    src/a.js", "src/a.js", "", "  src/a.js and more words than fit"] {
+        let s = showing(34, ["  https://a.example/some/long/pa", next.clone()])
+        assert(uri(s, 0, 5) == whole)
+        assert(!uri(s, 1, 3).starts_with("0:"))
+    }
+    assert(uri(showing(34, ["  https://a.example/some/long/pa", "  th/to?x=1"]), 0, 5) == "0:2-1:10 https://a.example/some/long/path/to?x=1")
+    // It ends before the edge, and nothing says that the lines end there.
+    assert(uri(showing(60, ["  https://a.example/some/long/pa", "  src/a.js"]), 0, 5) == whole)
+    // It would have had room in a line of its own.
+    assert(uri(showing(34, ["  Look here: https://a.example/x", "  src/a.js"]), 0, 15) == "0:13-0:31 https://a.example/x")
+    // The end of a sentence, a box as wide as its longest line, and a table.
+    assert(uri(showing(34, ["  https://a.example/some/long/p.", "  src/a.js"]), 0, 5) == "0:2-0:30 https://a.example/some/long/p")
+    assert(uri(showing(60, ["\u{2502} https://a.example/some/long/pa \u{2502}", "\u{2502} src/a.js                       \u{2502}"]), 0, 5) == whole)
+    assert(uri(showing(40, ["\u{2502} https://a.example/some/long/pa \u{2502} 1 \u{2502}", "\u{2502} src/a.js                       \u{2502} 2 \u{2502}"]), 0, 5) == whole)
+    // What a program marked is no part of it.
+    assert(uri(showing(34, ["  https://a.example/some/long/pa", "  \x1b]8;;https://b.example/\x1b\\src/a.js\x1b]8;;\x1b\\"]), 0, 5) == whole)
+}
+
+test "an address goes on over so many rows only" {
+    let s = Term.new(40, 200, 100)
+    s.write("https://a.example/${"x".repeat(18)}\r\n")
+    for _ in 0..150 { s.write("${"y".repeat(36)}\r\n") }
+    let .Some(l) = s.link_at(Spot { place: 0, col: 3 }) else { assert(false); return }
+    assert(l.to.place == 49)
+}
+
+test "a program is told of Sixel and the clipboard only where they are allowed" {
+    let s = Term.new(80, 24, 100)
+    s.write("\x1b[c")
+    s.copies = true
+    s.write("\x1b[0c")
+    s.allow_pictures(false)
+    s.write("\x1b[c")
+    assert(std.text.from_utf8_lossy(s.said.view_of()) == "\x1b[?62;4;22c\x1b[?62;4;22;52c\x1b[?62;22;52c")
+}
+
+test "screen's titles are titles, wherever they are cut" {
+    // Also right after other strings that they end, and not where the letter means something else.
+    let all = "a\x1bkt\u{ef}tle \u{8a9e}\x1b\\b\x1bk\x1b\\k\x1b]2;own k\x1bkover\x1b\\\x1b_x k\x1bkapc\x1b\\\x1bPq k\x1bkdcs\x07\x1b(Bk\x1b[1mk"
+    let b: [u8] = all
+    for cut in 0..b.len() {
+        let s = Term.new(80, 24, 100)
+        s.write(b[0..cut])
+        s.write(b[cut..])
+        let line = std.bytes.Bytes.new()
+        s.push_line(0, mut line)
+        assert(std.text.from_utf8_lossy(line.view_of()) == "abkkk")
+        let h = heard(mut s)
+        assert(h.len() == 6 && h[0] == "2 t\u{ef}tle \u{8a9e}" && h[1] == "2 " && h[2] == "2 own k" && h[3] == "2 over" && h[4] == "2 apc" && h[5] == "2 dcs")
+    }
+    let s = Term.new(80, 24, 100)
+    s.write("\x1bk")
+    for _ in 0..3000 { s.write("k".repeat(1000)) }
+    s.write("\x1b\\after")
+    assert(heard(mut s).len() == 0)
+    let line = std.bytes.Bytes.new()
+    s.push_line(0, mut line)
+    assert(std.text.from_utf8_lossy(line.view_of()) == "after")
 }

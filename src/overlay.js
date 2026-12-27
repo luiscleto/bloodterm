@@ -27,8 +27,8 @@ export function overlay(t) {
     ].map((n) => `${n}px`).join(' '))
   }
   // Lays up to three boxes over the cells from one to another: the rest of the first row, whole
-  // rows, and the start of the last; or one rectangle.
-  const boxes = (els, ends, cols, block = false) => {
+  // rows, and the start of the last; or one rectangle. Whole rows go from column `first` up to `cols`.
+  const boxes = (els, ends, cols, block = false, first = 0) => {
     const box = (top, left, bottom, right) => ({ top, left, bottom, right })
     let list = []
     if (ends) {
@@ -37,8 +37,8 @@ export function overlay(t) {
       else if (a.place === b.place) list = [box(a.place, a.col, b.place, b.col + 1)]
       else list = [
         box(a.place, a.col, a.place, cols),
-        box(a.place + 1, 0, b.place - 1, cols),
-        box(b.place, 0, b.place, b.col + 1),
+        box(a.place + 1, first, b.place - 1, cols),
+        box(b.place, first, b.place, b.col + 1),
       ].filter((r) => r.bottom >= r.top)
     }
     const round = corners(list), { w, h } = layout.cell

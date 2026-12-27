@@ -3,7 +3,7 @@
 //
 // Lists and texts are decoded or copied, except where a comment says that a result is valid only
 // until the next call: that one is a view into the module's memory, which the next call overwrites.
-const INTERFACE = 1
+const INTERFACE = 2
 
 // What `state()` returns, in the order of Term.state in term/term.blood.
 const STATE = [
@@ -120,6 +120,7 @@ export async function openCore({ cols, rows, history, wasm }) {
     evenGroups: (groups) => e.bt_even(h, groups),
     joins: (on) => e.bt_joins(h, on ? 1 : 0),
     allowPictures: (on) => e.bt_allow_pictures(h, on ? 1 : 0),
+    allowCopies: (on) => e.bt_allow_copies(h, on ? 1 : 0),
 
     // One object, filled again by each call.
     state: readState,
@@ -238,7 +239,7 @@ export async function openCore({ cols, rows, history, wasm }) {
       const b = take((at, n) => e.bt_link(h, place, col, at, n))
       if (!b.length) return null
       const v = view(b), n = (i) => v.getUint32(i * 4, true)
-      return { from: { place: full(n(0)), col: n(1) }, to: { place: full(n(2)), col: n(3) }, uri: decoder.decode(b.subarray(16)) }
+      return { from: { place: full(n(0)), col: n(1) }, to: { place: full(n(2)), col: n(3) }, left: n(4), right: n(5), uri: decoder.decode(b.subarray(24)) }
     },
     // The whole line around a row, over all the rows it wraps to: its text, and the cell of each character.
     lineAround(place) {

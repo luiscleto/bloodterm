@@ -1,11 +1,14 @@
 /// Links: those a program marked (OSC 8), and addresses written out as text.
 namespace bloodterm
 
-pub struct Link { from: Spot, to: Spot, uri: str }
+/// From one cell to another. The rows between begin at column `left` and end before `right`.
+pub struct Link { from: Spot, to: Spot, left: u64, right: u64, uri: str }
 
 /// How far a link is followed from the cell pointed at. Programs can make endless ones.
 priv const BACK: u64 = 4096
 priv const FORTH: u64 = 8192
+/// Over how many rows, if it was the program that broke them.
+priv const MOST_ROWS: u64 = 50
 
 priv fn Term.marked(s: Term, p: vt.AbsPoint) -> Option<vt.Hyperlink> {
     if !s.cell(p.abs_row, p.col).has_hyperlink() { return .None }
@@ -40,16 +43,21 @@ pub fn Term.link_at(s: Term, p: Spot) -> Option<Link> {
     if s.marked(at) is .Some(link) {
         for _ in 0..BACK { if s.before(a) is .Some(q) && s.same_link(a, q) { a = q } else { break } }
         for _ in 0..FORTH { if s.after(b) is .Some(q) && s.same_link(b, q) { b = q } else { break } }
-        return .Some(Link { from: Spot { place: a.abs_row + gone, col: a.col }, to: Spot { place: b.abs_row + gone, col: b.col }, uri: link.uri })
+        return .Some(Link { from: Spot { place: a.abs_row + gone, col: a.col }, to: Spot { place: b.abs_row + gone, col: b.col }, left: 0, right: s.t.cols(), uri: link.uri })
     }
     if !s.in_uri(at) { return .None }
-    for _ in 0..BACK { if s.uri_before(a) is .Some(q) && s.in_uri(q) { a = q } else { break } }
+    let first = at.abs_row
+    for _ in 0..BACK {
+        let .Some(q) = s.uri_before(a) else { break }
+        if s.too_far(q.abs_row, a.abs_row, first - q.abs_row) { break }
+        a = q
+    }
     // The text from there on, with the cell of every byte.
     let text = std.bytes.Bytes.new()
     let cells = Vec.new<vt.AbsPoint>()
     let now: Option<vt.AbsPoint> = .Some(a)
     let sc = s.screen()
-    while now is .Some(q) && s.in_uri(q) && cells.len() < FORTH {
+    while now is .Some(q) && cells.len() < FORTH {
         let c = s.cell(q.abs_row, q.col)
         if c.width_bits() != vt.WIDE_TAIL {
             let page = page_of(sc, row_at(sc, q.abs_row))
@@ -57,6 +65,7 @@ pub fn Term.link_at(s: Term, p: Spot) -> Option<Link> {
             while cells.len() < text.len() { cells.push(q) }
         }
         now = s.uri_after(q)
+        if now is .Some(r) && s.too_far(q.abs_row, r.abs_row, r.abs_row - a.abs_row) { now = .None }
     }
     let t = text.view_of()
     let from: u64 = 0
@@ -65,39 +74,64 @@ pub fn Term.link_at(s: Term, p: Spot) -> Option<Link> {
         let end = uri_end(t, from)
         if !earlier(at, cells[from]) && !earlier(cells[end - 1], at) {
             let last = cells[end - 1]
-            return .Some(Link { from: Spot { place: cells[from].abs_row + gone, col: cells[from].col }, to: Spot { place: last.abs_row + gone, col: last.col }, uri: std.text.from_utf8_lossy(t[from..end]) })
+            let left: u64 = 0
+            let right: u64 = 0
+            for i in from + 1..end {
+                let row = cells[i - 1].abs_row
+                if cells[i].abs_row == row || s.screen().row_meta(row).is_wrapped() { continue }
+                left = cells[i].col
+                right = std.num.max(right, cells[i - 1].col + 1)
+            }
+            if right == 0 { right = s.t.cols() }
+            return .Some(Link { from: Spot { place: cells[from].abs_row + gone, col: cells[from].col }, to: Spot { place: last.abs_row + gone, col: last.col }, left, right, uri: std.text.from_utf8_lossy(t[from..end]) })
         }
         from = end
     }
     .None
 }
 
+/// Whether a step from one row to the next is one too many that a program made, not the terminal.
+priv fn Term.too_far(s: Term, from: u64, to: u64, rows: u64) -> bool { from != to && rows >= MOST_ROWS && !s.screen().row_meta(from).is_wrapped() }
+
 /// The cells beside this one in an address. Programs that break their lines themselves cut long
-/// addresses at the last column, so there it goes on in the next row, as in kitty.
+/// addresses at the last column, so there it goes on in the next row, as in kitty. Others break them
+/// at the edge of a block: see `broken`.
 priv fn Term.uri_after(s: Term, p: vt.AbsPoint) -> Option<vt.AbsPoint> {
-    if s.after(p) is .Some(q) { return .Some(q) }
-    if p.col + 1 == s.t.cols() && s.goes_on(p.abs_row + 1) { .Some(vt.AbsPoint.new(p.abs_row + 1, 0)) } else { .None }
+    if s.after(p) is .Some(q) && s.in_uri(q) { return .Some(q) }
+    let next = vt.AbsPoint.new(p.abs_row + 1, 0)
+    if p.col + 1 == s.t.cols() && s.goes_on(next.abs_row) && s.in_uri(next) { return .Some(next) }
+    if s.broken(p.abs_row) is .Some(b) && b.end == p.col { .Some(vt.AbsPoint.new(p.abs_row + 1, b.start)) } else { .None }
 }
 
 priv fn Term.uri_before(s: Term, p: vt.AbsPoint) -> Option<vt.AbsPoint> {
-    if s.before(p) is .Some(q) { return .Some(q) }
-    if p.col == 0 && p.abs_row > 0 && s.goes_on(p.abs_row) { .Some(vt.AbsPoint.new(p.abs_row - 1, s.t.cols() - 1)) } else { .None }
+    if s.before(p) is .Some(q) && s.in_uri(q) { return .Some(q) }
+    if p.abs_row == 0 { return .None }
+    let last = vt.AbsPoint.new(p.abs_row - 1, s.t.cols() - 1)
+    if p.col == 0 && s.goes_on(p.abs_row) && s.in_uri(last) { return .Some(last) }
+    if s.broken(p.abs_row - 1) is .Some(b) && b.start == p.col { .Some(vt.AbsPoint.new(p.abs_row - 1, b.end)) } else { .None }
 }
 
-/// Whether a row can go on with the address above it: it does not begin with one of its own.
+/// Whether a row can go on with the address above it: it does not begin with one of its own, a bracket
+/// or the sign of a list.
 priv fn Term.goes_on(s: Term, row: u64) -> bool {
     if row >= s.t.total_rows() { return false }
     let head = std.bytes.Bytes.new()
     let page = page_of(s.screen(), row_at(s.screen(), row))
     for col in 0..std.num.min(s.t.cols(), 9) { push_cell_text(page, s.cell(row, col), mut head) }
-    !starts(head.view_of(), 0)
+    !starts(head.view_of(), 0) && !opens(head.view_of())
+}
+
+/// Whether a text begins with something new.
+fn opens(t: [u8]) -> bool {
+    if t.len() == 0 { return false }
+    t[0] == '[' || t[0] == '(' || t.starts_with("![") || ((t[0] == '-' || t[0] == '*' || t[0] == '+') && (t.len() == 1 || t[1] == ' '))
 }
 
 priv fn earlier(a: vt.AbsPoint, b: vt.AbsPoint) -> bool { a.abs_row < b.abs_row || (a.abs_row == b.abs_row && a.col < b.col) }
 
-priv fn letter(b: u8) -> bool { (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') }
+fn letter(b: u8) -> bool { (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') }
 
-priv fn starts(t: [u8], at: u64) -> bool {
+fn starts(t: [u8], at: u64) -> bool {
     for head in ["https://", "http://", "mailto:"] {
         let h: [u8] = head
         // Something has to follow it.
@@ -111,7 +145,7 @@ priv fn starts(t: [u8], at: u64) -> bool {
 
 /// Without the punctuation of the sentence around it. A closing bracket belongs to the address if it
 /// was opened inside.
-priv fn uri_end(t: [u8], from: u64) -> u64 {
+fn uri_end(t: [u8], from: u64) -> u64 {
     let end = t.len()
     while end > from + 1 {
         let b = t[end - 1]
@@ -128,12 +162,18 @@ priv fn uri_end(t: [u8], from: u64) -> u64 {
     end
 }
 
-/// Whether an address can hold this cell's character.
-priv fn Term.in_uri(s: Term, p: vt.AbsPoint) -> bool {
-    let c = s.cell(p.abs_row, p.col)
-    if c.width_bits() == vt.WIDE_TAIL || c.tag_bits() == vt.TAG_GRAPHEME { return true }
-    if c.tag_bits() != vt.TAG_CODEPOINT { return false }
-    let n = c.codepoint()
+/// A cell's character, a space for an empty one. Several in one cell, and the second half of a wide
+/// one, are only something that is no ASCII.
+fn Term.char_at(s: Term, row: u64, col: u64) -> u32 {
+    let c = s.cell(row, col)
+    if c.width_bits() == vt.WIDE_TAIL || c.tag_bits() == vt.TAG_GRAPHEME { return 0xfffd }
+    if c.tag_bits() != vt.TAG_CODEPOINT || c.codepoint() == 0 { ' ' } else { c.codepoint() }
+}
+
+priv fn Term.in_uri(s: Term, p: vt.AbsPoint) -> bool { holds(s.char_at(p.abs_row, p.col)) }
+
+/// Whether an address can hold this character.
+fn holds(n: u32) -> bool {
     if n <= ' ' || (n >= 0x2500 && n < 0x25a0) || n == 0x3000 { return false }
     !(n == '"' || n == '<' || n == '>' || n == '`' || n == '{' || n == '}' || n == '|' || n == '\\' || n == '^')
 }

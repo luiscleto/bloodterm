@@ -64,13 +64,14 @@ export default async ({ open, ok, draw }) => {
   const none = await run(canvases); await run(`t.write('${dot}${sixel}')`)
   await is('programs show pictures', canvases, none + 2)
   await is('and are told that they can', `t.write('${asks}'); return t.heard('Data').at(-1).startsWith('\\x1b_Gi=7;OK')`, true)
+  await is('also of Sixel, and of the clipboard where it is theirs', `const says = () => { t.write('\\x1b[c'); return t.heard('Data').at(-1) }, a = says(); t.setOptions({ programCopies: true }); const b = says(); t.setOptions({ programCopies: false }); return [a, b]`, ['\x1b[?62;4;22c', '\x1b[?62;4;22;52c'])
   await is('one that claims to be huge never reaches the browser', `const real = createImageBitmap; let asked = 0; window.createImageBitmap = (...a) => { asked++; return real(...a) }
     const png = (side) => { const b = new Uint8Array(33); b.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]); new DataView(b.buffer).setUint32(16, side); new DataView(b.buffer).setUint32(20, side); b[24] = 8; b[25] = 6; return btoa(String.fromCharCode(...b)) }
     const show = async (side) => { asked = 0; t.write('\\x1b_Ga=T,i=9,f=100;' + png(side) + '\\x1b\\\\'); await t.debug.drawNow(); await t.debug.drawNow(); return [asked, t.heard('Data').at(-1).slice(1, 11)] }
     const said = [await show(5000), await show(16)]; window.createImageBitmap = real; return said`, [[0, '_Gi=9;ENOS'], [1, '_Gi=9;OK\x1b\\']])
   await run('t.setOptions({ pictures: false })'); await is('turned off, those there go', canvases, none)
   await run(`t.write('${dot}${sixel}')`); await is('and none come', canvases, none)
-  await is('nor does an answer', `t.write('${asks}'); return t.heard('Data').at(-1).slice(0, 3)`, '\x1b[?')
+  await is('nor does an answer', `t.write('${asks}'); return t.heard('Data').at(-1)`, '\x1b[?62;22c')
   await run(`t.setOptions({ pictures: true }); t.write('${dot}')`); await is('until they are allowed again', canvases, none + 1)
   await run(`t.write('\\x1bc')`)
 
