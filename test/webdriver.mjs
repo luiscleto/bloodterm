@@ -15,7 +15,7 @@ const HELD = [[CTRL, '\ue009'], [SHIFT, '\ue008'], [ALT, '\ue00a']], BUTTONS = {
 // own, WebKit's driver loses the Shift key and the mouse.
 const BROWSERS = {
   webkit: { lacks: ['clicks', 'focus', 'pinch', 'media', 'menu', 'touch'], driver: 'WebKitWebDriver', args: (port) => [`--port=${port}`], wants: (dir) => ({ 'webkitgtk:browserOptions': { binary: '/usr/lib/webkit2gtk-4.1/MiniBrowser', args: ['--automation', `--user-script-at-start=${join(dir, 'hear.js')}`] } }) },
-  firefox: { lacks: ['media', 'touch'], driver: 'geckodriver', args: (port, other) => ['--port', port, '--websocket-port', other], wants: (dir, gpu) => ({ webSocketUrl: true, 'moz:firefoxOptions': { prefs: { 'browser.shell.checkDefaultBrowser': false, 'dom.webgpu.enabled': gpu } } }) },
+  firefox: { lacks: ['media', 'touch'], driver: 'geckodriver', args: (port, other, dir) => ['--port', port, '--websocket-port', other, '--profile-root', dir], wants: (dir, gpu) => ({ webSocketUrl: true, 'moz:firefoxOptions': { prefs: { 'browser.shell.checkDefaultBrowser': false, 'dom.webgpu.enabled': gpu } } }) },
 }
 // What goes wrong on the page. Firefox reports it itself.
 const HEAR = `window.heard = []; addEventListener('error', (e) => heard.push('THROWN ' + (e.error?.stack || e.message))); addEventListener('unhandledrejection', (e) => heard.push('THROWN ' + (e.reason?.stack || e.reason)));
@@ -65,7 +65,7 @@ export async function launch({ kind = 'webkit', gpu = false } = {}) {
       let display
       for (let i = 0; !(display = readdirSync(run).find((f) => /^wayland-\d+$/.test(f))); i++) { if (i > 100) throw Error(`no display: ${log}`); await sleep(50) }
       const port = await freePort()
-      start(driver, args(port, await freePort()).map(String), { ...env, WAYLAND_DISPLAY: display, GDK_BACKEND: 'wayland', MOZ_ENABLE_WAYLAND: '1' })
+      start(driver, args(port, await freePort(), dir).map(String), { ...env, WAYLAND_DISPLAY: display, GDK_BACKEND: 'wayland', MOZ_ENABLE_WAYLAND: '1' })
       const ask = async (method, path, body) => {
         const r = await fetch(`http://127.0.0.1:${port}${path}`, { method, ...(body && { headers: { 'Content-Type': 'application/json' }, body: new TextEncoder().encode(JSON.stringify(body)) }) }), { value } = await r.json()
         if (!r.ok) throw Error(`${value.error}: ${value.message}`)
