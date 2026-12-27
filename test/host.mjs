@@ -54,6 +54,8 @@ export default async ({ open, ok, draw }) => {
   await is('read only sends nothing', `return t.heard('Data').length`, 7)
   await run(`t.setOptions({ readOnly: false, onKey: (e) => e.key !== 'Escape' })`); await key('Escape')
   await is('the host can keep a key', `return t.heard('Data').length`, 7)
+  await run(`t.setOptions({ onKey: () => false })`); for (const k of ['q', 'Enter', 'Backspace']) await key(k)
+  await is('also one that types text', `t.setOptions({ onKey: undefined }); return t.heard('Data').length`, 7)
 
   // Programs
   await run(`window.copied = []; navigator.clipboard.writeText = async (x) => { copied.push(x) }`)
@@ -76,6 +78,27 @@ export default async ({ open, ok, draw }) => {
     const png = (side) => { const b = new Uint8Array(33); b.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]); new DataView(b.buffer).setUint32(16, side); new DataView(b.buffer).setUint32(20, side); b[24] = 8; b[25] = 6; return btoa(String.fromCharCode(...b)) }
     const show = async (side) => { asked = 0; t.write('\\x1b_Ga=T,i=9,f=100;' + png(side) + '\\x1b\\\\'); await t.debug.drawNow(); await t.debug.drawNow(); return [asked, t.heard('Data').at(-1).slice(1, 11)] }
     const said = [await show(5000), await show(16)]; window.createImageBitmap = real; return said`, [[0, '_Gi=9;ENOS'], [1, '_Gi=9;OK\x1b\\']])
+  // Files, as iTerm2 takes them: the left half is red, the right one blue. Each is told by its size on the page and two of its dots.
+  await run(`t.write('\\x1bc'); window.base64 = (b) => { let s = ''; for (const c of b) s += String.fromCharCode(c); return btoa(s) }
+    window.file = async (type) => { const c = new OffscreenCanvas(60, 40), g = c.getContext('2d'); g.fillStyle = '#f00'; g.fillRect(0, 0, 30, 40); g.fillStyle = '#00f'; g.fillRect(30, 0, 30, 40); return new Uint8Array(await (await c.convertToBlob({ type: 'image/' + type, quality: 1 })).arrayBuffer()) }
+    window.drawn = async (b, how = '') => {
+      t.write('\\x1b[2J\\x1b[H\\x1b]1337;File=inline=1' + how + ':' + (typeof b === 'string' ? b : base64(b)) + '\\x07'); await t.debug.drawNow()
+      const near = (c, x, y) => { const d = c.getContext('2d').getImageData(x * (c.width - 1), y * (c.height - 1), 1, 1).data; return d[3] < 200 ? '-' : d[0] > 200 && d[2] < 60 ? 'red' : d[2] > 200 && d[0] < 60 ? 'blue' : [...d].join() }
+      for (let i = 0; i < 100; i++) { const c = document.querySelector('#a .bt-pictures canvas'); if (c && near(c, 0, 0) !== '-') { const r = c.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), near(c, 0, 0), near(c, 1, 0), near(c, 0, 1)].join(' ') } await new Promise((r) => setTimeout(r, 20)) }
+      return 'nothing'
+    }`)
+  // Safari makes no WebP.
+  for (const type of ['png', 'jpeg', 'webp']) await is(`a file is shown: ${type}`, `return drawn(await file('${type}'))`, '60 40 red blue red')
+  await is('a GIF too', `return drawn('R0lGODlhHgAUAPAAAP8AAAAAACH5BAAAAAAALAAAAAAeABQAAAIXhI+py+0Po5y02ouz3rz7D4biSJZmUgAAOw==')`, '30 20 red red red')
+  await is('a photo that lies on its side stands up', `const b = await file('jpeg'), exif = [255, 225, 0, 34, 69, 120, 105, 102, 0, 0, 77, 77, 0, 42, 0, 0, 0, 8, 0, 1, 1, 18, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0]; return drawn(new Uint8Array([...b.slice(0, 2), ...exif, ...b.slice(2)]))`, '40 60 red red blue')
+  await is('stretched if asked', `const h = parseFloat(getComputedStyle(t.element).getPropertyValue('--bt-h')) * 5, s = await drawn(await file('png'), ';width=5;height=5;preserveAspectRatio=0'), n = s.split(' '); return [n[1] === String(Math.round(h)), Number(n[0]) < h, ...n.slice(2)]`, [true, true, 'red', 'blue', 'red'])
+  await is('few are decoded at once, and all in the end', `const real = createImageBitmap, b = base64(await file('png')); let now = 0, most = 0
+    window.createImageBitmap = async (...a) => { most = Math.max(most, ++now); await new Promise((r) => setTimeout(r, 30)); now--; return real(...a) }
+    t.write('\\x1b[2J\\x1b[H' + ('\\x1b]1337;File=inline=1;width=2;doNotMoveCursor=1:' + b + '\\x07\\x1b[3C').repeat(12)); await t.debug.drawNow()
+    const full = () => [...document.querySelectorAll('#a .bt-pictures canvas')].filter((c) => c.getContext('2d').getImageData(0, 0, 1, 1).data[0] > 200).length
+    for (let i = 0; i < 100 && full() < 12; i++) await new Promise((r) => setTimeout(r, 20))
+    window.createImageBitmap = real; return [full(), most]`, [12, 4])
+  await run(`t.write('\\x1bc${dot}${sixel}')`)
   await run('t.setOptions({ pictures: false })'); await is('turned off, those there go', canvases, none)
   await run(`t.write('${dot}${sixel}')`); await is('and none come', canvases, none)
   await is('nor does an answer', `t.write('${asks}'); return t.heard('Data').at(-1)`, '\x1b[?62;22c')
@@ -126,6 +149,7 @@ export default async ({ open, ok, draw }) => {
     ok(`${what} meanwhile gives no wrong places`, count === 1 && shown === 'line 59000 ', [count, shown])
   }
   await is('what output brings meanwhile is found too', `l.write('\\r\\n'); l.find('later on'); const goes = last().searching ?? l.findNext(0).searching; l.write('later on\\r\\n'.repeat(5)); for (let i = 0; i < 1000 && last().count < 5; i++) await new Promise((r) => setTimeout(r, 5)); return [goes, last().count]`, [true, 5])
+  await is('nothing is found in what was cleared meanwhile', `l.toLatest(); l.find('line 5900'); const goes = l.findNext(0).searching; l.clear(); for (let i = 0; i < 1000 && (last().count || last().searching); i++) await new Promise((r) => setTimeout(r, 5)); return [goes, last()]`, [true, { count: 0, index: -1 }])
   const longest = await run(`l.write('\\x1bc\\x1b[3J' + ' '.repeat(200000) + 'x'); while (l.waiting) await new Promise((r) => setTimeout(r, 5)); let most = 0; for (const s of ['\\\\s+$', '.*error.*', '.* .*b', '( +)+$']) { const a = performance.now(); l.find(s, { pattern: true }); most = Math.max(most, performance.now() - a); await ended() } l.close(); return most`)
   ok('a pattern on one endless line does not hold the page', longest < 400, longest)
 
@@ -146,6 +170,14 @@ export default async ({ open, ok, draw }) => {
     await is('and tells', `return t.heard('Painter')`, [other])
     ok('changing the painter keeps the place', await run('return t.painter') === other && await top() === at - 3 && await run(`return document.querySelectorAll('#a .bt-canvas').length + document.querySelectorAll('#a .bt-rows').length`) === 1, await top())
   }
+
+  // Rows by their number
+  await is('output says when it is done, after write has returned', `const log = []; t.write('x', () => log.push('done')); t.write('', () => log.push('nothing')); log.push('returned'); await null; await null; return log`, ['returned', 'done', 'nothing'])
+  await is('rows are read, selected and scrolled to by number', `t.resize(20, 5); t.write('\\x1bc\\x1b[3J' + 'ab 日'.repeat(5) + '\\r\\n' + Array.from({ length: 20 }, (_, i) => 'row ' + i).join('\\r\\n')); const { state } = t, all = [state.rows, state.top, state.cursor, state.fullScreen, state.selected, t.row(1), t.row(99)]
+    t.select({ row: 3, col: 4 }, { row: 4, col: 2 }); t.toRow(2); all.push(t.selection(), t.state.selected, t.state.top); await t.debug.drawNow(); return [...all, t.heard('Scroll').at(-1)]`,
+    [22, 17, { row: 21, col: 6 }, false, null, { text: 'ab 日', columns: [0, 1, 2, 3, 5], wrapped: true }, null, '1\nrow', { from: { row: 3, col: 4 }, to: { row: 4, col: 2 } }, 2, 2])
+  await is('clearing leaves the cursor’s row, and follows', `t.write('\\x1b[2D'); t.clear(); await t.debug.drawNow(); const s = t.state; t.write('!'); return [t.text().trim(), s.rows, s.top, s.cursor, t.following]`, ['row !9', 5, 0, { row: 0, col: 4 }, true])
+  await is('and numbers start anew', `t.write('\\r\\n'.repeat(40)); t.toRow(1); await t.debug.drawNow(); const all = [t.state.top, t.heard('Scroll').at(-1)]; t.toLatest(); return all`, [1, 1])
 
   // Screen readers
   await run(`t.write('\\x1bc'); await new Promise((r) => setTimeout(r, 700)); for (let i = 0; i < 9; i++) t.write('\\r\\n' + String.fromCharCode(97 + i).repeat(t.size.cols - 1))`); await b.soon(`document.querySelector('.bt-said').textContent.includes('iiii')`)

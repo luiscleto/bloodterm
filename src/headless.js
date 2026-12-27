@@ -2,11 +2,12 @@
 // same core as the page. headless.d.ts describes it.
 import { readFile } from 'node:fs/promises'
 import { modules, openCore } from './core.js'
+import { themeOf } from './theme.js'
 
 const NOT_SAVED = 'restore takes what save() gave, all of it and nothing else'
 const encoder = new TextEncoder()
 
-export async function openHeadless({ cols = 80, rows = 24, history = 10000, tmux = false, onData, wasm = new URL('./bloodterm.wasm', import.meta.url) } = {}) {
+export async function openHeadless({ cols = 80, rows = 24, history = 10000, tmux = false, cell, theme, onData, wasm = new URL('./bloodterm.wasm', import.meta.url) } = {}) {
   const key = String(wasm)
   // `fetch` doesn't read files everywhere.
   if (!modules.has(key)) modules.set(key, readFile(wasm).then((b) => WebAssembly.compile(b)).catch((e) => { modules.delete(key); throw e }))
@@ -19,7 +20,17 @@ export async function openHeadless({ cols = 80, rows = 24, history = 10000, tmux
     if (eventBytes) core.events()
     if (saidBytes) { const said = core.said(); onData?.(said) }
   }
+  // For another page these can change; what a page has them for, programs ask about here.
+  const setOptions = (more) => {
+    for (const k of Object.keys(more)) if (k !== 'cell' && k !== 'theme') throw new TypeError(`only cell and theme can change, not ${k}`)
+    if (closed) return
+    if ('theme' in more) { const { ink, base, cursor, ansi } = themeOf(more.theme); core.theme([ink, base, cursor, ...ansi]) }
+    if ('cell' in more) { const { width = 0, height = 0 } = more.cell ?? {}; core.cellSize(Math.round(width), Math.round(height)) }
+    flush()
+  }
+  setOptions({ cell, theme })
   return {
+    setOptions,
     write(b) {
       if (closed) return
       const bytes = typeof b === 'string' ? encoder.encode(b) : b

@@ -39,7 +39,7 @@ pub fn Term.save(mut s: Term, lines: u64) -> std.bytes.Bytes {
     s.push_names(mut o)
     if s.screen().active_link is .Some(l) { o.push_str("\x1b]8;${if l.id.len() > 0 { "id=" } else { "" }}${l.id};${l.uri}\x1b\\") }
     push_modes(m, mut o)
-    if s.tmux.on { s.tmux.push_unfinished(mut o) } else { o.push_bytes(s.cut.view_of()) }
+    if s.tmux.on { s.tmux.push_unfinished(mut o) } else { s.push_cut(mut o) }
     let all = std.bytes.Bytes.new()
     all.push_str("$HEAD${s.t.cols()};${s.t.rows()};${o.len()};${bit(own)}\x1b\\")
     all.push_bytes(o.view_of())
@@ -170,6 +170,8 @@ pub fn Term.restore(mut s: Term, b: [u8]) -> bool {
     if s.tmux.on { s.tell_printed(); s.tell_tmux(TMUX_END, "", "") }
     s.tmux = Tmux.new()
     s.cut.clear()
+    s.files = Files.new()
+    s.wrapped = Wrapped.new()
     s.forget_found()
     s.t.reset()
     s.use_own_cursor()

@@ -20,6 +20,9 @@ pub const CELL_NUMBERS: u64 = 5
 @derive(Copy, Eq)
 pub struct Look { fg: u32, bg: u32, lines: u32, line: u32 }
 
+/// Whether nothing of a blank with this look can be seen.
+priv fn Look.is_bare(l: Look) -> bool { l.bg & CLEAR != 0 && l.lines & ANY_LINE == 0 }
+
 /// The cell at row `y`, counted from the oldest kept. Outside the screen it is empty.
 pub fn Term.cell(s: Term, y: u64, x: u64) -> vt.Cell {
     let sc = s.screen()
@@ -246,6 +249,10 @@ pub fn Term.push_runs(s: Term, place: u64, mut o: std.bytes.Bytes) {
         let plain = empty || (c.tag_bits() == vt.TAG_CODEPOINT && !wide && is_plain(c.codepoint(), s.even))
         let end = if empty || (plain && !how.signs) { x } else { whole_end(p, at, x, sc.cols, how, mut apart) }
         if plain && end > x + 1 { plain = false; last.lines |= SIGNS }
+        // Blanks nobody can see take the look of the text beside them, so that it is fewer runs.
+        if plain && last.is_bare() && now is .Some(n) && n.is_bare() {
+            if empty { last = n } else if blanks == x - from { now = .Some(last) }
+        }
         let joins = plain && now is .Some(n) && n == last
         if !joins {
             if now is .Some(n) { push_run(mut o, n, from, x, mut text, 0) }
@@ -278,7 +285,7 @@ pub fn Term.push_runs(s: Term, place: u64, mut o: std.bytes.Bytes) {
 priv fn push_run(mut o: std.bytes.Bytes, l: Look, from: u64, to: u64, mut text: std.bytes.Bytes, blanks: u64) {
     // Spaces at the row's end that nobody can see.
     let end = to
-    if l.bg & CLEAR != 0 && l.lines & ANY_LINE == 0 {
+    if l.is_bare() {
         end -= blanks
         text.truncate(text.len() - blanks)
     }
@@ -428,4 +435,36 @@ pub fn Term.push_line(s: Term, place: u64, mut o: std.bytes.Bytes) {
         if o.len() == n { o.push_byte(' ') } else if !(o.len() == n + 1 && o.byte(n) == ' ') { end = o.len() }
     }
     o.truncate(end)
+}
+
+/// Row `place` for a host, as far as something was written: whether it goes on from the row above, the
+/// column after its last cell, how many characters it has and the column of each, all as u32, then the text.
+pub fn Term.push_row(s: Term, place: u64, mut o: std.bytes.Bytes) {
+    let gone = s.dropped()
+    let sc = s.screen()
+    if place < gone || place - gone >= kept_rows(sc) { return }
+    let y = place - gone
+    let at = row_at(sc, y)
+    let p = page_of(sc, at)
+    let end = sc.cols
+    while end > 0 && is_unwritten(cell_in(p, at, end - 1)) { end -= 1 }
+    let text = std.bytes.Bytes.new()
+    let columns = std.bytes.Bytes.new()
+    for x in 0..end {
+        let c = cell_in(p, at, x)
+        if c.width_bits() == vt.WIDE_TAIL { continue }
+        let was = text.len()
+        push_cell_text(p, c, mut text)
+        if text.len() == was { text.push_byte(' ') }
+        for i in was..text.len() { if text.byte(i) & 0xc0 != 0x80 { push_u32(mut columns, x.to_u32()) } }
+    }
+    push_u32(mut o, bit(y > 0 && sc.row_meta(y - 1).is_wrapped()))
+    push_u32(mut o, end.to_u32())
+    push_u32(mut o, (columns.len() / 4).to_u32())
+    o.push_bytes(columns.view_of())
+    o.push_bytes(text.view_of())
+}
+
+priv fn is_unwritten(c: vt.Cell) -> bool {
+    c.width_bits() != vt.WIDE_TAIL && c.tag_bits() != vt.TAG_GRAPHEME && (c.tag_bits() != vt.TAG_CODEPOINT || c.codepoint() == 0)
 }

@@ -42,7 +42,7 @@ const DEFAULTS = {
   touchKeyboard: true, // a tap opens the phone's keyboard; false for programs that are only tapped
   linkClick: 'plain', // 'ctrl': only with Ctrl or Command
   schemes: ['http', 'https', 'mailto'], // what a program's own links may lead to. In plain text only these three are found
-  pictures: true, // programs may show pictures (Kitty, Sixel)
+  pictures: true, // programs may show pictures (Kitty, Sixel, iTerm2)
   programCopies: true, // programs may put text into the clipboard (OSC 52)
   readClipboard: undefined, // (which) => text, or a promise of it: lets programs read the clipboard
 
@@ -60,12 +60,14 @@ const DEFAULTS = {
   onFind: undefined, // ({ count, index })
   onSelection: undefined, // (selected): after the selection changed; false when nothing is selected
   onFollowing: undefined, // (following): whether the view stays at the newest output
+  onScroll: undefined, // (row): the first row in view, counted from the oldest kept, after another came there
   onFocus: undefined, // (focused)
   onPainter: undefined, // (name): after the painter changed, also by itself: when the graphics card is ready late, or lost
   onModifiers: undefined, // (bits): what `holdModifiers` holds now
   onKey: undefined, // (event): return false to keep a key from the terminal
   findLinks: undefined, // (line) => [{ from, to, uri }]: links of the host's own in a line of text
   onLink: undefined, // (uri, event): instead of opening it in a new tab
+  onLinkHover: undefined, // (uri): the link under the mouse, null when it left
   onTmux: undefined, // for tmux.js only, and not part of the interface: what tmux says in control mode
 }
 

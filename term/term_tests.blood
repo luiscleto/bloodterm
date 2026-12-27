@@ -31,8 +31,11 @@ test "a row is as few runs as its looks and wide characters allow" {
     let s = Term.new(20, 4, 100)
     s.write("plain \x1b[31mred\x1b[0m \u{65e5}\u{672c}x\r\n")
     let r = runs(s, 0)
-    assert(r == ["0+6 plain ", "6+3 red", "9+1  ", "10+2 \u{65e5}", "12+2 \u{672c}", "14+1 x"])
+    assert(r == ["0+6 plain ", "6+4 red ", "10+2 \u{65e5}", "12+2 \u{672c}", "14+1 x"])
     assert(runs(s, 1).len() == 0)
+    // Blanks belong to what is beside them, unless one can see them.
+    s.write("  \x1b[32mok\x1b[0m  \x1b[1mb\x1b[0m \x1b[4m \x1b[0m \x1b[41m \x1b[0m c")
+    assert(runs(s, 1) == ["0+6   ok  ", "6+2 b ", "8+1  ", "9+1  ", "10+1  ", "11+2  c"])
 }
 
 test "a background goes to the row's end, and spaces nobody sees don't" {
@@ -223,4 +226,44 @@ test "a paste ends lines with Enter and can't end itself" {
     let sent = typed(mut s)
     assert(sent.starts_with("a\rb\rc\x1b[200~a\rb"))
     assert(sent.split("\x1b[201~").len() == 2)
+}
+
+/// Row `place` as a host gets it: whether it goes on from the row above, its columns, and its text.
+priv fn host_row(s: Term, place: u64) -> str {
+    let b = std.bytes.Bytes.new()
+    s.push_row(place, mut b)
+    // Every number here fits into its first byte.
+    let count = b.byte(8).to_u64()
+    let out = "${b.byte(0)} ${b.byte(4)}:"
+    for i in 0..count { out.push(" ${b.byte(12 + i * 4)}") }
+    out.push(" ${std.text.from_utf8_lossy(b.view_of()[12 + count * 4..])}")
+    out
+}
+
+test "a host gets a row as far as it was written, with the column of each character" {
+    let s = Term.new(6, 4, 100)
+    s.write("a \u{65e5}e\u{301}  \r\n\r\nabcdefgh")
+    assert host_row(s, 0) == "0 6: 0 1 2 4 4 5 a \u{65e5}e\u{301} "
+    assert host_row(s, 1) == "1 1: 0  "
+    assert host_row(s, 2) == "0 0: "
+    assert host_row(s, 3) == "0 6: 0 1 2 3 4 5 abcdef"
+    assert host_row(s, 4) == "1 2: 0 1 gh"
+}
+
+test "clearing leaves the cursor's row, and places go on counting" {
+    let s = Term.new(10, 4, 100)
+    for i in 0..20 { s.write("row $i\r\n") }
+    s.write("\x1b[31m$ ls\x1b[2D\x1b[1")
+    s.pick_from(Spot { place: 3, col: 0 })
+    let place = s.cursor_place()
+    s.clear()
+    assert(s.cursor_place() == place && s.dropped() == place && s.t.total_rows() == 4)
+    assert(line(s, place) == "$ ls" && line(s, place + 1) == "" && s.picked() is .None)
+    // The sequence that was cut goes on, and so does the pen.
+    s.write("Cx\r\ny")
+    assert line(s, place) == "$ lx"
+    assert line(s, place + 1) == "y"
+    s.write("\x1b[?1049h\x1b[Hfull")
+    s.clear()
+    assert line(s, 0) == "full"
 }
