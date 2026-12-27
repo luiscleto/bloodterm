@@ -4,7 +4,7 @@ export default async ({ open, ok, draw }) => {
   const module = await import('../web/terminal.js').catch((e) => e)
   ok('it can be imported where there is no page', typeof module.openTerminal === 'function', module.message)
   const b = await open('/test/page.html', { width: 800, height: 600 }), { run, key, click } = b
-  b.expects = /404|wasm/
+  b.expects = /404|wasm|no search with patterns/
   const is = async (what, code, want) => { const got = await run(code); ok(what, JSON.stringify(got) === JSON.stringify(want), got) }
   const throws = (code) => run(`try { ${code}; return '' } catch (e) { return e.constructor.name }`)
   // A mouse over it while the font still loads.
@@ -98,7 +98,15 @@ export default async ({ open, ok, draw }) => {
   await is('a press and a release are told apart', `const d = t.heard('Data').slice(-2); t.write('\\x1b[<u'); return d`, ['\x1b[97u', '\x1b[97;1:3u'])
   await is('its output draws the same again', `t.write('\\x1bc\\x1b[3J\\x1b[31mred\\x1b[0m plain'); const again = t.output(); t.write('\\x1bc'); t.write(again); return [t.debug.rowText(0), again.includes('\\x1b['), t.text().trim(), /<\\w+/.test(t.html())]`, ['red plain', true, 'red plain', true])
   await is('capitals and whole words count if asked', `t.write('\\r\\nError ERR'); return [t.find('err').count, t.find('ERR', { matchCase: true }).count, t.find('ERR', { wholeWord: true }).count, t.find('zzz').count]`, [2, 1, 1, 0])
-  await is('a pattern finds over wrapped lines, by word, and an impossible one says so', `t.write('\\x1bc\\x1b[3J' + 'x'.repeat(t.size.cols - 3) + ' ab1234 AB56 日本9\\r\\n'); const f = (s, o) => t.find(s, { pattern: true, ...o }).count; return [f('ab\\\\d+'), f('ab\\\\d+', { matchCase: true }), f('\\\\d', { wholeWord: true }), f('日.9$'), f('q*'), t.find('(', { pattern: true })]`, [2, 1, 0, 1, 0, { count: 0, index: -1, wrong: true }])
+  // The module for patterns comes with the first of them, or later if it can't be had.
+  await run(`window.asked = () => performance.getEntriesByType('resource').filter((r) => /pattern\\.wasm/.test(r.name)).length
+    window.ends = async (t, s, o) => { const n = t.heard('Find').length, now = t.find(s, { pattern: true, ...o }); for (let i = 0; i < 1000 && (t.heard('Find').length === n || t.heard('Find').at(-1).searching); i++) await new Promise((r) => setTimeout(r, 5)); return [now, t.heard('Find').at(-1)] }`)
+  await is('only a pattern loads the module for patterns, and one that is missing is told', `const none = asked(), was = window.fetch; window.fetch = (url, ...more) => was(/pattern/.test(url) ? '/web/none.wasm' : url, ...more); t.write('\\r\\nerror 12'); const r = await ends(t, 'err.r'); window.fetch = was; return [none, ...r, t.find('error 12').count]`,
+    [0, { count: 0, index: -1, searching: true }, { count: 0, index: -1, wrong: true, why: 'failed' }, 1])
+  await is('the next one tries again', `return await ends(t, 'err.r 12')`, [{ count: 0, index: -1, searching: true }, { count: 1, index: 0 }])
+  await is('a pattern finds over wrapped lines, and by word', `t.write('\\x1bc\\x1b[3J' + 'x'.repeat(t.size.cols - 3) + ' ab1234 AB56 日本9 é\\r\\n'); while (t.waiting) await new Promise((r) => setTimeout(r, 5)); const f = (s, o) => t.find(s, { pattern: true, ...o }).count; return [f('ab\\\\d+'), f('ab\\\\d+', { matchCase: true }), f('\\\\d', { wholeWord: true }), f('日.9 é$'), f('É'), f('q*')]`, [2, 1, 0, 1, 1, 0])
+  await is('its boxes are where the text is', `t.find('本9', { pattern: true }); await t.debug.drawNow(); const e = document.querySelector('#a .bt-match.now'), h = e.getBoundingClientRect(); return [Math.round(h.width / t.cell.width), t.debug.rowText(Math.floor((h.top - t.debug.pane.getBoundingClientRect().top) / t.cell.height + 0.01)).includes('本9')]`, [3, true])
+  await is('one that is not finished or not supported says so', `return ['(', '(?<=a)b', '(a)\\\\1'].map((s) => t.find(s, { pattern: true }).why)`, ['incomplete', 'unsupported', 'unsupported'])
   await is('plain text is no pattern, and whole words may begin with a sign', `t.write('\\r\\nf(x) f(xy) a.c abc'); const f = (s, o) => t.find(s, o).count; return [f('(x'), f('a.c'), f('(x)', { wholeWord: true }), f('(x', { wholeWord: true }), f('[')]`, [2, 1, 1, 1, 0])
   await run('t.clearFind()')
   // A long history is searched in pieces. The nearest matches come first, and the last word is right.
@@ -117,7 +125,8 @@ export default async ({ open, ok, draw }) => {
     const shown = await run(marked), count = await run('return last().count')
     ok(`${what} meanwhile gives no wrong places`, count === 1 && shown === 'line 59000 ', [count, shown])
   }
-  const longest = await run(`l.write('\\x1bc\\x1b[3J' + ' '.repeat(200000) + 'x'); while (l.waiting) await new Promise((r) => setTimeout(r, 5)); let most = 0; for (const s of ['\\\\s+$', '.*error.*']) { const a = performance.now(); l.find(s, { pattern: true }); most = Math.max(most, performance.now() - a); await ended() } l.close(); return most`)
+  await is('what output brings meanwhile is found too', `l.write('\\r\\n'); l.find('later on'); const goes = last().searching ?? l.findNext(0).searching; l.write('later on\\r\\n'.repeat(5)); for (let i = 0; i < 1000 && last().count < 5; i++) await new Promise((r) => setTimeout(r, 5)); return [goes, last().count]`, [true, 5])
+  const longest = await run(`l.write('\\x1bc\\x1b[3J' + ' '.repeat(200000) + 'x'); while (l.waiting) await new Promise((r) => setTimeout(r, 5)); let most = 0; for (const s of ['\\\\s+$', '.*error.*', '.* .*b', '( +)+$']) { const a = performance.now(); l.find(s, { pattern: true }); most = Math.max(most, performance.now() - a); await ended() } l.close(); return most`)
   ok('a pattern on one endless line does not hold the page', longest < 400, longest)
 
   // Moving

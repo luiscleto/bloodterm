@@ -255,7 +255,7 @@ export async function openTerminal(host, options = {}) {
     usePainter, get painter() { return t.painter?.name },
     close() {
       if (life.closed) return
-      life.end(); incoming.end(); sizes?.disconnect(); inner?.disconnect(); picks.endEdge(); t.pictures.close(); t.painter?.close(); core.close(); frame.remove()
+      life.end(); incoming.end(); t.finder.end(); sizes?.disconnect(); inner?.disconnect(); picks.endEdge(); t.pictures.close(); t.painter?.close(); core.close(); frame.remove()
     },
     // For tests and measuring; not part of the interface.
     debug: {

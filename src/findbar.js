@@ -38,7 +38,7 @@ export function findBar(t, finder) {
       if (!box.value) count.value = ''
       else if (r.count) count.value = `${r.index + 1}/${r.count}${r.searching || r.count >= MOST_FOUND ? '+' : ''}`
       else if (r.searching) count.value = '…'
-      else count.value = r.wrong ? o.words.noPattern : o.words.none
+      else count.value = r.wrong ? o.words[{ incomplete: 'noPattern', unsupported: 'otherPattern', failed: 'noPatterns' }[r.why]] : o.words.none
       bar.classList.toggle('none', !!box.value && !r.count && !r.searching)
     },
   }

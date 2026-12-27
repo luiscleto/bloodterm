@@ -3,7 +3,7 @@
 //
 // Lists and texts are decoded or copied, except where a comment says that a result is valid only
 // until the next call: that one is a view into the module's memory, which the next call overwrites.
-const INTERFACE = 3
+const INTERFACE = 4
 
 // What `state()` returns, in the order of Term.state in term/term.blood.
 const STATE = [
@@ -27,8 +27,6 @@ export const MOST_FOUND = 100000
 // Scripts whose words are drawn whole, as `is_joining` in cells.blood has them, and which of them run
 // from right to left.
 export const JOINING = /[\u0590-\u0dff\u0f00-\u109f\u1780-\u18af\u{11000}-\u{11fff}]/u, RIGHT_TO_LEFT = /[\u0590-\u08ff]/
-// What whole words are made of.
-const LETTER = '[\\p{L}\\p{N}_]'
 // A cell for the graphics card is five numbers: character, ink, ground, lines, colour of the line.
 export const CELL = 5
 // A ground with this bit is the terminal's own background, not a colour a program chose.
@@ -54,15 +52,11 @@ export const load = (url) => {
 
 // The module lies beside these scripts. Vite before 8 copies only the scripts while a page is being
 // developed, so there it is taken from where they came from.
-export const beside = () => new URL('./bloodterm.wasm', import.meta.url).href.replace('/.vite/deps/', '/bloodterm/web/')
+export const served = (url) => url.href.replace('/.vite/deps/', '/bloodterm/web/')
+export const beside = () => served(new URL('./bloodterm.wasm', import.meta.url))
 
-export async function openCore({ cols, rows, history, wasm }) {
-  const e = (await WebAssembly.instantiate(await load(wasm ?? beside()), {})).exports
-  if (e.bt_interface?.() !== INTERFACE) throw new Error('bloodterm.wasm is from another version than these scripts')
-  e.__wasm_call_ctors?.()
-  const h = e.bt_open(cols, rows, history)
-
-  // ---- Memory shared with the module: one buffer that stays for what goes in, one for what comes out.
+// Memory shared with a module: `room` for some bytes, views of these, and buffers that grow and stay.
+export function memoryOf(e) {
   const room = (n) => { const at = e.blood_alloc(n, 16) >>> 0; if (!at) throw new Error('out of memory'); return at }
   const bytes = (at, n) => new Uint8Array(e.memory.buffer, at, n), numbers = (at, n) => new Uint32Array(e.memory.buffer, at, n)
   const buffer = () => {
@@ -76,6 +70,17 @@ export async function openCore({ cols, rows, history, wasm }) {
     } }
     return b
   }
+  return { room, bytes, numbers, buffer }
+}
+
+export async function openCore({ cols, rows, history, wasm }) {
+  const e = (await WebAssembly.instantiate(await load(wasm ?? beside()), {})).exports
+  if (e.bt_interface?.() !== INTERFACE) throw new Error('bloodterm.wasm is from another version than these scripts')
+  e.__wasm_call_ctors?.()
+  const h = e.bt_open(cols, rows, history)
+
+  // One buffer that stays for what goes in, one for what comes out.
+  const { room, bytes, numbers, buffer } = memoryOf(e)
   const inward = buffer(), outward = buffer()
   const give = (b, use) => { const at = inward.atLeast(b.length); bytes(at, b.length).set(b); return use(at, b.length) }
   const giveText = (text, use) => give(encoder.encode(text), use)
@@ -106,7 +111,6 @@ export async function openCore({ cols, rows, history, wasm }) {
     for (const k of ['cursorPlace', 'fromPlace', 'toPlace']) state[k] = full(state[k])
     return state
   }
-  let look = null
   let grid = 0, gridBytes = 0, changed = 0, changedRows = 0
 
   return {
@@ -215,26 +219,16 @@ export async function openCore({ cols, rows, history, wasm }) {
     picked: () => takeText((at, n) => e.bt_picked(h, at, n)),
 
     // ---- Finding
-    // Begins to look for a text from a row on, the nearest rows first. If it is quiet, the matches of the
-    // last search stay until this one has ended. False if the text is no regular expression.
-    seek(text, { matchCase = false, wholeWord = false, pattern = false }, place, quiet) {
-      if (!pattern) text = text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')
-      if (wholeWord) text = pattern ? `(?<!${LETTER})(?:${text})(?!${LETTER})` : `(?<!${LETTER}(?=${LETTER}))${text}(?!(?<=${LETTER})${LETTER})`
-      try { look = new RegExp(text, matchCase ? 'gu' : 'giu') } catch { e.bt_forget_found(h); return false }
-      e.bt_seek(h, place, quiet ? 1 : 0)
-      return true
-    },
-    // Goes on with that until a time. Returns whether there is more to do.
-    seekOn(until) {
-      do {
-        const text = takeText((at, n) => e.bt_piece(h, at, n)), hits = []
-        if (!text) return false
-        text.split('\n').forEach((line, i) => { for (const m of line.matchAll(look)) if (m[0]) hits.push(i, m.index, m.index + m[0].length) })
-        const at = inward.atLeast(hits.length * 4)
-        numbers(at, hits.length).set(hits)
-        e.bt_take_found(h, at, hits.length)
-      } while (performance.now() < until)
-      return true
+    // Begins a search from a row on, the nearest rows first. If it is quiet, the matches of the last one
+    // stay until this one has ended.
+    seek: (place, quiet) => e.bt_seek(h, place, quiet ? 1 : 0),
+    // The next piece of text to look through, each line ending with a newline; nothing at the end. Valid
+    // until the next call. `takeFound` takes what was found in it, as match.js lists it.
+    piece: () => take((at, n) => e.bt_piece(h, at, n)),
+    takeFound(hits, byByte) {
+      const at = inward.atLeast(hits.length * 4)
+      numbers(at, hits.length).set(hits)
+      e.bt_take_found(h, at, hits.length, byByte ? 1 : 0)
     },
     forgetFound: () => e.bt_forget_found(h),
     // How many there are, and how many of them above the row where the search began.

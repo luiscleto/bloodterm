@@ -43,10 +43,22 @@ export type Bytes = ReturnType<typeof Uint8Array.from>
 /** Grid size in columns and rows. */
 export interface Size { cols: number, rows: number }
 
-/** Search result: total match count, 0-based active match index (`-1` if none), and `wrong` if a regex pattern is invalid. `searching` while a long search goes on: matches near the view come first, `count` and `index` still grow, and `onFind` tells the end. */
-export interface Found { count: number, index: number, wrong?: boolean, searching?: boolean }
+/**
+ * Search result: total match count and 0-based active match index (`-1` if none).
+ * - `searching`: a long search goes on, or the first pattern still loads its module. Matches near the view come first, `count` and `index` still grow, and `onFind` tells the end.
+ * - `wrong`: there is no search, and `why`: the pattern is `'incomplete'` or not valid, uses something `'unsupported'`, or `pattern.wasm` could not be loaded or broke (`'failed'`; the next `find()` tries again).
+ */
+export interface Found { count: number, index: number, searching?: boolean, wrong?: boolean, why?: 'incomplete' | 'unsupported' | 'failed' }
 
-/** Options for `find()`. All default to `false`. When `pattern` is `true`, `text` is a JavaScript regular expression, matched line by line. A few, such as `(a+)+$`, can take very long on some lines, so don't take patterns from others. */
+/**
+ * Options for `find()`. All default to `false`.
+ *
+ * When `pattern` is `true`, `text` is a regular expression, matched line by line in time that grows only with the length of the line. It is close to JavaScript's, with these differences:
+ * - Lookahead, lookbehind and back references (`(?=x)`, `(?<=x)`, `\1`) are not supported.
+ * - Of several alternatives the longest wins, not the first: `a|ab` finds all of `ab`.
+ * - Inside `[...]` a bracket is written `\[`, and `&&` and `--` combine sets.
+ * - `\w`, `\d` and `\b` know the letters and digits of all alphabets.
+ */
 export interface FindOptions { matchCase?: boolean, wholeWord?: boolean, pattern?: boolean }
 
 /** A custom link returned by `findLinks`: UTF-16 character range (`to` exclusive) within the line and its target URI. */
@@ -176,7 +188,7 @@ export interface Options extends ChangingOptions {
   painter?: Painter | 'auto'
   /** UI and screen-reader strings to override; pass only the keys you want to change (see `src/options.js`). */
   words?: Record<string, string>
-  /** URL of `bloodterm.wasm`, if it is not served beside the scripts. */
+  /** URL of `bloodterm.wasm`, if it is not served beside the scripts. `pattern.wasm`, for searches with a pattern, is then looked for beside it first. */
   wasm?: string | URL
 }
 

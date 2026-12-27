@@ -45,8 +45,14 @@ test "places the page's matches over wrapped rows and wide characters" {
     s.push_piece(mut b)
     assert(std.text.from_utf8_lossy(b.view_of()) == "ab12 cd345 ef6\n\u{1f388}\u{672c}7 AB\n\n")
     let hits: [u32; 18] = [0, 0, 4, 0, 5, 10, 0, 9, 13, 1, 0, 4, 1, 5, 7, 2, 0, 1]
-    s.take_found(hits[0..18])
+    s.take_found(hits[0..18], false)
     assert(all(s) == "0:0+4 0:5+5 0:9+4 2:0+5 2:6+2 ")
+    // The same by bytes: four for the balloon, three for the sign.
+    s.seek(4, false)
+    s.push_piece(mut b)
+    let bytes: [u32; 9] = [0, 0, 4, 1, 0, 8, 1, 9, 11]
+    s.take_found(bytes[0..9], true)
+    assert(all(s) == "0:0+4 2:0+5 2:6+2 ")
 }
 
 /// Does what the page does with one piece: finds a plain text in it. False at the end.
@@ -62,7 +68,7 @@ priv fn seek_on(mut s: Term, needle: str) -> bool {
         if v[i..].starts_with(word.view_of()) { for n in [line, col, col + needle.len().to_u32()] { hits.push(n) } }
         col += 1
     }
-    s.take_found(hits.view_of())
+    s.take_found(hits.view_of(), true)
     v.len() > 0
 }
 
@@ -109,17 +115,17 @@ test "a search ends when places mean other rows" {
 }
 
 test "a very long line is searched in parts, and what lies over their ends is found once" {
-    let s = Term.new(100, 4, 1000)
-    for _ in 0..1000 { s.write("needle+++++++") }
-    for place in [0u64, 60, 1000] {
+    let s = Term.new(100, 4, 2000)
+    for _ in 0..10000 { s.write("needle+++++++") }
+    for place in [0u64, 600, 2000] {
         s.seek(place, false)
         let b = std.bytes.Bytes.new()
         s.push_piece(mut b)
         let (most, now): (u64, u64) = (0, 0)
         for c in b.view_of() { now = if c == '\n' { 0 } else { now + 1 }; most = std.num.max(most, now) }
-        assert(most <= 2304)
+        assert(most <= 36864)
         while seek_on(mut s, "needle") {}
-        let right = s.found.len() == 1000
+        let right = s.found.len() == 10000
         for i in 0..s.found.len() { let m = s.found.at(i); if m.at.place * 100 + m.at.col != i * 13 { right = false } }
         assert(right)
     }

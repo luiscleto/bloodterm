@@ -12,7 +12,7 @@ namespace bloodterm.exports
 
 /// Goes up with every change to these calls or to what their numbers mean. The page refuses a
 /// module with another number: the two are loaded apart, and a cache can mix versions.
-pub const INTERFACE: u32 = 3
+pub const INTERFACE: u32 = 4
 
 @export("bt_interface")
 pub fn bt_interface() -> u32 { INTERFACE }
@@ -290,10 +290,10 @@ pub fn bt_piece(h: u64, mut o: [u8]) -> u32 {
     bytes(h, mut o, { s, b => s.push_piece(mut b) })
 }
 
-/// Takes what the page found in the piece, see `Term.take_found`.
+/// Takes what was found in the piece, see `Term.take_found`.
 @export("bt_take_found")
-pub fn bt_take_found(h: u64, hits: [u32]) {
-    on(h, (), { s => s.take_found(hits) })
+pub fn bt_take_found(h: u64, hits: [u32], by_byte: u32) {
+    on(h, (), { s => s.take_found(hits, by_byte == 1) })
 }
 
 /// How many matches there are: all, or those `above` where the search began.

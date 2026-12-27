@@ -29,6 +29,7 @@
     "./terminal.css": { "types": "./web/css.d.ts", "default": "./web/terminal.css" },
     "./fonts.css": { "types": "./web/css.d.ts", "default": "./web/fonts.css" },
     "./bloodterm.wasm": "./web/bloodterm.wasm",
+    "./pattern.wasm": "./web/pattern.wasm",
     "./package.json": "./package.json"
   },
   "peerDependencies": {
