@@ -26,10 +26,12 @@ export interface HeadlessTerminal {
   /** All kept output as plain text; `lines` limits the rows above the screen. */
   text(lines?: number): string
   /**
-   * The whole terminal as output for `write` of any bloodterm, in a page or not. Send it to a browser
-   * that joins, then the program's output from there on. `history` limits the rows above the screen.
+   * The whole terminal, for `restore` of any bloodterm. Send it to a browser that joins, then the program's
+   * output from there on. `lines` limits the rows above the screen.
    */
-  save(options?: { history?: number }): Uint8Array
+  save(lines?: number): Uint8Array
+  /** Goes on from what `save` gave, after the server started anew for example. Throws if it is anything else. */
+  restore(saved: Uint8Array): void
   /** Frees its memory. */
   close(): void
 }

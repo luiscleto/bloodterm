@@ -10,6 +10,6 @@ t.write(text)
 const was = t.text()
 let saved
 console.log(`save: ${timed(() => { saved = t.save() })}, ${(saved.length / 1e6).toFixed(2)} MB, ${(gzipSync(saved, { level: 9 }).length / 1e3).toFixed(0)} KB with gzip`)
-console.log(`taking it back: ${timed(() => u.write(saved))}; the program's own ${(text.length / 1e6).toFixed(2)} MB: ${timed(() => t.write(text))}`)
-u.write(saved)
+console.log(`taking it back: ${timed(() => u.restore(saved))}; the program's own ${(text.length / 1e6).toFixed(2)} MB: ${timed(() => t.write(text))}`)
+u.restore(saved)
 console.log(`the same again: ${u.text() === was}`)

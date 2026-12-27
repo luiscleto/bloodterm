@@ -90,6 +90,12 @@ pub fn bt_cursor(h: u64, shape: u32) {
     on(h, (), { s => s.set_cursor(shape) })
 }
 
+/// Makes the terminal the one that `bt_save` gave. 0 if `b` isn't that.
+@export("bt_restore")
+pub fn bt_restore(h: u64, b: [u8]) -> u32 {
+    on(h, 0, { s => if s.restore(b) { 1 } else { 0 } })
+}
+
 /// The terminal as output, with up to `lines` rows above the screen.
 @export("bt_save")
 pub fn bt_save(h: u64, lines: u32, mut o: [u8]) -> u32 {

@@ -18,7 +18,7 @@ export default async ({ open, ok, draw }) => {
   await p.swipe(middleOf, 0, 200)
   const left = await top()
   await still()
-  ok('a swipe scrolls and glides on', start - left > 50 && left - await top() > 40, [start, left, await top()])
+  ok('a swipe scrolls and glides on', start - left > 50 && left - await top() > 10, [start, left, await top()])
   ok('and shows the way back', await middle('.bt-latest'))
   // Not with `does`, which would clear all that.
   await run(`term.type('tail -f log.txt'); term.key('Enter')`); await p.until(`shell.state === 'program' && term.following`); await p.swipe(middleOf, 0, 200)

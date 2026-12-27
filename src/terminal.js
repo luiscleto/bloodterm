@@ -27,6 +27,7 @@ import { touch } from './touch.js'
 import { typing } from './typing.js'
 
 const encoder = new TextEncoder()
+const NOT_SAVED = 'restore takes what save() gave, all of it and nothing else'
 const PAINTERS = ['auto', 'gpu', 'rows']
 // Options that change the size of a cell or of the text's area.
 const MEASURED = ['fontFamily', 'fontSize', 'fontWeight', 'fontWeightBold', 'lineHeight', 'letterSpacing', 'paddingX', 'paddingY']
@@ -127,15 +128,18 @@ export async function openTerminal(host, options = {}) {
     const ms = performance.now() - now
     stats.draws++; stats.drawMs += ms; stats.worstMs = Math.max(stats.worstMs, ms)
   }
-  const incoming = output(core.write, () => { t.links.wrote(); t.finder.changed(); flush(); t.reader.wrote() })
+  const took = () => { t.links.wrote(); t.finder.changed(); flush(); t.reader.wrote() }, incoming = output(core.write, took)
   // Hands on what the core has to say, and whether the user or the terminal says it. Every call that
   // can change something is followed by this.
   const flush = (from = 'terminal') => {
     const s = core.state(), { saidBytes, eventBytes } = s
     const said = saidBytes ? core.said() : null, events = eventBytes ? core.events() : []
     if (said && !t.program.keeps(events)) o.onData?.(said, from)
-    events.forEach(t.program.hear)
+    // If the host throws, the others are still heard: one can be tmux's end.
+    const errors = []
+    for (const e of events) try { t.program.hear(e) } catch (error) { errors.push(error) }
     schedule()
+    if (errors.length) throw errors[0]
   }
 
   // ---- Painters
@@ -209,14 +213,14 @@ export async function openTerminal(host, options = {}) {
     if (has(...MEASURED)) remeasure(); else if (has('autofit')) t.layout.refit(); else schedule()
   }
 
+  const write = t.write = (b) => {
+    const bytes = typeof b === 'string' ? encoder.encode(b) : b
+    if (!life.closed && bytes.length) incoming.add(bytes)
+  }
   const toPrompt = (below) => { const place = core.prompt(t.layout.topPlace(), below); if (place === null) return false; t.layout.goTo(place); return true }
   const { layout: l, typing: keys, select: picks, finder: found } = t
   const term = {
-    write(b) {
-      const bytes = typeof b === 'string' ? encoder.encode(b) : b
-      if (life.closed || !bytes.length) return
-      incoming.add(bytes)
-    },
+    write,
     get waiting() { return incoming.waiting },
     element: frame,
     get size() { const { cols, rows } = core.state(); return { cols, rows } },
@@ -240,7 +244,12 @@ export async function openTerminal(host, options = {}) {
     toPrompt: (by) => toPrompt(by > 0),
 
     text: core.text, output: core.output, html: core.html,
-    save({ history } = {}) { incoming.finish(); return core.save(history) },
+    save(lines) { incoming.finish(); return core.save(lines) },
+    restore(saved) {
+      if (life.closed) return
+      if (!core.restore(saved)) throw new TypeError(NOT_SAVED)
+      incoming.end(); took()
+    },
 
     setOptions, setTheme, get theme() { return theme },
     usePainter, get painter() { return t.painter?.name },

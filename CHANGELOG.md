@@ -4,8 +4,8 @@
 
 - On npm: `npm install bloodterm`.
 - A component for React 18 and 19, `bloodterm/react.js`. Vite 6 and 7 need no settings any more, and TypeScript accepts the imports of the CSS files.
-- `term.save()` gives the whole terminal as output, to go on after a reload or a lost connection. `bloodterm/headless.js` keeps a session on a server, without a page.
-- tmux: with `openTerminal` from `bloodterm/tmux.js`, `tmux -CC` shows windows as tabs and panes as terminals. Without it, a button offers to detach. `onTmux` tells a page what tmux says.
+- `term.save()` and `term.restore()`: go on after a reload or a lost connection. `bloodterm/headless.js` keeps a session on a server, without a page.
+- tmux: with `openTerminal` from `bloodterm/tmux.js`, `tmux -CC` shows windows as tabs and panes as terminals. Without it, a button offers to detach.
 - A long address that a program broke over several lines is one link, also in a box.
 - A flood of output no longer makes the page stutter, also with several terminals. Reading it takes longer on slow devices.
 - While output rushes by, screen readers hear it, and every tap opens the keyboard.

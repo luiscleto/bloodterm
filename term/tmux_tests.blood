@@ -103,7 +103,7 @@ test "a terminal saved in control mode goes on in it, wherever that is cut" {
         let before = told(mut s)
         let saved = s.save(100)
         let r = Term.new(40, 5, 100)
-        r.write(saved.view_of())
+        assert(r.restore(saved.view_of()))
         assert(r.tmux.on)
         r.write(b[cut..])
         // The new one hears that it starts, and then what had no end yet.
@@ -114,4 +114,14 @@ test "a terminal saved in control mode goes on in it, wherever that is cut" {
         r.push_line(0, mut line)
         assert(std.text.from_utf8_lossy(line.view_of()) == "shell after")
     }
+}
+
+test "a terminal given back where tmux was shown tells of its end first" {
+    let s = Term.new(40, 6, 100)
+    let empty = s.save(9)
+    s.write("\x1bP1000p%begin 1 2 1\r\nhalf")
+    let _ = told(mut s)
+    assert(s.restore(empty.view_of()) && told(mut s) == ["end "])
+    s.write("text")
+    assert(line(s, 0) == "text")
 }

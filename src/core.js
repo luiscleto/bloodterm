@@ -1,4 +1,4 @@
-// The module's functions, and the only place here that knows its numbers. They mirror
+// The module's functions, and the only place here that calls them. They mirror
 // exports/exports.blood; whoever changes one side raises INTERFACE on both.
 //
 // Lists and texts are decoded or copied, except where a comment says that a result is valid only
@@ -274,8 +274,10 @@ export async function openCore({ cols, rows, history, wasm }) {
 
     // ---- Everything as text, as output that draws it again, or as a page
     text: exported(0), output: exported(1), html: exported(2), pickedHtml: () => exported(3)(0),
-    // All of it as output that draws it again, for `write`.
+    // All of it as output that draws it again, for `restore`.
     save: (lines = 0xffffffff) => take((at, n) => e.bt_save(h, lines, at, n)).slice(),
+    // False if `b` isn't what `save` gave.
+    restore: (b) => !!give(b, (at, n) => e.bt_restore(h, at, n)),
     memory: () => e.memory.buffer.byteLength,
     close: () => e.bt_close(h),
   }

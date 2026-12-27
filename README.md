@@ -47,11 +47,11 @@ import 'bloodterm/fonts.css'
 <Terminal ref={setTerm} onData={send} style={{ height: 400 }} />
 ```
 
-Every option is a prop. `ref` gives the terminal once it is open, with `write` and the rest. `cols`, `rows`, `history`, `painter`, `words` and `wasm` are read once: for others, change the `key` too, which opens a new terminal. Needs React 18 or newer.
+Every option is a prop. `ref` gives the terminal once it is open, with `write` and the rest. Only `cols`, `rows`, `history`, `painter`, `words` and `wasm` are read once: to change one of these, change the `key` too, which opens a new terminal. Needs React 18 or newer.
 
 ### After a reload or a lost connection
 
-`term.save()` gives the whole terminal as output: screen, history and what a running program had set. Write it into a new terminal to go on from there. Only pictures are missing.
+`term.save()` gives the whole terminal as bytes: screen, history and what a running program had set, but no pictures. `restore` goes on from there, in this terminal or a new one.
 
 A server can keep a session while nobody watches, in Node, Bun or Deno:
 
@@ -61,12 +61,12 @@ import { openHeadless } from 'bloodterm/headless.js'
 const kept = await openHeadless({ cols: 80, rows: 24 })
 program.onData((bytes) => { kept.write(bytes); for (const b of browsers) b.send(bytes) })
 // When a browser joins: give the program and `kept` its size, then
-browser.send(kept.save())
+browser.send(kept.save())      // the page calls term.restore with this, and term.write with all that follows
 ```
 
 ### tmux's windows and panes
 
-Import `openTerminal` from `bloodterm/tmux.js` instead, and add `bloodterm/tmux.css`. Then `tmux -CC` or `tmux -CC attach` shows tmux's windows as tabs and its panes as terminals of their own, on a phone one at a time. It adds 10 KB. With `save()`, a new page can go on in a session where it is already running; only one page at a time.
+Import `openTerminal` from `bloodterm/tmux.js` instead, and add `bloodterm/tmux.css`. Then `tmux -CC` or `tmux -CC attach` shows tmux's windows as tabs and its panes as terminals of their own, on a phone one at a time. It needs tmux 3.2 or newer and adds 10 KB. With `save()`, a new page can go on in a session where it is already running; only one page at a time.
 
 ## Use the core in a Blood program
 

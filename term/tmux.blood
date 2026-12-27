@@ -11,7 +11,7 @@ namespace bloodterm
 priv const INTRO: [u8; 7] = [0x1b, 'P', '1', '0', '0', '0', 'p']
 /// No line is longer than this, and no answer. The rest is left out.
 priv const MOST_LINE: u64 = 1 << 20
-priv const MOST_ANSWER: u64 = 1 << 25
+priv const MOST_ANSWER: u64 = 1 << 23
 
 /// What an event says, as its first byte.
 pub const TMUX_START: u8 = 0

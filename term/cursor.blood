@@ -1,0 +1,76 @@
+/// The cursor that the terminal has until a program chooses one, and again when the program resets it.
+namespace bloodterm
+
+/// The cursor that the terminal has until a program chooses one, by its DECSCUSR number.
+pub fn Term.set_cursor(mut s: Term, n: u32) {
+    s.own_cursor = std.num.clamp(n, 1, 6)
+    s.use_own_cursor()
+}
+
+fn Term.use_own_cursor(mut s: Term) {
+    let shape = own_shape(s.own_cursor)
+    let blink = s.own_cursor % 2 == 1
+    s.t.modes.cursor_blink = blink
+    s.t.primary.cursor.shape = shape
+    s.t.primary.cursor.blink = blink
+    s.t.alt.cursor.shape = shape
+    s.t.alt.cursor.blink = blink
+}
+
+// Until Blood tells a reset from a chosen still block: then the rest of this file can go.
+/// Whether the last word about the cursor in `b` gave up the program's choice. For the engine, that is
+/// a still block, as if the program had chosen one.
+fn Term.cursor_was_reset(s: Term, b: [u8]) -> bool {
+    if !(s.t.cursor().shape is .Block) || s.t.modes.cursor_blink || s.own_cursor == 2 { return false }
+    if last_cursor_word(b) is .Some(reset) { return reset }
+    if s.cut.len() == 0 || s.cut.len() > CURSOR_WORD_MOST { return false }
+    // It may have started in an earlier part.
+    let joint = std.bytes.Bytes.new()
+    joint.push_bytes(s.cut.view_of())
+    joint.push_bytes(b[0..std.num.min(b.len(), CURSOR_WORD_MOST)])
+    last_cursor_word(joint.view_of()) ?? false
+}
+
+/// More than the longest sequence that `last_cursor_word` looks for.
+priv const CURSOR_WORD_MOST: u64 = 16
+
+/// The last sequence that resets the cursor (true) or chooses one (false).
+@overflow(wrap)
+priv fn last_cursor_word(b: [u8]) -> Option<bool> {
+    let last: Option<bool> = .None
+    let i: u64 = 0
+    while i + 33 <= b.len() {
+        let (a, next) = (std.simd.u8x32.load(b, i), std.simd.u8x32.load(b, i + 1))
+        let hits = (((a == std.simd.u8x32.splat(0x1b)) & (next == std.simd.u8x32.splat('c'))) | ((a == std.simd.u8x32.splat('!')) & (next == std.simd.u8x32.splat('p'))) | ((a == std.simd.u8x32.splat(' ')) & (next == std.simd.u8x32.splat('q'))) | ((a == std.simd.u8x32.splat('1')) & (next == std.simd.u8x32.splat('2')))).bitmask()
+        while hits != 0 {
+            if cursor_word(b, i + hits.trailing_zeros().to_u64()) is .Some(w) { last = .Some(w) }
+            hits &= hits - 1
+        }
+        i += 32
+    }
+    while i + 1 < b.len() {
+        if cursor_word(b, i) is .Some(w) { last = .Some(w) }
+        i += 1
+    }
+    last
+}
+
+/// What the sequence says whose last two bytes are at `i`: `ESC c`, `ESC [ ! p`, `ESC [ n SP q`. Or it
+/// is `ESC [ ? 12`, which goes on.
+priv fn cursor_word(b: [u8], i: u64) -> Option<bool> {
+    let before = b[0..i]
+    match (b[i], b[i + 1]) {
+        (0x1b, 'c') => .Some(true),
+        ('!', 'p') => if before.ends_with("\x1b[") { .Some(true) } else { .None },
+        ('1', '2') => if before.ends_with("\x1b[?") { .Some(false) } else { .None },
+        (' ', 'q') => {
+            let zero = true
+            let at = i
+            while at > 0 && b[at - 1] >= '0' && b[at - 1] <= '9' { at -= 1; zero = zero && b[at] == '0' }
+            if b[0..at].ends_with("\x1b[") { .Some(zero) } else { .None }
+        },
+        _ => .None,
+    }
+}
+
+fn own_shape(n: u32) -> vt.CursorShape { if n < 3 { .Block } else if n < 5 { .Underline } else { .Bar } }

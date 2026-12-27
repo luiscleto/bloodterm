@@ -3,8 +3,8 @@ import type { Options, Terminal as OpenTerminal } from './terminal.js'
 
 /**
  * The options of `openTerminal`, and how the element looks. Changed options reach the open terminal, and
- * handlers may be new at every render. `cols`, `rows`, `history`, `painter`, `words` and `wasm` are read
- * once: for others, give the component another `key`, which opens a new terminal.
+ * handlers may be new at every render. Only `cols`, `rows`, `history`, `painter`, `words` and
+ * `wasm` are read once: to change one of these, give the component another `key`, which opens a new terminal.
  */
 export interface TerminalProps extends Options {
   className?: string

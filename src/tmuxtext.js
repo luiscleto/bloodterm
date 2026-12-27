@@ -3,8 +3,8 @@
 const MOST_PANES = 100, MOST_CELLS = 1000, MOST_HISTORY = 5000
 
 // One word for tmux, which reads quotes as a shell does. A # would start one of its formats, and
-// those can run programs.
-export const quote = (text) => `'${text.replace(/[\0-\x1f\x7f]/g, ' ').replaceAll('#', '##').replaceAll("'", "'\\''")}'`
+// those can run programs. Those before a [ it leaves as they are.
+export const quote = (text) => `'${text.replace(/[\0-\x1f\x7f]/g, ' ').replace(/#+(?![#[])/g, '$&$&').replaceAll("'", "'\\''")}'`
 
 // 'b25d,80x24,0,0{40x24,0,0,1,39x24,41,0,2}': a window's size, then what is in it. Only the panes
 // matter here, which end in their number. Null if it makes no sense.

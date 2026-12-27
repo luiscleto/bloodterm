@@ -278,7 +278,8 @@ export async function gpuPainter(t, onLost) {
       const pass = commands.beginRenderPass({ colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store', clearValue: clear ? [0, 0, 0, 0] : [(b >> 16 & 255) / 255, (b >> 8 & 255) / 255, (b & 255) / 255, 1] }] })
       pass.setPipeline(pipe); pass.setBindGroup(0, bind); pass.draw(4, cols * count); pass.end()
       d.queue.submit([commands.finish()])
-      return !!s.blinks
+      // Known only now, after `sendCells`.
+      return !!core.state().blinks
     },
     done: () => d.queue.onSubmittedWorkDone(),
     close() { closed = true; canvas.remove(); cells?.destroy(); atlas?.destroy(); uniform.destroy() },

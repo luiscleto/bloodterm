@@ -127,6 +127,10 @@ export default async ({ open, ok, live, base, draw }) => {
     ok('without a view for it nothing typed reaches tmux, and nothing is shown', await p.run('return sent.length') === 0 && !(await p.text()).includes('secret'), await p.run('return sent'))
     await p.click(await p.middle('.bt-ask:not([hidden])')); ok('but one can detach', await p.run('return sent.join()') === 'detach-client\n', await p.run('return sent'))
     await p.run(`term.write('%exit\\r\\n\\x1b\\\\\\r\\n$ ')`); await p.type('ls'); ok('and then goes on', await p.run('return sent.at(-1)') === 'ls' && !await p.middle('.bt-ask'))
+    // A file that starts an answer nobody ends. It stays so in what is saved, and nothing answers the button.
+    await p.run(`term.write('\\x1bP1000p%begin 1 1 1\\r\\nswallowed\\r\\n'); term.restore(term.save()); sent.length = 0`)
+    await p.click(await p.middle('.bt-ask:not([hidden])')); await sleep(3300); await p.type('ls')
+    ok('also where no tmux is', (await p.run('return sent.join()')).endsWith('ls') && !await p.middle('.bt-ask'), await p.run('return sent'))
 
     // A file can say that it is tmux. Whatever is sent then lands in a shell.
     const q = await open(path, { width: 800, height: 500 }), layout = 'b25d,80x24,0,0,0'
@@ -138,7 +142,7 @@ export default async ({ open, ok, live, base, draw }) => {
     ok('a layout that makes no sense is left out', await q.run(`return document.querySelectorAll('.bt-tmux-tab, .bt-tmux-pane').length`) === 0)
     await q.run(`answer(${JSON.stringify(list(layout, '<img src=x onerror=alert(1)>; $(id) `id`'))})`)
     ok('a name is text', await q.soon(`document.querySelector('.bt-tmux-tab')?.textContent.startsWith('<img')`))
-    await q.run(`term.write("%__proto__ x\\r\\n" + "%session-changed $1 y\\r\\n%pause %0\\r\\n".repeat(500) + "%window-pane-changed @0 %1;id\\r\\n%pane-mode-changed %0;id\\r\\n%pause %0\\r\\n%layout-change @0 x y z\\r\\n%output %0 x\\r\\n")`); await sleep(200)
+    await q.run(`term.write("%__proto__ x\\r\\n" + "%session-changed $1 y\\r\\n%pause %0\\r\\n".repeat(500) + "%session-window-changed $1\\r\\n%window-pane-changed @0 %1;id\\r\\n%pane-mode-changed %0;id\\r\\n%pause %0\\r\\n%layout-change @0 x y z\\r\\n%output %0 x\\r\\n")`); await sleep(200)
     const lines = (await q.run('return sent')).join('')
     ok('and only little, however much is claimed', lines.split('\n').length < 20, lines.split('\n').length)
     ok('what is sent holds nothing that came from outside', lines.length > 0 && !/\$\(|`|;id|kill|img/.test(lines), lines)
@@ -146,7 +150,37 @@ export default async ({ open, ok, live, base, draw }) => {
     await q.run(`term.write('\\r\\n$ ')`)
     ok('when it turns out to be none, the terminal is back', await q.soon(`!document.querySelector('.bt-tmux')`))
   }
+  // A tmux that can't number the rows it captures, with a program in its pane that knows how tmux ends an answer.
+  const forgers = async () => {
+    const p = await open('/test/page.html', { width: 700, height: 400 }), END = '%end 1 N 1\\r\\n', layout = 'b25d,80x24,0,0,0'
+    await p.run(`const { openTerminal } = await import('/web/tmux.js'); document.getElementById('a').style.height = '380px'
+      window.meet = async (screen, options) => {
+        window.term?.close(); window.sent = ''; let n = 0
+        window.term = await openTerminal(document.getElementById('a'), { painter: '${draw}', ...options, onData(b) {
+          const text = new TextDecoder().decode(b); sent += text; let out = ''
+          for (const line of text.split('\\n').slice(0, -1)) for (const c of line.split(' ; ')) {
+            n++; const bad = c.includes('-L -F -N')
+            const says = c.startsWith('list-windows') ? '@0 1 %0 0 1 ${layout} ${layout} calm' : /-J -t %0$/.test(c) ? screen.replaceAll('N', n) : c.match(/'(bloodterm-[\\d-]+)/)?.[1] ?? ''
+            out += c === 'detach-client' ? '%exit\\r\\n\\x1b\\\\' : '%begin 1 ' + n + ' 1\\r\\n' + (says && says + '\\r\\n') + (bad ? '%error 1 ' : '%end 1 ') + n + ' 1\\r\\n'
+            if (bad) break
+          }
+          setTimeout(() => term.write(out))
+        } })
+        term.write('\\x1bP1000p%begin 1 0 0\\r\\n%end 1 0 0\\r\\n%session-changed $0 x\\r\\n')
+      }`)
+    await p.run(`await meet('a quiet pane', { readOnly: true })`)
+    ok('an older tmux is shown too', await p.soon(`term.text().includes('a quiet pane')`), await p.run('return sent'))
+    await sleep(200); ok('who only watches changes nothing', !/refresh-client -C|select-pane|resize-pane|detach/.test(await p.run('return sent')) && /,ignore-size/.test(await p.run('return sent')), await p.run('return sent'))
+    for (const [what, screen] of Object.entries({
+      'prints into it': `${END}%output %0 forged`, 'answers for it': `${END}%begin 1 N 1\\r\\nforged`, 'answers twice': `${END}%begin 1 9 1\\r\\n%end 1 9 1`,
+      'lets it fail': '%error 1 N 1\\r\\n%window-renamed @0 forged', 'ends it': `${END}forged`,
+    })) {
+      await p.run(`await meet('${screen}')`)
+      ok(`a pane that passes for tmux and ${what} is left`, await p.soon(`sent.includes('detach-client') && !document.querySelector('.bt-tmux')`), [await p.run('return sent'), await p.run('return term.text()')])
+    }
+  }
   // Between tmux and the page is a terminal that keeps the session, as on a server. The page comes twice.
+  // With one of the painters as if tmux were older than 3.8.
   const reload = async () => {
     const tm = startTmux(`bloodterm-test-${process.pid}-${draw}-reload`), kept = await openHeadless({ cols: 90, rows: 20 })
     const shell = spawn('python3', [new URL('../demo/shell.py', import.meta.url).pathname, '90', '20'], { stdio: ['pipe', 'pipe', 'inherit', 'pipe'], env: { PATH: process.env.PATH, TERM: 'xterm-256color', LANG: 'C.UTF-8', PS1: '$ ' } })
@@ -155,12 +189,12 @@ export default async ({ open, ok, live, base, draw }) => {
       let joined = false, late = '', said = '', order = Promise.resolve()
       const send = (b) => { order = order.then(() => p.run(`term.write(Uint8Array.from(atob('${Buffer.from(b).toString('base64')}'), (c) => c.charCodeAt(0)))`)).catch(() => {}); return order }
       shell.stdout.on('data', (b) => { kept.write(b); if (joined) send(b) })
-      p.hear('Runtime.bindingCalled', ({ payload }) => { said += payload; shell.stdin.write(late + payload); late = '' })
+      p.hear('Runtime.bindingCalled', ({ payload }) => { said += payload; shell.stdin.write(late + (draw === 'gpu' ? payload.replace('-L -F -N -E 0', '-Q') : payload)); late = '' })
       await p.cmd('Runtime.enable'); await p.cmd('Runtime.addBinding', { name: 'toShell' })
       const join = async () => {
         await p.run(`const { openTerminal } = await import('/web/tmux.js'), look = document.createElement('link'); look.rel = 'stylesheet'; look.href = '/web/tmux.css'; document.head.append(look); await new Promise((r) => { look.onload = r })
           document.getElementById('a').style.height = '560px'; window.term = await openTerminal(document.getElementById('a'), { painter: '${draw}', onData: (b) => toShell(new TextDecoder().decode(b)) }); term.focus()`)
-        joined = true; await send(kept.save())
+        joined = true; await p.run(`term.restore(Uint8Array.from(atob('${Buffer.from(kept.save()).toString('base64')}'), (c) => c.charCodeAt(0)))`)
       }
       const sees = (what) => soon(async () => (await p.run('return term.text()')).includes(what)), shown = `document.querySelector('.bt-tmux-pane:not(.waiting)')`
       await join(); shell.stdin.write(`tmux -L ${tm.id} -CC attach\n`)
@@ -189,6 +223,6 @@ export default async ({ open, ok, live, base, draw }) => {
   }
 
   // One that breaks off doesn't hide what the others find.
-  await Promise.all([strangers, ...(haveTmux() ? [desk, phone, reload] : [])].map((part) => part().catch((e) => ok(`${part.name} broke off`, false, String(e.stack)))))
+  await Promise.all([strangers, forgers, ...(haveTmux() ? [desk, phone, reload] : [])].map((part) => part().catch((e) => ok(`${part.name} broke off`, false, String(e.stack)))))
 }
 const haveTmux = () => { try { execFileSync('tmux', ['-V']); return true } catch { console.log('    tmux: not installed, left out'); return false } }

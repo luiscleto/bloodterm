@@ -3,6 +3,7 @@
 import { readFile } from 'node:fs/promises'
 import { modules, openCore } from './core.js'
 
+const NOT_SAVED = 'restore takes what save() gave, all of it and nothing else'
 const encoder = new TextEncoder()
 
 export async function openHeadless({ cols = 80, rows = 24, history = 10000, onData, wasm = new URL('./bloodterm.wasm', import.meta.url) } = {}) {
@@ -26,7 +27,8 @@ export async function openHeadless({ cols = 80, rows = 24, history = 10000, onDa
     resize(cols, rows) { if (!closed) { core.resize(cols, rows, 0); flush() } },
     get size() { const { cols, rows } = core.state(); return { cols, rows } },
     text: core.text,
-    save: ({ history } = {}) => core.save(history),
+    save: core.save,
+    restore(saved) { if (!closed) { if (!core.restore(saved)) throw new TypeError(NOT_SAVED); flush() } },
     close() { if (!closed) { closed = true; core.close() } },
   }
 }

@@ -6,7 +6,7 @@
 
 ```sh
 blood test term                    # the core alone, 2 seconds
-node test/run.mjs                  # the page in Chromium, half a minute, with and without WebGPU
+node test/run.mjs                  # the page in Chromium, a minute, with and without WebGPU
 node test/run.mjs phone shell      # only these; --gpu or --rows for one of the two
 node test/run.mjs --webkit         # what needs no fingers, in WebKit; --firefox for Firefox
 ```
@@ -32,7 +32,7 @@ The diagrams come from `docs/*.mmd`; `docs/render.mjs` says how.
 
 ## Publish
 
-Raise the version in `package.json` and the two `package.blood`, and push the tag `v` and that version. `publish.yml` checks it and puts it on npm.
+Raise the version in `package.json`, `package-lock.json`, the two `package.blood` and README, and push the tag `v` and that version. `publish.yml` checks it and puts it on npm.
 
 ## Where things are
 
@@ -53,6 +53,7 @@ Raise the version in `package.json` and the two `package.blood`, and push the ta
 | Links | `src/links.js`, `term/links.blood`, `broken.blood` |
 | tmux's windows and panes | `src/tmux.js`, `tmuxtext.js`, `term/tmux.blood` |
 | Saving and restoring, without a page | `term/save.blood`, `src/headless.js` |
+| The cursor's shape and blinking | `term/cursor.blood` |
 | React component | `src/react.js`, `web/react.d.ts` |
 | Pictures (Kitty, Sixel) | `src/pictures.js`, `term/pictures.blood` |
 | Bell, title, clipboard, progress | `src/program.js`, `term/term.blood` |
@@ -71,6 +72,7 @@ What we do only because Blood doesn't yet. Go through it with every new Blood ve
 | Take titles sent with `ESC k` out of the output | `term/term.blood` | [#8972](https://github.com/anomalyco/blood/issues/8972) is fixed |
 | Read tmux's control mode ourselves | `term/tmux.blood`, `Term.feed_part` | the engine takes what is between `%begin` and `%end` as an answer, whatever it says: [#9114](https://github.com/anomalyco/blood/issues/9114) |
 | Write prompt marks, modes, keys, colours, tab stops, names and the hidden screen ourselves when saving | `term/save.blood` | `format_vt` writes them; not reported |
+| Look for resets of the cursor in the output ourselves | `term/cursor.blood` | the engine tells a reset from a chosen still block; not reported |
 | Give the engine more room for old rows when the terminal gets wider | `term/engine.blood` | it sets the room by the width of now; not reported |
 | Look past prompt marks on rows that were erased | `term/find.blood` | erasing the screen removes its marks; not reported |
 | Carry 28 KB of code for unpacking compressed old rows, which we never make | `web/bloodterm.wasm` | the engine can be built without it; not reported |

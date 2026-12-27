@@ -83,7 +83,7 @@ async function floods(open, ok, draw) {
   const after = await run(`for (const t of [a_, b_, c_]) { t.write('\\x1bc'); t.write(lines) }
     a_.write('\\x1b[c'.repeat(3)); for (const t of [a_, b_]) t.write('the end')
     const had = c_.waiting; c_.close(); const left = [had > 0, c_.waiting, b_.waiting > 0]
-    const saved = new TextDecoder().decode(b_.save({ history: 0 })); return [...left, b_.waiting, saved.includes('the end'), await ended(a_, b_)]`)
+    const saved = new TextDecoder().decode(b_.save(0)); return [...left, b_.waiting, saved.includes('the end'), await ended(a_, b_)]`)
   ok('one that is closed, saved or whose host throws holds up no other', JSON.stringify(after) === '[true,0,true,0,true,true]', after)
   await run('a_.close(); b_.close()')
 }

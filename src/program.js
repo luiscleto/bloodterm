@@ -2,6 +2,8 @@
 import { make } from './dom.js'
 
 const TMUX = ['start', 'output', 'answer', 'news', 'end']
+// How long tmux may take to detach, in ms.
+const GONE = 3000
 const PROGRESS = ['none', 'normal', 'error', 'unknown', 'paused'], MARKS = ['prompt', 'command', 'output', 'end']
 const encoder = new TextEncoder(), decoder = new TextDecoder()
 const fromBase64 = (s) => decoder.decode(Uint8Array.from(atob(s), (c) => c.charCodeAt(0)))
@@ -13,8 +15,13 @@ export function program(t) {
   const bar = make('div', 'bt-progress', frame, { role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100' })
   let waiting = ''
   const ask = t.button(frame, o.words.sent, () => { ask.hidden = true; void t.select.copyText(waiting) }, { name: 'bt-panel bt-pill bt-ask' })
-  // tmux's control mode, with nobody here who shows its windows.
-  const leave = t.button(frame, o.words.tmux, () => o.onData?.(encoder.encode('detach-client\n'), 'user'), { name: 'bt-panel bt-pill bt-ask' })
+  // tmux's control mode, with nobody here who shows its windows. If there is no tmux, only something
+  // that looks like it, nothing answers. This is how control mode ends.
+  const leaving = t.timer()
+  const leave = t.button(frame, o.words.tmux, () => {
+    o.onData?.(encoder.encode('detach-client\n'), 'user')
+    leaving.set(() => { if (controlled) t.write('\x1b\\') }, GONE)
+  }, { name: 'bt-panel bt-pill bt-ask' })
   let controlled = false
   bar.hidden = ask.hidden = leave.hidden = true
 
@@ -54,6 +61,7 @@ export function program(t) {
       const kind = TMUX[b[0]], text = (from) => decoder.decode(b.subarray(from))
       if (kind === 'start' || kind === 'end') {
         controlled = kind === 'start'
+        leaving.clear()
         const { focused } = t.typing, had = document.activeElement === leave
         leave.hidden = !controlled || !!o.onTmux
         leave.disabled = o.readOnly

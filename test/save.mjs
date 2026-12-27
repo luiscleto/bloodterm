@@ -24,7 +24,7 @@ export default async ({ open, ok, draw }) => {
 
     await run(`window.t = await open_('a', { painter: '${draw}', autofit: false, cols: 60, rows: 12, cursorStyle: 'bar' }); t.write('old\\x1b[c'); t.focus()`)
     const before = await run(`return t.heard('Data').length`)
-    joined = true; await send(quiet.save())
+    joined = true; await run(`t.restore(Uint8Array.from(atob('${Buffer.from(quiet.save()).toString('base64')}'), (c) => c.charCodeAt(0)))`)
     ok('who joins sees it', await run(`await t.debug.drawNow(); return t.debug.state().alt && t.debug.rowText(0).startsWith('PROGRAM') && !t.text().includes('old')`), await run('return t.text()'))
     ok('and nothing was said to it', await run(`return t.heard('Data').length`) === before)
     const press = async (k) => { await key(k); shell.stdin.write(await run(`return t.heard('Data').at(-1)`)) }
@@ -40,10 +40,10 @@ export default async ({ open, ok, draw }) => {
     ok('with the cursor of its own', await run('return t.debug.state().cursorShape') === 2)
 
     // What still waits is saved too.
-    const was = await run(`t.write('\\r\\n' + 'more '.repeat(200000) + 'end'); const b = new TextDecoder().decode(t.save()); sessionStorage.setItem('was', b); ${cursor.replace('return', 'const c =')}; return [t.waiting, t.text(), c]`)
+    const was = await run(`t.write('\\r\\n' + 'more '.repeat(200000) + 'end'); sessionStorage.setItem('was', new TextDecoder().decode(t.save())); ${cursor.replace('return', 'const c =')}; return [t.waiting, t.text(), c]`)
     ok('saving waits for no pause', was[0] === 0 && was[1].endsWith('end'), was[0])
     await run('setTimeout(() => location.reload())'); await sleep(50); await soon(`window.ready && !window.t`)
-    await run(`window.t = await open_('a', { painter: '${draw}', autofit: false, cols: 60, rows: 12, cursorStyle: 'bar' }); t.write(sessionStorage.getItem('was')); while (t.waiting) await new Promise((r) => setTimeout(r, 5))`)
+    await run(`window.t = await open_('a', { painter: '${draw}', autofit: false, cols: 60, rows: 12, cursorStyle: 'bar' }); t.write('more '.repeat(2e6)); t.restore(new TextEncoder().encode(sessionStorage.getItem('was')))`)
     ok('after a reload it is as it was', await run('return t.text()') === was[1] && (await run(cursor)).split(',')[1] === was[2].split(',')[1], [await run(cursor), was[2]])
   } finally { shell.kill(); quiet.close() }
 }

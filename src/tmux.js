@@ -40,6 +40,7 @@ const TO_PANE = ['focus', 'key', 'type', 'paste', 'holdModifiers', 'modifiers', 
 const FROM_FRONT = ['onFolder', 'onProgress', 'onMark', 'onFind', 'onSelection', 'onFollowing', 'onModifiers']
 
 const encoder = new TextEncoder()
+const secret = () => `bloodterm-${crypto.getRandomValues(new Uint32Array(4)).join('-')}`
 
 export async function openTerminal(host, options = {}) {
   const o = withDefaults(options)
@@ -90,13 +91,13 @@ function tmuxView(host, own, o) {
   // then what comes before the answer is for the page that was there before.
   let token = ''
   const hail = (then) => {
-    token = `bloodterm-${crypto.getRandomValues(new Uint32Array(4)).join('-')}`
+    token = secret()
     tell([`display-message -p '${token} #{session_id}'`], then)
   }
   // Commands of one line are done at once. If one fails, tmux leaves out the rest. `then` gets the answers.
-  const tell = (commands, then, from = 'terminal') => {
+  const tell = (commands, then, from = 'terminal', word = '') => {
     if (left) return
-    asked.push({ left: commands.length, answers: [], then })
+    asked.push({ left: commands.length, answers: [], then, word })
     o.onData?.(encoder.encode(`${commands.join(' ; ')}\n`), from)
   }
   const answered = (answer) => {
@@ -107,6 +108,26 @@ function tmuxView(host, own, o) {
     if (answer.ok && --q.left) return
     asked.shift()
     q.then?.(q.answers)
+  }
+  // Before 3.8 tmux doesn't number the rows it captures. So a pane can show a line that ends the answer, and
+  // then speak as tmux. From such an answer on, nothing counts until tmux has said a word that no pane knows.
+  // tmux's own end of the answer comes in any case, and gives it away.
+  let held = null
+  const hold = (e) => {
+    held.push(e)
+    if (e.kind === 'end' || /^%(end|error) /.test(e.kind === 'news' ? e.text : '')) { held = null; leave(); return }
+    const q = asked[0]
+    if (e.kind !== 'answer' || e.text !== `${q.word}\n`) return
+    const all = held, answers = all.filter((e) => e.kind === 'answer').slice(0, -1), last = answers.pop()
+    held = null
+    if (!last || !answers.every((a) => a.ok) || answers.length + 1 > q.left || (last.ok && answers.length + 1 < q.left)) { leave(); return }
+    q.word = ''
+    all.forEach(heard)
+  }
+  const heard = ({ kind, ...e }) => {
+    if (kind === 'output') { const p = panes.get(e.pane); if (p?.ready) p.term.write(e.bytes) }
+    else if (kind === 'answer') answered(e)
+    else if (kind === 'news') { const space = `${e.text} `.indexOf(' '); NEWS[e.text.slice(1, space)]?.(e.text.slice(space + 1)) }
   }
   const say = (text) => { note.textContent = text.slice(0, 200); note.hidden = false; noting.set(() => { note.hidden = true }, 4000) }
   // What the user asked for.
@@ -159,7 +180,7 @@ function tmuxView(host, own, o) {
     'session-window-changed'(rest) {
       const [of, w] = rest.split(' ')
       if (of !== session) return
-      at = Number(w.slice(1))
+      at = Number(w?.slice(1))
       if (windows.has(at)) changed(); else load()
     },
     'layout-change'(rest) {
@@ -197,7 +218,7 @@ function tmuxView(host, own, o) {
       ...Object.fromEntries(FROM_FRONT.map((name) => [name, (...args) => { if (front === p) o[name]?.(...args) }])),
       onTitle(text) { p.title = text; if (front === p) o.onTitle?.(text) },
       onFocus(focused) {
-        if (focused && windows.get(at)?.active !== id) { wanted = id; tell([`select-pane -Z -t %${id}`], () => { wanted = null }, 'user') }
+        if (focused && !o.readOnly && windows.get(at)?.active !== id) { wanted = id; tell([`select-pane -Z -t %${id}`], () => { wanted = null }, 'user') }
         o.onFocus?.(focused)
       },
       onFontSize(px) { setOptions({ fontSize: px }); own.setOptions({ fontSize: px }); o.fontSize = px; o.onFontSize?.(px) },
@@ -216,6 +237,7 @@ function tmuxView(host, own, o) {
     p.ready = p.paused = false
     // It pauses panes that nobody fetches.
     tell([`refresh-client -A '%${p.id}:continue'`])
+    const word = numbered ? '' : secret()
     tell(capture(p.id, numbered, o.history), (answers) => {
       const all = panes.get(p.id) === p && redraw(answers, numbered)
       if (!all) return
@@ -223,7 +245,8 @@ function tmuxView(host, own, o) {
       Object.assign(p, { ready: true, mode: all.mode, title: all.title })
       if (p.paused) fetch(p)
       changed()
-    })
+    }, 'terminal', word)
+    if (word) tell([`display-message -p '${word}'`])
   }
 
   // ---- Typing. The keys of tmux that a user knows, after its prefix; those that would open
@@ -369,7 +392,7 @@ function tmuxView(host, own, o) {
   const tellSize = () => {
     const { w, h, x, y } = edges(), scrolled = own.element.querySelector('.bt-pane'), bars = scrolled.offsetWidth - scrolled.clientWidth
     const cols = Math.floor((body.clientWidth - bars - 2 * x) / w), rows = Math.floor((body.clientHeight - 2 * y) / h), next = `${cols}x${rows}`
-    if (sizing || next === size || cols < 2 || rows < 1) return
+    if (o.readOnly || sizing || next === size || cols < 2 || rows < 1) return
     size = next; sizing = true
     tell([`refresh-client -C ${size}`], () => { sizing = false; changed() })
   }
@@ -419,8 +442,10 @@ function tmuxView(host, own, o) {
   const dress = () => { applyTheme(el, own.theme); el.style.backgroundImage = own.theme.backdrop ?? ''; el.style.fontFamily = o.fontFamily }
   const start = (joined = false) => {
     started = true
-    // tmux still does what a page before this one, on a phone, may have asked for.
-    tell([`refresh-client -f 'pause-after=${BEHIND}${joined ? ',!ignore-size' : ''}'`])
+    // Who only watches has no say in the size. And tmux still does what a page before this one, on a phone,
+    // may have asked for.
+    polite = !!o.readOnly
+    tell([`refresh-client -f 'pause-after=${BEHIND}${polite ? ',ignore-size' : joined ? ',!ignore-size' : ''}'`])
     tell(["display-message -p '#{prefix}'"], ([{ ok, text }]) => { if (ok) prefix = prefixOf(text.trim()) })
     // Since when tmux can number the rows it captures isn't worth knowing.
     tell(['capture-pane -p -L -F -N -E 0'], ([{ ok }]) => { numbered = ok })
@@ -441,10 +466,10 @@ function tmuxView(host, own, o) {
   return {
     get front() { return front?.term },
     get waiting() { let n = 0; for (const p of panes.values()) n += p.term?.waiting ?? 0; return n },
-    hear({ kind, ...e }) {
-      if (kind === 'output') { const p = panes.get(e.pane); if (p?.ready) p.term.write(e.bytes) }
-      else if (kind === 'answer') { if (e.asked) answered(e) }
-      else if (kind === 'news') { const space = `${e.text} `.indexOf(' '); NEWS[e.text.slice(1, space)]?.(e.text.slice(space + 1)) }
+    hear(e) {
+      if (left || (e.kind === 'answer' && !e.asked)) return
+      if (!held && e.kind === 'answer' && asked[0]?.word) held = []
+      if (held) hold(e); else heard(e)
     },
     setOptions, giveBack,
     usePainter(name) { for (const p of panes.values()) p.term?.usePainter(name) },

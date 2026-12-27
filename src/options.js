@@ -67,7 +67,7 @@ const DEFAULTS = {
   onKey: undefined, // (event): return false to keep a key from the terminal
   findLinks: undefined, // (line) => [{ from, to, uri }]: links of the host's own in a line of text
   onLink: undefined, // (uri, event): instead of opening it in a new tab
-  onTmux: undefined, // (event): what tmux says in control mode (`tmux -CC`), see terminal.d.ts. tmux.js makes windows and panes of it
+  onTmux: undefined, // for tmux.js only, and not part of the interface: what tmux says in control mode
 }
 
 export function checkOptions(given) {
