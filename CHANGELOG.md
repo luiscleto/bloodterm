@@ -10,6 +10,8 @@
 - **Changed:** regular expressions have no lookahead, lookbehind or back references any more, the longest alternative wins, and `\w` knows all alphabets. `why` says what is wrong with a pattern.
 - Search ignores capitals in all alphabets, not only in English letters.
 - Without WebGPU, text is drawn faster, so a flood of output is read faster and stutters less on slow phones.
+- tmux: boxes and lines are drawn as such after attaching, and rows stay in their place. The prefix key also works while an editor such as Neovim is open. A new window's pane no longer takes the focus while you type the window's name.
+- tmux before 3.7: after attaching, backgrounds are complete, and pasting several lines no longer runs them one by one.
 - `openHeadless` takes the page's `cell` size and `theme`, so that programs get the same answers from a server as from the page. `setOptions` changes them later.
 - New for hosts: `write(output, done)` tells when output has been processed; `state`, `row()`, `clear()`, `select()`, `toRow()`, `onScroll` and `onLinkHover`.
 - Fixed: `onKey` returning `false` now also stops keys that type text.

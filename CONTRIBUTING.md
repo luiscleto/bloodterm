@@ -22,6 +22,7 @@ blood test term                    # core unit tests (~2 seconds)
 node test/run.mjs                  # browser tests in Chromium (~1 minute), with and without WebGPU
 node test/run.mjs phone shell      # run selected suites; --gpu or --rows for one painter
 node test/run.mjs --webkit         # non-touch suites in WebKit; --firefox for Firefox
+TMUX_BIN=/path/to/tmux node test/run.mjs tmux   # another tmux than the installed one
 ```
 
 The browser tests drive the demo page with touch, keyboard and mouse. They need Node and Chromium. `--webkit` needs WebKitGTK, `--firefox` needs `geckodriver`, and both need `sway` for a headless display.
