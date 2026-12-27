@@ -15,6 +15,8 @@
 - `openHeadless` takes the page's `cell` size and `theme`, so that programs get the same answers from a server as from the page. `setOptions` changes them later.
 - New for hosts: `write(output, done)` tells when output has been processed; `state`, `row()`, `clear()`, `select()`, `toRow()`, `onScroll` and `onLinkHover`.
 - Fixed: `onKey` returning `false` now also stops keys that type text.
+- Fixed: while you pinch at the end of a long history, the view stays there.
+- Fixed: new output makes blinking text blink again after a pause.
 - Fixed: a new theme no longer drops the colours that a program has set.
 - `text()`, `html()` and copied HTML no longer contain stray characters where a picture was.
 

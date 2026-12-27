@@ -69,6 +69,8 @@ Pages that use xterm.js's public interface in the usual way need only these line
 
 Call `term.setOptions(...)` to change options while open, or pass `undefined` to restore a default. Six options are read only when opening: `cols`, `rows`, `history`, `painter`, `words` and `wasm`.
 
+`history` is 10,000 rows by default. 50,000 full rows take about 20 MB at a phone's width and 65 MB at 158 columns.
+
 ```js
 import { THEMES } from 'bloodterm/themes.js'
 import { fromGhostty } from 'bloodterm/theme.js'
