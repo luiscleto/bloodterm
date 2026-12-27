@@ -31,8 +31,11 @@ test "a row is as few runs as its looks and wide characters allow" {
     let s = Term.new(20, 4, 100)
     s.write("plain \x1b[31mred\x1b[0m \u{65e5}\u{672c}x\r\n")
     let r = runs(s, 0)
-    assert(r == ["0+6 plain ", "6+3 red", "9+1  ", "10+2 \u{65e5}", "12+2 \u{672c}", "14+1 x"])
+    assert(r == ["0+6 plain ", "6+4 red ", "10+2 \u{65e5}", "12+2 \u{672c}", "14+1 x"])
     assert(runs(s, 1).len() == 0)
+    // Blanks belong to what is beside them, unless one can see them.
+    s.write("  \x1b[32mok\x1b[0m  \x1b[1mb\x1b[0m \x1b[4m \x1b[0m \x1b[41m \x1b[0m c")
+    assert(runs(s, 1) == ["0+6   ok  ", "6+2 b ", "8+1  ", "9+1  ", "10+1  ", "11+2  c"])
 }
 
 test "a background goes to the row's end, and spaces nobody sees don't" {

@@ -13,7 +13,7 @@ export default async ({ open, ok, draw }) => {
   p.expects = /none\.wasm|404|can't change|compileStreaming|Boundary/
   const is = async (what, code, want) => { const got = await run(code); ok(what, JSON.stringify(got) === JSON.stringify(want), got) }
 
-  await run(`render({ painter: '${draw}', fontSize: 14, onSize: () => { window.place = document.querySelector('.mine'); render() } })`); await sleep(700)
+  await run(`render({ painter: '${draw}', fontSize: 14, onSize: () => { window.place = document.querySelector('.mine'); render() } })`); await soon(`window.place && !place.isConnected && !place.childElementCount`); await sleep(100)
   await is('unmounted while it opens, it is closed', `return [opened, place.isConnected, place.childElementCount, ref.current]`, [[], false, 0, null])
 
   await run(`window.heard = []; window.props = { painter: '${draw}', fontSize: 14, theme: { base: '#102030' }, onData: () => heard.push('old') }; render(props)`)
