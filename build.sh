@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds web/bloodterm.wasm. Needs blood 0.0.24 and wasm-ld (package lld).
+# Builds web/bloodterm.wasm. Needs blood 0.0.25 and wasm-ld (package lld).
 set -e
 cd "$(dirname "$0")"
 command -v wasm-ld >/dev/null || { echo "build.sh: wasm-ld is missing; install lld" >&2; exit 1; }

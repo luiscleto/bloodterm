@@ -9,10 +9,10 @@ A touch-first web terminal, its core written in [Blood](https://github.com/anoma
 ## Use it in a page
 
 ```sh
-npm install github:luiscleto/bloodterm#v0.3.4
+npm install github:luiscleto/bloodterm#v0.3.5
 ```
 
-Without npm, take `bloodterm-0.3.4.tgz` from the [release](https://github.com/luiscleto/bloodterm/releases) and serve its `web/` folder. Nothing has to be built.
+Without npm, take `bloodterm-0.3.5.tgz` from the [release](https://github.com/luiscleto/bloodterm/releases) and serve its `web/` folder. Nothing has to be built.
 
 ```js
 import { openTerminal } from 'bloodterm'      // or './web/terminal.js'
@@ -38,10 +38,10 @@ This is an early version. It works in Chrome, Safari and Firefox.
 
 ## Use the core in a Blood program
 
-The core has no page in it: output in, text, colours, links and selection out. Needs Blood 0.0.24.
+The core has no page in it: output in, text, colours, links and selection out. Needs Blood 0.0.25.
 
 ```sh
-blood pkg add github:luiscleto/bloodterm@v0.3.4 --path term --name bloodterm
+blood pkg add github:luiscleto/bloodterm@v0.3.5 --path term --name bloodterm
 ```
 
 ```blood

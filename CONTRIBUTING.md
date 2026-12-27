@@ -2,7 +2,7 @@
 
 ## Build and test
 
-`web/bloodterm.wasm` is in the repository. To build it: `./build.sh`, with Blood 0.0.24 and `wasm-ld`.
+`web/bloodterm.wasm` is in the repository. To build it: `./build.sh`, with Blood 0.0.25 and `wasm-ld`.
 
 ```sh
 blood test term                    # the core alone, 2 seconds

@@ -1,5 +1,9 @@
 # Changes
 
+## 0.3.5
+
+- Blood programs that use the core now need Blood 0.0.25. For web pages nothing changes.
+
 ## 0.3.4
 
 - Italics in Blood's font now also show in WebKitGTK browsers, such as GNOME Web. The font's file is smaller too: 25 KB instead of 45.
