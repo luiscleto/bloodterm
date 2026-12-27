@@ -1,41 +1,35 @@
 # bloodterm
 
-A touch-first web terminal, its core written in [Blood](https://github.com/anomalyco/blood). Output goes in, typed bytes come out. It is a part for your page, not an app: it knows nothing about servers or shells.
+A touch-first web terminal with its core written in [Blood](https://github.com/anomalyco/blood). Output goes in, typed bytes come out. It is a component for your page, not an app: it knows nothing about servers or shells.
 
 **Try it, best on a phone: https://cleto.dev/bloodterm/**
 
 ![Three phone screens: the welcome text with a drop of blood, colours and lines, and wide characters with emoji](docs/phone.webp)
 
-## Use it in a page
+## Get started
 
 ```sh
 npm install bloodterm
 ```
 
-Without npm, take `bloodterm-0.3.6.tgz` from the [release](https://github.com/luiscleto/bloodterm/releases) and serve its `web/` folder. Nothing has to be built.
+Without npm, download `bloodterm-0.3.6.tgz` from the [release](https://github.com/luiscleto/bloodterm/releases) and serve its `web/` folder. Nothing has to be built.
+
+Include `bloodterm/terminal.css` (or `web/terminal.css`), and `bloodterm/fonts.css` (`web/fonts.css`) if you want Blood's Open Mono font. Give the container element a height.
 
 ```js
 import { openTerminal } from 'bloodterm'      // or './web/terminal.js'
+import 'bloodterm/terminal.css'
+import 'bloodterm/fonts.css'
 
+socket.binaryType = 'arraybuffer'
 const term = await openTerminal(element, {
   onData: (bytes) => socket.send(bytes),
   onSize: ({ cols, rows }) => resize(cols, rows),
 })
-socket.onmessage = (e) => term.write(new Uint8Array(e.data))
+socket.onmessage = (e) => term.write(typeof e.data === 'string' ? e.data : new Uint8Array(e.data))
 ```
 
-- `term.write` takes a string or a `Uint8Array`.
-- The page also needs `web/terminal.css` (`bloodterm/terminal.css`), and `web/fonts.css` (`bloodterm/fonts.css`) for Blood's font.
-- Give the element a height.
-- To open the first terminal without a wait, call `preload()` from `web/preload.js` when the page loads. It fetches everything at once. Give the files a `Cache-Control` that lets the browser keep them.
-- Vite, webpack and Next.js need no settings. With esbuild, copy `bloodterm.wasm` beside your script and add `--loader:.woff2=file` for the font.
-- Safari keeps refusing a script that once failed to load, until the page is loaded anew. Offer that, or serve the folder under a second address.
-- If `bloodterm.wasm` isn't beside the scripts, pass its address as `wasm`. Serve it as `application/wasm`.
-- A content security policy has to allow `'wasm-unsafe-eval'` in `script-src`.
-- WebGPU needs `https` or `localhost`. Anywhere else, page text is used. With page text, very quick swipes can briefly show an empty band.
-- The download, compressed: 314 KB for the module, 33 KB for scripts and styles, 4 KB for the extra themes. With Brotli instead of gzip, the module is 256 KB. The font is 84 KB for Latin (regular, bold and italic), and more only when a character needs it.
-
-This is an early version. It works in Chrome, Safari and Firefox.
+`term.write` accepts a string or a `Uint8Array`. This is an early version; it works in Chrome, Safari and Firefox.
 
 ### With React
 
@@ -47,30 +41,91 @@ import 'bloodterm/fonts.css'
 <Terminal ref={setTerm} onData={send} style={{ height: 400 }} />
 ```
 
-Every option is a prop. `ref` gives the terminal once it is open, with `write` and the rest. Only `cols`, `rows`, `history`, `painter`, `words` and `wasm` are read once: to change one of these, change the `key` too, which opens a new terminal. Needs React 18 or newer.
+Needs React 18 or newer. Every option is a prop, and `ref` receives the terminal once it opens (or use `onReady`). To change one of the six fixed options listed below, change `key` so React opens a new terminal.
 
-### After a reload or a lost connection
+## Features
 
-`term.save()` gives the whole terminal as bytes: screen, history and what a running program had set, but no pictures. `restore` goes on from there, in this terminal or a new one.
+- **Touch**: native scrolling that glides like the rest of the device; long-press selection with handles and a Copy button; tapped links show their address before opening.
+- **Typing**: phone keyboards, input methods, dead keys, pastes, and Kitty's keyboard protocol.
+- **Pinch to resize**: two fingers scale the text and re-wrap lines.
+- **Reading**: search (including regular expressions), clickable links (including long addresses wrapped across lines or inside boxes), Kitty and Sixel pictures, emoji, prompt jumps, and screen-reader announcements.
+- **Staying put**: output arriving below never shifts the text you are reading.
+- **Themes and ligatures**: Blood's dark look by default, 42 extra themes, and Ghostty theme files. `ligatures: true` joins programming ligatures when your font has them (Open Mono has none).
 
-A server can keep a session while nobody watches, in Node, Bun or Deno:
+## Options, themes and control
+
+[`src/options.js`](src/options.js) lists every option and its default; [`web/terminal.d.ts`](web/terminal.d.ts) documents every method.
+
+Call `term.setOptions(...)` to change options while open, or pass `undefined` to restore a default. Six options are read only when opening: `cols`, `rows`, `history`, `painter`, `words` and `wasm`.
+
+```js
+import { THEMES } from 'bloodterm/themes.js'
+import { fromGhostty } from 'bloodterm/theme.js'
+
+term.setTheme(THEMES['Tokyo Night'])
+term.setTheme({ dark: THEMES.Blood, light: THEMES['Blood Light'] })   // follows system scheme
+term.setTheme({ base: '#102030', accent: '#ff8800' })                 // rest from default
+term.setTheme(fromGhostty(text))
+```
+
+- `onData(bytes, from)` tells you who sent the bytes: `'user'` (typing, pastes, mouse) or `'terminal'` (replies to program queries and focus reports).
+- `term.write` processes output in short slices shared across all terminals on the page, so floods never freeze it. Check `term.waiting` (queued bytes) to slow a fast program down, and do not mutate a `Uint8Array` while `term.waiting > 0`.
+
+## Sessions and tmux
+
+### Save and restore
+
+`term.save()` returns the terminal state as bytes: screen, history and program modes, without pictures or the selection. Pass those bytes to `term.restore(saved)` to resume in the same terminal or a new one after a reload or reconnect.
+
+### Keep a session on a server
+
+`bloodterm/headless.js` runs the same core without a browser, in Node, Bun or Deno:
 
 ```js
 import { openHeadless } from 'bloodterm/headless.js'
 
 const kept = await openHeadless({ cols: 80, rows: 24 })
 program.onData((bytes) => { kept.write(bytes); for (const b of browsers) b.send(bytes) })
-// When a browser joins: give the program and `kept` its size, then
-browser.send(kept.save())      // the page calls term.restore with this, and term.write with all that follows
+
+// When a browser joins: resize the program and `kept` first, then send the snapshot
+browser.send(kept.save())   // page calls term.restore(snapshot), then term.write for later bytes
 ```
 
-### tmux's windows and panes
+### tmux windows and panes
 
-Import `openTerminal` from `bloodterm/tmux.js` instead, and add `bloodterm/tmux.css`. Then `tmux -CC` or `tmux -CC attach` shows tmux's windows as tabs and its panes as terminals of their own, on a phone one at a time. It needs tmux 3.2 or newer and adds 10 KB. With `save()`, a new page can go on in a session where it is already running; only one page at a time.
+Import `openTerminal` from `bloodterm/tmux.js` instead of `bloodterm`, and add `bloodterm/tmux.css`. Running `tmux -CC` or `tmux -CC attach` then shows tmux windows as tabs and panes as separate terminals (one at a time on a phone). Needs tmux 3.2 or newer and adds 10 KB compressed. Combined with `save()`, a new page can rejoin an already-running session (one page at a time).
+
+## Serving, sizes and security
+
+### Security
+
+Program output is treated as untrusted:
+
+- Programs cannot read the clipboard unless you supply `readClipboard`.
+- Program links are restricted to `schemes` (default `http`, `https` and `mailto`); their real address is shown on hover and in a confirmation bar before a tap opens them.
+- Programs may write to the clipboard unless you set `programCopies: false`, and show pictures unless you set `pictures: false`. Stored pictures are capped at 64 MB unpacked.
+
+### Bundlers and headers
+
+- **Vite, webpack and Next.js** need no extra configuration.
+- **esbuild**: copy `bloodterm.wasm` beside your output script and pass `--loader:.woff2=file` for the font.
+- **WebAssembly path and MIME type**: if `bloodterm.wasm` is not beside the scripts, pass its URL as `wasm`. Serve it as `application/wasm`.
+- **Content Security Policy**: allow `'wasm-unsafe-eval'` in `script-src`.
+- **WebGPU**: requires `https` or `localhost`. Elsewhere bloodterm uses page text, where very fast swipes can briefly show a blank band.
+- **Faster first open**: when serving `web/` directly, call `preload()` from `bloodterm/preload.js` (`web/preload.js`) early so the script and WebAssembly module load in parallel. Set a `Cache-Control` header so the browser keeps them.
+- **Safari**: keeps refusing a module script that once failed to load until the page reloads. Offer a reload, or serve `web/` under a second address.
+
+### Download sizes (compressed)
+
+- `bloodterm.wasm`: 313 KB gzip (256 KB Brotli)
+- `terminal.js` and styles (`terminal.css`, `fonts.css`): 32 KB gzip
+- `themes.js`: 4 KB gzip
+- `tmux.js` and `tmux.css`: 10 KB gzip
+- Open Mono font: 84 KB for Latin (regular, bold and italic); other character ranges load only when needed
 
 ## Use the core in a Blood program
 
-The core has no page in it: output in, text, colours, links and selection out. Needs Blood 0.0.25.
+The core has no browser code: output goes in; text, colours, links and selection come out. Needs Blood 0.0.25.
 
 ```sh
 blood pkg add github:luiscleto/bloodterm@v0.3.6 --path term --name bloodterm
@@ -83,83 +138,29 @@ let text = std.bytes.Bytes.new()
 t.push_line(0, mut text)                   // "hello Blood"
 ```
 
-## Run the demo yourself
-
-Its shell is pretended and stays in the page (`demo/shell.js`); `--shell` gives you a real one.
-
-```sh
-node demo/serve.mjs            # http://127.0.0.1:8790/
-node demo/serve.mjs --shell    # also bash in a new, empty folder, for this computer only
-```
-
-## What it does
-
-- Touch: swipes glide as everywhere else on the device. A long press selects, with handles and a Copy button. A tapped link shows its address before it opens.
-- Typing: phone keyboards, input methods, dead keys, pastes, and Kitty's keyboard protocol.
-- Two fingers change the text's size, and lines wrap anew.
-- Reading: search, also with regular expressions, links, also those that a program broke over several lines, pictures (Kitty and Sixel), emoji, jumping between prompts, and output read aloud by screen readers.
-- Staying put: text you are reading doesn't move while output arrives.
-- Looks: Blood's colours by default, 42 more themes, and Ghostty's theme files. `ligatures: true` draws signs joined if your font does, such as an arrow for `=>`; Blood's font has none.
-
-## Options and functions
-
-[`src/options.js`](src/options.js) lists every option with its default, and [`web/terminal.d.ts`](web/terminal.d.ts) every function. `setOptions` changes options later (all except `cols`, `rows`, `history`, `painter`, `words` and `wasm`); `undefined` brings a default back.
-
-```js
-import { THEMES } from 'bloodterm/themes.js'
-import { fromGhostty } from 'bloodterm/theme.js'
-
-term.setTheme(THEMES['Tokyo Night'])
-term.setTheme({ dark: THEMES.Blood, light: THEMES['Blood Light'] })   // follows the system
-term.setTheme({ base: '#102030', accent: '#ff8800' })                 // the rest is the default's
-term.setTheme(fromGhostty(text))
-```
-
-`write` works for a few milliseconds at a time, shared by all terminals of a page, so that no output makes it stutter. The rest follows by itself; `term.waiting` says how many bytes wait, if you want to slow the program down.
-
-Output is not trusted. A program can't read the clipboard unless you pass `readClipboard`. Its links can only lead to the `schemes` you allow; their real address is shown on hover, and in a bar before a tap opens them. It may write to the clipboard, unless you set `programCopies: false`, and show pictures, unless you set `pictures: false`. A picture may take 64 MB unpacked.
-
-`onData` also says who the bytes are from: the `'user'`, or the `'terminal'` itself, which answers programs' questions.
-
 ## What is in Blood?
 
-The core: Blood's own terminal engine, `vt`, and about 2,800 lines around it for rows, keys, selection, links, search and saving. The page's side is about 3,100 lines of JavaScript: touch, phone keyboards, drawing with WebGPU, tmux's tabs, and everything that needs the browser. More of it may move to Blood.
+The core is Blood's terminal engine (`vt`) plus about 3,000 lines of Blood for rows, keys, selection, links, search, tmux parsing and saving. The browser side is about 3,300 lines of JavaScript for touch, phone keyboards, WebGPU and DOM rendering, tmux tabs and browser APIs. More may move to Blood over time.
 
-## How it works
+For the architecture, local demo, building and tests, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-![The program talks to your code, your code to terminal.js, and that to the core in Blood and to one of two painters](docs/parts.svg)
-
-The core in `term/` wraps Blood's terminal engine, `vt`, and decides everything that needs no page: what the text is, which rows changed, what a key means. The page's side in `src/` has the screen, the fingers and the browser. `src/core.js` is the only file that talks to the core, through `exports/`. `term/engine.blood` is the only one that reads the engine's own storage.
-
-The browser scrolls, not we. That is why a swipe feels right. It also means that only the rows in view exist, so selecting has to be our own: a browser forgets a selection whose rows have left the page.
-
-![Output is kept at once and drawn with the screen's next picture; while a finger scrolls, only rows coming into view are drawn](docs/picture.svg)
-
-There are two painters behind one interface: WebGPU where there is any, and page text everywhere else.
-
-![What a finger can do: scroll, tap or select](docs/touch.svg)
-
-Every row has a place, counted from the first row there ever was. It stays the same when old rows are dropped, which is what keeps the text still.
-
-To build, test or change it, see [CONTRIBUTING.md](CONTRIBUTING.md).
-
-## Others
+## Comparison with other terminals
 
 What each says about itself, as of December 2026:
 
-| | Engine | Draws with | |
+| | Engine | Draws with | Notes |
 |---|---|---|---|
-| [xterm.js](https://github.com/xtermjs/xterm.js) | JavaScript | page text or WebGL | What VS Code uses, with many add-ons. Take this one if you need something proven. |
-| [ghostty-web](https://github.com/coder/ghostty-web) | Ghostty's | canvas | Aims to have xterm.js's interface. |
-| [wterm](https://github.com/vercel-labs/wterm) | its own in Zig, 88 KB, or Ghostty's | page text or WebGL | The browser's own selection and search work on the rows that are mounted. |
-| [restty](https://github.com/wiedymi/restty) | Ghostty's | WebGPU or WebGL | Shapes text, so letters join, and has shaders. |
-| bloodterm | Blood's | WebGPU or page text | Made for touch first. |
+| [xterm.js](https://github.com/xtermjs/xterm.js) | JavaScript | page text or WebGL | Used by VS Code, with many add-ons. Choose this if you need something proven. |
+| [ghostty-web](https://github.com/coder/ghostty-web) | Ghostty's | canvas | Aims for the xterm.js interface. |
+| [wterm](https://github.com/vercel-labs/wterm) | Zig (88 KB) or Ghostty's | page text or WebGL | Browser selection and search work on the rows in the page. |
+| [restty](https://github.com/wiedymi/restty) | Ghostty's | WebGPU or WebGL | Shapes text so letters join, and supports shaders. |
+| bloodterm | Blood's | WebGPU or page text | Built for touch first. |
 
-## Not there yet
+## Limitations
 
-- iTerm2's pictures. xterm.js's interface.
-- Arabic and Hebrew: words are drawn whole and from right to left, but follow each other from left to right, as in kitty. Selecting a part of such a word selects other letters than those under the finger. `joinLetters: false` is for programs that order the letters themselves.
+- No iTerm2 inline pictures and no xterm.js compatibility layer.
+- Arabic and Hebrew words are drawn whole and right to left, but words still run left to right (as in kitty). Selecting part of a right-to-left word can highlight different letters than those under your finger. Set `joinLetters: false` for programs that reorder right-to-left text themselves.
 
 ## Licence
 
-MIT. The engine, the themes and the look are Blood's (MIT, © 2026 Anomaly), the font is Open Mono (Open Font License), and [Pele](https://pele.run) draws the diagrams. See [NOTICE.md](NOTICE.md).
+MIT. The engine, themes and default look are from Blood (MIT, © 2026 Anomaly), the font is Open Mono (SIL Open Font License), and [Pele](https://pele.run) draws the diagrams. See [NOTICE.md](NOTICE.md).

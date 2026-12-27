@@ -2,20 +2,20 @@
 
 ## 0.4.0
 
-- On npm: `npm install bloodterm`.
-- A component for React 18 and 19, `bloodterm/react.js`. Vite 6 and 7 need no settings any more, and TypeScript accepts the imports of the CSS files.
-- `term.save()` and `term.restore()`: go on after a reload or a lost connection. `bloodterm/headless.js` keeps a session on a server, without a page.
-- tmux: with `openTerminal` from `bloodterm/tmux.js`, `tmux -CC` shows windows as tabs and panes as terminals. Without it, a button offers to detach.
-- A long address that a program broke over several lines is one link, also in a box.
-- A flood of output no longer makes the page stutter, also with several terminals. Reading it takes longer on slow devices.
-- While output rushes by, screen readers hear it, and every tap opens the keyboard.
-- Programs that ask are told that Sixel pictures and copying work, where you allow them.
-- Titles set the way `screen` and tmux do are titles, and no longer appear as text.
-- Text that a program lets blink does. It rests with the cursor, and never blinks for who asked the system for less motion. `blinkText: false` turns it off.
-- `ligatures: true` draws signs joined where the font does. Until now, some fonts could join them in page text without being asked.
-- The cursor you chose in the options comes back when a program resets the terminal or the cursor. It used to become a block that doesn't blink.
-- Text no longer stops short of the lower edge after a bar to scroll sideways has come or gone.
-- `setOptions` with an option set to `undefined` brings its default back. `term.cell` is the size of a character.
+- Published on npm (`npm install bloodterm`); Vite 6 and 7 need no extra configuration, and TypeScript accepts the CSS imports.
+- React 18 and 19 component (`bloodterm/react.js`).
+- `term.save()` and `term.restore()` resume a session after a reload or lost connection; `bloodterm/headless.js` keeps a session on a server in Node, Bun or Deno.
+- tmux control mode (`tmux -CC`): importing `openTerminal` from `bloodterm/tmux.js` (with `bloodterm/tmux.css`) shows windows as tabs and panes as terminals; without it, a button offers to detach.
+- Heavy output no longer makes the page stutter, even with several terminals open (draining it takes a little longer on slow devices).
+- Long web addresses wrapped across lines by a program are detected as one link, including inside bordered boxes.
+- `ligatures: true` joins programming ligatures when the font supports them; when off, fonts in page-text mode no longer join them unasked.
+- Blinking text now blinks in step with the cursor, pauses when idle, and stays steady when reduced motion is preferred (`blinkText: false` turns it off).
+- Programs querying terminal capabilities are now told that Sixel pictures and clipboard writes work when those options are enabled.
+- Window titles sent in `screen` and tmux format (`ESC k`) are handled as titles instead of appearing as text.
+- While output streams continuously, screen readers keep announcing it and taps reliably open the on-screen keyboard.
+- Your chosen cursor style and blink return after a program resets the terminal or cursor, instead of becoming a steady block.
+- Text no longer stops short of the bottom edge after a horizontal scroll bar appears or disappears.
+- Passing `undefined` to `setOptions` restores an option's default; `term.cell` returns the pixel size of a character cell.
 
 ## 0.3.6
 

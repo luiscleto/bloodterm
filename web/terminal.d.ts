@@ -1,11 +1,14 @@
-/** A colour as a number (0xdc1f3a) or as text ('#dc1f3a'). */
+/** A colour as a 24-bit number (`0xdc1f3a`) or CSS hex string (`'#dc1f3a'`). */
 export type Color = number | string
 
-/** Colours. What is left out comes from the default theme, `BLOOD` in theme.js. */
+/**
+ * Terminal colour palette. Omitted fields fall back to the default Blood theme (`BLOOD` in `theme.js`),
+ * except `cursorText` (falls back to `base`) and `accent` (falls back to `link`, `cursor` or Blood's accent).
+ */
 export interface Theme {
   /** Display name of the theme. */
   name?: string
-  /** Whether it is one for dark surroundings. */
+  /** Whether the theme is designed for dark surroundings (affects UI controls). */
   isDark?: boolean
   /** Default text colour. */
   ink?: Color
@@ -13,255 +16,264 @@ export interface Theme {
   base?: Color
   /** Cursor colour. */
   cursor?: Color
-  /** Text colour inside a block cursor. */
+  /** Text colour drawn inside a block cursor. */
   cursorText?: Color
-  /** Selection colour, laid over the text with `pickStrength`. */
+  /** Selection highlight colour, blended over text using `pickStrength`. */
   pick?: Color
-  /** Opacity of the selection overlay, 0 to 1. */
+  /** Opacity of the selection highlight, from 0 to 1. */
   pickStrength?: number
   /** Highlight colour for search matches. */
   match?: Color
   /** Underline colour for hovered or tapped links. */
   link?: Color
-  /** Everything the terminal adds itself: handles, bars, progress. */
+  /** Colour for terminal controls: selection handles, bars and progress indicator. */
   accent?: Color
-  /** The sixteen ANSI colours used by programs. */
+  /** The 16 ANSI colours (0–15) used by programs. */
   ansi?: Color[]
-  /** Any CSS background, shown behind the text. */
+  /** Optional CSS `background-image` shown behind the terminal text. */
   backdrop?: string
 }
-/** Two themes that follow the system colour scheme. */
+
+/** A dark and light theme pair that follows the system colour scheme automatically. */
 export interface ThemePair { dark: Theme, light: Theme }
 
-/** Grid dimensions in columns and rows. */
+/** Grid size in columns and rows. */
 export interface Size { cols: number, rows: number }
-/** Search match count and 0-based index of the current match (-1 if none). `wrong` if it is no regular expression. */
+
+/** Search result: total match count, 0-based active match index (`-1` if none), and `wrong` if a regex pattern is invalid. */
 export interface Found { count: number, index: number, wrong?: boolean }
-/** How `find` compares. With `pattern` the text is a regular expression, in time that grows only with the text. */
+
+/** Options for `find()`. All default to `false`. When `pattern` is `true`, `text` is a regular expression that runs in linear time. */
 export interface FindOptions { matchCase?: boolean, wholeWord?: boolean, pattern?: boolean }
-/** Link range in a line (UTF-16 offsets, `to` exclusive) and its target. */
+
+/** A custom link returned by `findLinks`: UTF-16 character range (`to` exclusive) within the line and its target URI. */
 export interface HostLink { from: number, to: number, uri: string }
-/** Drawing backend: WebGPU canvas or DOM page text. */
+
+/** Active rendering backend: WebGPU canvas (`'gpu'`) or DOM page text (`'rows'`). */
 export type Painter = 'gpu' | 'rows'
 
-/** Options that `setOptions` can change. options.js has the defaults. */
+/**
+ * Options that can be updated while the terminal is open via `setOptions()`.
+ * Passing `undefined` for an option restores its default (see `src/options.js`).
+ */
 export interface ChangingOptions {
-  /** Columns and rows follow the element's size. */
+  /** Resize columns and rows automatically to fit the container element. Default `true`. */
   autofit?: boolean
-  /** CSS font-family list for terminal text. */
+  /** CSS `font-family` list for terminal text. */
   fontFamily?: string
-  /** Font size in pixels. */
+  /** Font size in pixels. Default `14`. */
   fontSize?: number
-  /** Two fingers change the text's size. False leaves pinching to the page. */
+  /** Allow two-finger pinch to resize terminal text; `false` leaves pinching to the page. Default `true`. */
   pinchText?: boolean
-  /** Regular text font weight. */
+  /** Font weight for regular text. Default `400`. */
   fontWeight?: number
-  /** Bold text font weight. */
+  /** Font weight for bold text. Default `700`. */
   fontWeightBold?: number
-  /** Row height as a multiple of the font's own height. */
+  /** Row height as a multiple of the font's height. Default `1`. */
   lineHeight?: number
-  /** Extra horizontal space per cell, in pixels. */
+  /** Extra horizontal spacing per cell, in pixels. Non-zero values disable `ligatures`. Default `0`. */
   letterSpacing?: number
-  /** Horizontal padding beside the text, in pixels. */
+  /** Horizontal padding beside the text, in pixels. Default `12`. */
   paddingX?: number
-  /** Vertical padding above and below the text, in pixels. */
+  /** Vertical padding above and below the text, in pixels. Default `8`. */
   paddingY?: number
 
-  /** Draws words in Arabic, Hindi and other joining scripts whole, right to left where they are. */
+  /** Draw words in Arabic, Hindi and other joining scripts whole, right to left where appropriate. Default `true`. */
   joinLetters?: boolean
-  /** Signs that the font joins, such as an arrow for `=>`, are drawn joined. Those under the cursor stay apart, and with `letterSpacing` all do. Default false. */
+  /** Join programming ligatures (such as `=>`) when supported by the font. Disabled under the cursor and when `letterSpacing` is non-zero. Default `false`. */
   ligatures?: boolean
-  /** Theme or dark/light pair; defaults to Blood. */
+  /** Theme or dark/light pair. Defaults to Blood. */
   theme?: Theme | ThemePair
-  /** 1 to 21. 4.5 makes any text a program colours readable. */
+  /** Minimum contrast ratio (1 to 21) for program-coloured text. `4.5` keeps all text legible. Default `1`. */
   minimumContrast?: number
-  /** Cursor shape, until a program sets it. */
+  /** Default cursor shape until a program changes it; restored after terminal or cursor resets. Default `'block'`. */
   cursorStyle?: 'block' | 'underline' | 'bar'
-  /** Whether the cursor blinks, until a program sets it. Defaults to true. */
+  /** Whether the cursor blinks until a program changes it; pauses when idle. Default `true`. */
   cursorBlink?: boolean
-  /** Draws a short trail when a block cursor jumps. */
+  /** Draw a brief trail when a block cursor jumps across cells. Default `true`. */
   cursorTrail?: boolean
-  /** Text that a program lets blink does so, until nobody has typed for a while, and never where the system asks for less motion. False draws it steady. Default true. */
+  /** Animate blinking text in step with the cursor; pauses when idle and respects reduced-motion settings. Default `true`. */
   blinkText?: boolean
-  /** Shows beside prompts whether each command failed (OSC 133). */
+  /** Show pass/fail marks beside shell prompts (OSC 133). Default `true`. */
   commandMarks?: boolean
-  /** Flashes an edge glow when a program rings the bell. */
+  /** Flash an edge glow when a program rings the bell. Default `true`. */
   bell?: boolean
-  /** Shows a progress bar at the top (OSC 9;4). */
+  /** Show a progress bar along the top edge when reported by a program (OSC 9;4). Default `true`. */
   progress?: boolean
 
-  /** Ignores typed keys, text and pastes. */
+  /** Ignore keyboard input, typing and pastes. Default `false`. */
   readOnly?: boolean
-  /** Whether a tap opens the phone's keyboard. */
+  /** Open the on-screen keyboard on tap on touch devices. Set `false` for tap-only programs. Default `true`. */
   touchKeyboard?: boolean
-  /** Whether a plain click opens a link, or only with Ctrl or Command. */
+  /** Open links on a plain click (`'plain'`) or only with Ctrl/Command (`'ctrl'`). Default `'plain'`. */
   linkClick?: 'plain' | 'ctrl'
-  /** Allowed URI schemes for program links; plain text only detects http, https and mailto. */
+  /** Allowed URI schemes for program-created links (OSC 8); plain-text detection matches only `http`, `https` and `mailto`. Default `['http', 'https', 'mailto']`. */
   schemes?: string[]
-  /** Programs may show pictures (Kitty, Sixel). Off, a program that asks gets no answer, and pictures already there go. */
+  /** Allow programs to display Kitty and Sixel pictures (up to 64 MB unpacked). Turning this off clears existing pictures. Default `true`. */
   pictures?: boolean
-  /** Programs may write text to the clipboard (OSC 52). */
+  /** Allow programs to write text to the clipboard (OSC 52). Default `true`. */
   programCopies?: boolean
-  /** Lets programs read the clipboard (OSC 52); without it they can't. */
+  /** Called when a program requests clipboard contents (OSC 52). Omitted by default so programs cannot read the clipboard. */
   readClipboard?: (which: string) => string | Promise<string>
 
   /**
-   * Bytes for the program, and who they are from: the 'user' (typed text, keys, pastes and the mouse) or
-   * the 'terminal' itself (answers to the program's questions, and that the focus came or went).
+   * Called with bytes to send to the program.
+   * `from` is `'user'` for typing, keys, pastes and mouse events, or `'terminal'` for replies to program queries and focus reports.
    */
   onData?: (bytes: Uint8Array, from: 'user' | 'terminal') => void
-  /** Called when columns or rows change. */
+  /** Called when the terminal grid dimensions change. */
   onSize?: (size: Size) => void
-  /** Called after two fingers changed the text's size, in pixels. */
+  /** Called with the new font size in pixels after a pinch gesture. */
   onFontSize?: (px: number) => void
-  /** Called with the size that would fit when `autofit` is off. */
+  /** Called with the grid size that fits the element when `autofit` is `false`. */
   onFit?: (size: Size) => void
-  /** Called when the program sets the window title. */
+  /** Called when a program sets the window title. */
   onTitle?: (title: string) => void
-  /** Called with the program's current folder, usually a file: address. */
+  /** Called when a program reports its working directory (usually a `file:` URI). */
   onFolder?: (address: string) => void
-  /** Called when the program rings the bell. */
+  /** Called when a program rings the bell. */
   onBell?: () => void
-  /** Called for program notifications (OSC 9, 99, 777). */
+  /** Called when a program sends a desktop notification (OSC 9, 99 or 777). */
   onNotify?: (note: { title: string, body: string }) => void
-  /** Called when the program reports progress (OSC 9;4). */
+  /** Called when a program reports progress (OSC 9;4). */
   onProgress?: (progress: { state: 'none' | 'normal' | 'error' | 'unknown' | 'paused', percent: number | null }) => void
   /** Called on shell prompt marks (OSC 133). */
   onMark?: (mark: { kind: 'prompt' | 'command' | 'output' | 'end', code: number | null }) => void
-  /** Called after text is written to the clipboard. */
+  /** Called after text is copied to the clipboard. */
   onCopy?: (text: string) => void
-  /** Called when search results or the current match change. */
+  /** Called when search results or the active match change. */
   onFind?: (found: Found) => void
-  /** Called after the selection changed; `selected` is false when nothing is selected. */
+  /** Called when the selection changes; `false` when cleared. */
   onSelection?: (selected: boolean) => void
-  /** Called when the view starts or stops staying at the newest output. */
+  /** Called when the view starts or stops staying pinned to the latest output. */
   onFollowing?: (following: boolean) => void
-  /** Called when the terminal gets or loses keyboard focus. */
+  /** Called when the terminal gains or loses keyboard focus. */
   onFocus?: (focused: boolean) => void
-  /** Called after the painter changed, also by itself when the graphics card is lost. */
+  /** Called after the painter changes, including automatically when WebGPU becomes ready late or is lost. */
   onPainter?: (painter: Painter) => void
-  /** Called when held modifier bits from `holdModifiers` change. */
+  /** Called when held modifier bits set via `holdModifiers()` change. */
   onModifiers?: (bits: number) => void
-  /** Return false to keep a key from the terminal. */
+  /** Intercept keyboard events; return `false` to prevent bloodterm from handling the key. */
   onKey?: (event: KeyboardEvent) => boolean | void
-  /** Returns host-defined links in a wrapped line of text. */
+  /** Return custom links for a wrapped line of text (e.g. file paths or issue numbers). */
   findLinks?: (line: string) => HostLink[] | null | undefined
-  /** Handles opening a link instead of opening it in a new tab. */
+  /** Handle opening a link yourself instead of opening it in a new browser tab. */
   onLink?: (uri: string, event: Event) => void
 }
 
+/** Options for `openTerminal()`. The six fields below are read once and cannot be changed with `setOptions()`. */
 export interface Options extends ChangingOptions {
-  /** Initial columns, until `autofit` measures the element. */
+  /** Initial columns, used until `autofit` measures the element. Default `80`. */
   cols?: number
-  /** Initial rows, until `autofit` measures the element. */
+  /** Initial rows, used until `autofit` measures the element. Default `24`. */
   rows?: number
-  /** Maximum scrollback rows kept above the screen. */
+  /** Maximum scrollback rows kept above the screen. Default `10000`. */
   history?: number
-  /** 'gpu' (WebGPU), 'rows' (page text), or 'auto' (WebGPU where available). */
+  /** Rendering backend: `'gpu'` (WebGPU), `'rows'` (page text), or `'auto'` (WebGPU when available). Default `'auto'`. */
   painter?: Painter | 'auto'
-  /** UI and screen-reader strings to override; see options.js for keys. */
+  /** UI and screen-reader strings to override; pass only the keys you want to change (see `src/options.js`). */
   words?: Record<string, string>
-  /** Address of bloodterm.wasm, if it isn't beside these files. */
+  /** URL of `bloodterm.wasm`, if it is not served beside the scripts. */
   wasm?: string | URL
 }
 
 export interface Terminal {
-  /** Feeds program output (string or bytes, split anywhere); don't mutate a Uint8Array while `waiting > 0`. */
+  /** Feed program output (string or bytes, split anywhere). Do not mutate a `Uint8Array` while `waiting > 0`. */
   write(output: string | Uint8Array): void
-  /** Queued output bytes not yet processed; throttle the program while this grows. */
+  /** Number of queued output bytes not yet processed; use this to throttle fast programs. */
   readonly waiting: number
-  /** The terminal's root element inside the host container. */
+  /** The terminal's root DOM element mounted inside the container. */
   readonly element: HTMLElement
-  /** Removes the terminal from the page and frees its memory. */
+  /** Remove the terminal from the page and free its resources. */
   close(): void
 
-  /** Current columns and rows. */
+  /** Current grid dimensions in columns and rows. */
   readonly size: Size
-  /** Columns and rows that fit in the element. */
+  /** Columns and rows that fit inside the container element. */
   readonly fits: Size
-  /** Size of one character's cell, in pixels. */
+  /** Size of one character cell, in CSS pixels. */
   readonly cell: { width: number, height: number }
-  /** Sets columns and rows explicitly. */
+  /** Set grid dimensions explicitly. */
   resize(cols: number, rows: number): void
-  /** Measures the element again; needed only if its size changed unseen. */
+  /** Re-measure the container element; only needed if its size changed without firing `ResizeObserver`. */
   refit(): void
 
-  /** Moves keyboard focus to the terminal. */
+  /** Move keyboard focus to the terminal. */
   focus(): void
-  /** Sends a key by browser name (e.g. 'ArrowUp'); `held` adds Shift 1, Alt 2, Ctrl 4. */
+  /** Send a key by DOM `KeyboardEvent.key` name (e.g. `'ArrowUp'`); `held` bitmask adds Shift (1), Alt (2), Ctrl (4). Consumes `holdModifiers()`. */
   key(name: string, held?: number): void
-  /** Sends text as if typed, applying held modifiers to a single character. */
+  /** Send text as if typed, applying any held modifiers to a single character. */
   type(text: string): void
-  /** Sends text as a paste, respecting bracketed paste mode. */
+  /** Send text as a paste, honouring bracketed paste mode. */
   paste(text: string): void
-  /** Holds Shift 1, Alt 2, Ctrl 4 for the next key, for on-screen buttons. */
+  /** Latch modifier bits (Shift 1, Alt 2, Ctrl 4) for the next key press, for on-screen modifier buttons. */
   holdModifiers(bits: number): void
-  /** Currently held modifier bits from `holdModifiers`. */
+  /** Currently latched modifier bits from `holdModifiers()`. */
   readonly modifiers: number
 
-  /** Selected text, or empty if nothing is selected. */
+  /** Currently selected text, or an empty string if nothing is selected. */
   selection(): string
-  /** Selected text as styled HTML. */
+  /** Currently selected text as styled HTML. */
   selectionHtml(): string
-  /** Selects all kept output up to the last non-empty row. */
+  /** Select all kept output up to the last non-empty row. */
   selectAll(): void
-  /** Clears the current selection. */
+  /** Clear the current selection. */
   clearSelection(): void
-  /** Copies the selection to the clipboard; returns whether it succeeded. */
+  /** Copy the current selection to the clipboard; resolves to whether copying succeeded. */
   copy(): Promise<boolean>
-  /** Selects what the command in view printed, where a shell marks its prompts (OSC 133). */
+  /** Select the output of the command currently in view, when the shell emits OSC 133 prompt marks. */
   selectOutput(): boolean
 
-  /** Finds all matches and moves to the nearest one above the view's end. */
+  /** Find all matches and jump to the nearest match above the bottom of the view. */
   find(text: string, options?: FindOptions): Found
-  /** Steps to the next match: 1 goes down, -1 goes up. */
+  /** Move to the next (`1`, default) or previous (`-1`) search match, wrapping around at the ends. */
   findNext(by?: 1 | -1): Found
-  /** Clears active search highlights and matches. */
+  /** Clear search matches and highlights. */
   clearFind(): void
-  /** Opens the search bar, prefilled with a single-line selection if short. */
+  /** Open the search bar, prefilled with a short single-line selection if present. */
   openFind(): void
-  /** Closes the search bar and clears matches. */
+  /** Close the search bar and clear matches. */
   closeFind(): void
 
   /** Whether the view stays pinned to the newest output. */
   readonly following: boolean
-  /** Jumps to the newest output and resumes following. */
+  /** Jump to the newest output and resume following. */
   toLatest(): void
-  /** Scrolls by this many rows (negative goes up). */
+  /** Scroll vertically by `lines` rows (negative scrolls up). */
   scrollLines(lines: number): void
-  /** Scrolls by this many pages (negative goes up). */
+  /** Scroll vertically by `pages` screenfuls (negative scrolls up). */
   scrollPages(pages: number): void
-  /** Jumps to the next prompt (1 down, -1 up); returns whether one exists. */
+  /** Jump to the next (`1`) or previous (`-1`) shell prompt (OSC 133); returns whether one was found. */
   toPrompt(by: 1 | -1): boolean
 
-  /** All kept output as plain text; `lines` limits scrollback rows above the screen. */
+  /** Export kept output as plain text; `lines` limits how many scrollback rows above the screen to include. */
   text(lines?: number): string
-  /** All kept output as escape sequences that redraw it; `lines` limits scrollback rows. */
+  /** Export kept output as terminal escape sequences that redraw it; `lines` limits scrollback rows. */
   output(lines?: number): string
-  /** All kept output as styled HTML; `lines` limits scrollback rows. */
+  /** Export kept output as styled HTML; `lines` limits scrollback rows. */
   html(lines?: number): string
   /**
-   * The whole terminal, for `restore`, here or in another one. Pictures and the selection aren't in it.
-   * `lines` limits scrollback rows.
+   * Snapshot the terminal (screen, history and modes) for `restore()`. Drains queued output first.
+   * Pictures and the selection are not included. `lines` limits scrollback rows above the screen.
    */
   save(lines?: number): Uint8Array
   /**
-   * Goes on from what `save` gave, also after a reload or from a headless terminal. It replaces what this
-   * terminal shows and what still waits, and says nothing to the program. Throws if it is anything else.
+   * Restore a snapshot from `save()`, in this terminal or a new one (or from a headless terminal).
+   * Replaces visible content, discards queued output, and sends nothing to the program. Throws `TypeError` on invalid input.
    */
   restore(saved: Uint8Array): void
 
-  /** Updates any option in ChangingOptions while the terminal is open. */
+  /** Update options while open; pass `undefined` to restore a default. Throws `TypeError` for fixed options (`Options`). */
   setOptions(options: ChangingOptions): void
-  /** Sets a theme or dark/light pair; omit to restore Blood. */
+  /** Set a theme or dark/light pair; omit to restore the default Blood theme. */
   setTheme(theme?: Theme | ThemePair): void
-  /** Resolved theme, complete and with every colour as a number. */
+  /** Resolved active theme, complete with every colour field as a 24-bit number. */
   readonly theme: Required<Theme>
-  /** Active painter: 'gpu' or 'rows'. */
+  /** Active rendering backend: `'gpu'` or `'rows'`. */
   readonly painter: Painter
-  /** Switches painter; returns the painter actually chosen. */
+  /** Switch rendering backend; resolves to the painter actually selected. */
   usePainter(painter: Painter | 'auto'): Promise<Painter>
 }
 
-/** Creates a terminal inside `element` and resolves once ready to draw. */
+/** Mount a terminal inside `element` and resolve once it is ready to draw. */
 export function openTerminal(element: HTMLElement, options?: Options): Promise<Terminal>

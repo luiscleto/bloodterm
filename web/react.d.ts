@@ -2,17 +2,18 @@ import type { CSSProperties, ForwardRefExoticComponent, RefAttributes } from 're
 import type { Options, Terminal as OpenTerminal } from './terminal.js'
 
 /**
- * The options of `openTerminal`, and how the element looks. Changed options reach the open terminal, and
- * handlers may be new at every render. Only `cols`, `rows`, `history`, `painter`, `words` and
- * `wasm` are read once: to change one of these, give the component another `key`, which opens a new terminal.
+ * Props for `<Terminal>`: all `openTerminal()` options plus container styling.
+ * Updated options and handlers apply to the open terminal without reopening it.
+ * Six options (`cols`, `rows`, `history`, `painter`, `words`, `wasm`) are read once: change `key` to open a new terminal with different values.
  */
 export interface TerminalProps extends Options {
+  /** CSS class for the container `<div>`. */
   className?: string
-  /** Give it a height, here or with `className`. */
+  /** Inline styles for the container `<div>`. Give it a height here or via `className`. */
   style?: CSSProperties
-  /** Called with each terminal that opened. `ref` has it by then. */
+  /** Called each time a terminal finishes opening (`ref` is already populated). */
   onReady?: (terminal: OpenTerminal) => void
 }
 
-/** A terminal in a `<div>`. `ref` gives it once it is open, and null before and after. If it can't open, the nearest error boundary gets the error. */
+/** React 18+ terminal component mounted in a `<div>`. `ref` holds the open `Terminal` (or `null` before mount and after unmount). Open failures propagate to the nearest error boundary. */
 export const Terminal: ForwardRefExoticComponent<TerminalProps & RefAttributes<OpenTerminal>>

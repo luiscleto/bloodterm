@@ -1,40 +1,42 @@
 import type { Size } from './terminal.js'
 
+/** Options for `openHeadless()`. */
 export interface HeadlessOptions {
-  /** Columns; 80 by default. */
+  /** Initial columns. Default `80`. */
   cols?: number
-  /** Rows; 24 by default. */
+  /** Initial rows. Default `24`. */
   rows?: number
-  /** Rows kept above the screen; 10000 by default. */
+  /** Maximum scrollback rows kept above the screen. Default `10000`. */
   history?: number
   /**
-   * The terminal's answers to the program's questions. Leave it out while a browser shows the same
-   * program: that one answers too.
+   * Called with terminal replies to program queries.
+   * Omit this while a browser terminal is attached to the same program, or both will reply.
    */
   onData?: (bytes: Uint8Array) => void
-  /** Path or file: address of bloodterm.wasm, if it isn't beside headless.js. */
+  /** File path or `file:` URL of `bloodterm.wasm`, if it is not beside `headless.js`. */
   wasm?: string | URL
 }
 
+/** A terminal running without a DOM, for keeping a session alive on a server. */
 export interface HeadlessTerminal {
-  /** Takes program output (string or bytes, split anywhere), and has worked through it on return. */
+  /** Feed program output (string or bytes, split anywhere); processes all bytes before returning. */
   write(output: string | Uint8Array): void
-  /** Sets columns and rows; lines wrap anew. */
+  /** Resize columns and rows, re-wrapping lines. */
   resize(cols: number, rows: number): void
-  /** Current columns and rows. */
+  /** Current grid dimensions in columns and rows. */
   readonly size: Size
-  /** All kept output as plain text; `lines` limits the rows above the screen. */
+  /** Export kept output as plain text; `lines` limits scrollback rows above the screen. */
   text(lines?: number): string
   /**
-   * The whole terminal, for `restore` of any bloodterm. Send it to a browser that joins, then the program's
-   * output from there on. `lines` limits the rows above the screen.
+   * Snapshot the terminal for `restore()` in any bloodterm instance.
+   * Send this to a connecting browser, followed by subsequent program output. `lines` limits scrollback rows.
    */
   save(lines?: number): Uint8Array
-  /** Goes on from what `save` gave, after the server started anew for example. Throws if it is anything else. */
+  /** Restore a snapshot from `save()`. Throws `TypeError` on invalid input. */
   restore(saved: Uint8Array): void
-  /** Frees its memory. */
+  /** Free the terminal's memory. */
   close(): void
 }
 
-/** Opens a terminal without a page, in Node, Bun or Deno. */
+/** Open a terminal without a browser page, in Node, Bun or Deno. */
 export function openHeadless(options?: HeadlessOptions): Promise<HeadlessTerminal>
