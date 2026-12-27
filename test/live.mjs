@@ -18,8 +18,10 @@ export default async ({ open, ok, live, base }) => {
   await enter('sleep 60'); await sleep(150); await p.key('c', CTRL)
   ok('Ctrl+C stops a program', await p.shows('^C'))
   await p.cmd('Emulation.setDeviceMetricsOverride', { width: 760, height: 500, deviceScaleFactor: 1, mobile: false }); await p.soon('term.size.cols < 95')
-  await enter('clear; stty size')
-  ok('a new size reaches the shell', await p.shows(await size()), await p.text())
+  // The page may take its last size a moment later than the first new one.
+  let told = false
+  for (let i = 0; i < 4 && !told; i++) { await enter('clear; stty size'); await sleep(400); told = (await p.text()).includes(await size()) }
+  ok('a new size reaches the shell', told, await p.text())
   await p.cmd('Page.navigate', { url: 'about:blank' })
   let more
   for (let i = 0; i < 60 && (more = folders().filter((f) => !had.includes(f))).length; i++) await sleep(50)
