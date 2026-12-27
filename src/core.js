@@ -3,7 +3,7 @@
 //
 // Lists and texts are decoded or copied, except where a comment says that a result is valid only
 // until the next call: that one is a view into the module's memory, which the next call overwrites.
-const INTERFACE = 2
+const INTERFACE = 3
 
 // What `state()` returns, in the order of Term.state in term/term.blood.
 const STATE = [
@@ -113,6 +113,7 @@ export async function openCore({ cols, rows, history, wasm }) {
     write: (b, from = 0) => give(b.subarray(from, from + PART), (at, n) => e.bt_write(h, at, n)) >>> 0,
     // Returns where the row at `place` is now.
     resize: (cols, rows, place) => { const low = e.bt_resize(h, cols, rows, place); readState(); return full(low) },
+    clear: () => e.bt_clear(h),
     // Text, background, cursor, and the sixteen colours of programs.
     theme(colors) { const at = inward.atLeast(colors.length * 4); numbers(at, colors.length).set(colors); e.bt_theme(h, at, colors.length) },
     // The cursor until a program chooses one, by its DECSCUSR number.
@@ -144,6 +145,15 @@ export async function openCore({ cols, rows, history, wasm }) {
       return all
     },
     line: (place) => takeText((at, n) => e.bt_line(h, place, at, n)),
+    // A row for the host, or null. `columns` has the column of each unit of the text, and at the end the one after it.
+    row(place) {
+      const b = take((at, n) => e.bt_row(h, place, at, n)).slice(), v = view(b), n = (i) => v.getUint32(i * 4, true)
+      if (!b.length) return null
+      const text = decoder.decode(b.subarray(12 + n(2) * 4)), columns = []
+      let i = 3
+      for (const c of text) { for (let k = 0; k < c.length; k++) columns.push(n(i)); i++ }
+      return { text, columns: [...columns, n(1)], wrapped: !!n(0) }
+    },
     // Cells for the graphics card, in a grid of `slots` rows, and which of these changed. Valid until the next call.
     paint(place, count, slots, cols) {
       const size = slots * cols * CELL * 4

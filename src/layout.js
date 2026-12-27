@@ -9,15 +9,26 @@ const MOVING = 160
 // As in CSS.
 export const fontOf = (o, scale, bold, italic) => `${italic ? 'italic ' : ''}${bold ? o.fontWeightBold : o.fontWeight} ${o.fontSize * scale}px ${o.fontFamily}`
 
+// How large a cell is, in the font as it is there now. A cell's size is in pixels (w, h) and in dots of
+// the screen (dw, dh), of which it is a whole number, so that text is sharp. Also in dots: baseline,
+// thickness of lines, and the radius of a selection's corners. `g` and `w` are what measured it, and
+// how wide the font itself is.
+export function measured(o) {
+  const g = new OffscreenCanvas(1, 1).getContext('2d'), dpr = devicePixelRatio
+  g.font = fontOf(o, 1)
+  const w = g.measureText('0'.repeat(20)).width / 20, box = g.measureText('0')
+  const up = Math.round(box.fontBoundingBoxAscent * dpr), own = up + Math.round(box.fontBoundingBoxDescent * dpr)
+  const dw = Math.max(1, Math.round(w * dpr) + Math.round(o.letterSpacing * dpr)), dh = Math.max(1, Math.round(own * o.lineHeight))
+  return { g, w, cell: { dpr, dw, dh, w: dw / dpr, h: dh / dpr, baseline: up + ((dh - own) >> 1), line: Math.max(1, Math.round(o.fontSize * dpr / 14)), round: Math.round(dh * 0.22) } }
+}
+
 export function layout(t) {
   const { o, core } = t, { frame, pane, content } = t.el
   const settling = t.timer()
   let lastTop = 0, lastLeft = 0
 
   const l = {
-    // A cell's size in pixels (w, h) and in dots of the screen (dw, dh), of which it is a whole
-    // number, so that text is sharp. Also in dots: baseline, thickness of lines, and the radius of
-    // a selection's corners.
+    // See `measured`.
     cell: { dpr: 1, dw: 1, dh: 1, w: 1, h: 1, baseline: 1, line: 1, round: 0 },
     seen: { width: 0, height: 0 },
     fits: { cols: o.cols, rows: o.rows },
@@ -32,13 +43,9 @@ export function layout(t) {
     measure() {
       // How far the view is from the top, in rows: other sizes keep that.
       const rows = pane.scrollTop / l.cell.h, had = l.cell.h
-      const g = new OffscreenCanvas(1, 1).getContext('2d'), dpr = devicePixelRatio
-      g.font = l.font(1)
-      const w = g.measureText('0'.repeat(20)).width / 20, box = g.measureText('0')
-      const up = Math.round(box.fontBoundingBoxAscent * dpr), own = up + Math.round(box.fontBoundingBoxDescent * dpr)
-      const dw = Math.max(1, Math.round(w * dpr) + Math.round(o.letterSpacing * dpr)), dh = Math.max(1, Math.round(own * o.lineHeight))
-      l.cell = { dpr, dw, dh, w: dw / dpr, h: dh / dpr, baseline: up + ((dh - own) >> 1), line: Math.max(1, Math.round(o.fontSize * dpr / 14)), round: Math.round(dh * 0.22) }
-      core.cellSize(dw, dh)
+      const { g, w, cell } = measured(o)
+      l.cell = cell
+      core.cellSize(cell.dw, cell.dh)
       if (!l.follow && l.cell.h !== had) { fill(core.state()); setTop(rows * l.cell.h) }
       const even = (text) => [...text].every((c) => Math.abs(g.measureText(c).width - w) < 0.01)
       core.evenGroups((even('éßłŐ') ? 1 : 0) | (even('─│┼╔╬') ? 2 : 0) | (even('█▄▌░') ? 4 : 0))

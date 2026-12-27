@@ -35,7 +35,7 @@ const LIST = `list-windows -F '#{window_id} #{window_active} #{pane_id} #{?${OUR
 
 // What a host calls on its terminal goes to the pane in front.
 const TO_PANE = ['focus', 'key', 'type', 'paste', 'holdModifiers', 'modifiers', 'selection', 'selectionHtml', 'selectAll', 'clearSelection', 'copy', 'selectOutput',
-  'find', 'findNext', 'clearFind', 'openFind', 'closeFind', 'following', 'toLatest', 'scrollLines', 'scrollPages', 'toPrompt', 'text', 'output', 'html']
+  'state', 'row', 'select', 'toRow', 'clear', 'find', 'findNext', 'clearFind', 'openFind', 'closeFind', 'following', 'toLatest', 'scrollLines', 'scrollPages', 'toPrompt', 'text', 'output', 'html']
 // What only the pane in front tells the host.
 const FROM_FRONT = ['onFolder', 'onProgress', 'onMark', 'onFind', 'onSelection', 'onFollowing', 'onModifiers']
 

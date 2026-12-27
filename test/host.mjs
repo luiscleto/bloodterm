@@ -51,6 +51,8 @@ export default async ({ open, ok, draw }) => {
   await is('read only sends nothing', `return t.heard('Data').length`, 7)
   await run(`t.setOptions({ readOnly: false, onKey: (e) => e.key !== 'Escape' })`); await key('Escape')
   await is('the host can keep a key', `return t.heard('Data').length`, 7)
+  await run(`t.setOptions({ onKey: () => false })`); for (const k of ['q', 'Enter', 'Backspace']) await key(k)
+  await is('also one that types text', `t.setOptions({ onKey: undefined }); return t.heard('Data').length`, 7)
 
   // Programs
   await run(`window.copied = []; navigator.clipboard.writeText = async (x) => { copied.push(x) }`)
@@ -115,6 +117,14 @@ export default async ({ open, ok, draw }) => {
     await is('and tells', `return t.heard('Painter')`, [other])
     ok('changing the painter keeps the place', await run('return t.painter') === other && await top() === at - 3 && await run(`return document.querySelectorAll('#a .bt-canvas').length + document.querySelectorAll('#a .bt-rows').length`) === 1, await top())
   }
+
+  // Rows by their number
+  await is('output says when it is done, after write has returned', `const log = []; t.write('x', () => log.push('done')); t.write('', () => log.push('nothing')); log.push('returned'); await null; await null; return log`, ['returned', 'done', 'nothing'])
+  await is('rows are read, selected and scrolled to by number', `t.resize(20, 5); t.write('\\x1bc\\x1b[3J' + 'ab 日'.repeat(5) + '\\r\\n' + Array.from({ length: 20 }, (_, i) => 'row ' + i).join('\\r\\n')); const { state } = t, all = [state.rows, state.top, state.cursor, state.fullScreen, state.selected, t.row(1), t.row(99)]
+    t.select({ row: 3, col: 4 }, { row: 4, col: 2 }); t.toRow(2); all.push(t.selection(), t.state.selected, t.state.top); await t.debug.drawNow(); return [...all, t.heard('Scroll').at(-1)]`,
+    [22, 17, { row: 21, col: 6 }, false, null, { text: 'ab 日', columns: [0, 1, 2, 3, 5], wrapped: true }, null, '1\nrow', { from: { row: 3, col: 4 }, to: { row: 4, col: 2 } }, 2, 2])
+  await is('clearing leaves the cursor’s row, and follows', `t.write('\\x1b[2D'); t.clear(); await t.debug.drawNow(); const s = t.state; t.write('!'); return [t.text().trim(), s.rows, s.top, s.cursor, t.following]`, ['row !9', 5, 0, { row: 0, col: 4 }, true])
+  await is('and numbers start anew', `t.write('\\r\\n'.repeat(40)); t.toRow(1); await t.debug.drawNow(); const all = [t.state.top, t.heard('Scroll').at(-1)]; t.toLatest(); return all`, [1, 1])
 
   // Screen readers
   await run(`t.write('\\x1bc'); await new Promise((r) => setTimeout(r, 700)); for (let i = 0; i < 9; i++) t.write('\\r\\n' + String.fromCharCode(97 + i).repeat(t.size.cols - 1))`); await b.soon(`document.querySelector('.bt-said').textContent.includes('iiii')`)
