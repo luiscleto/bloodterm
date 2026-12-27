@@ -92,8 +92,11 @@ export function layout(t) {
         l.base = s.dropped
         if (!l.follow) { fill(s); setTop(Math.max(0, was - by)) }
       }
+      // Where less is left than before, the browser moves the view by itself: that is no finger either.
+      const still = l.touching && pane.scrollTop === lastTop
       fill(s)
-      if (l.follow && !l.touching) { const y = pane.scrollHeight - l.seen.height; if (Math.abs(pane.scrollTop - y) > 0.5) setTop(y) }
+      if (l.follow && !l.touching) { const y = pane.scrollHeight - l.seen.height; if (Math.abs(pane.scrollTop - y) > 0.5) pane.scrollTop = y }
+      if (still || (l.follow && !l.touching)) lastTop = pane.scrollTop
     },
 
     // ---- Moving
