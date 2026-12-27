@@ -43,7 +43,7 @@ const DEFAULTS = {
   touchKeyboard: true, // a tap opens the phone's keyboard; false for programs that are only tapped
   linkClick: 'plain', // 'ctrl': only with Ctrl or Command
   schemes: ['http', 'https', 'mailto'], // what a program's own links may lead to. In plain text only these three are found
-  pictures: true, // programs may show pictures (Kitty, Sixel)
+  pictures: true, // programs may show pictures (Kitty, Sixel, iTerm2)
   programCopies: true, // programs may put text into the clipboard (OSC 52)
   readClipboard: undefined, // (which) => text, or a promise of it: lets programs read the clipboard
 

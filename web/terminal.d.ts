@@ -112,7 +112,7 @@ export interface ChangingOptions {
   linkClick?: 'plain' | 'ctrl'
   /** Allowed URI schemes for program-created links (OSC 8); plain-text detection matches only `http`, `https` and `mailto`. Default `['http', 'https', 'mailto']`. */
   schemes?: string[]
-  /** Allow programs to display Kitty and Sixel pictures (up to 64 MB unpacked). Turning this off clears existing pictures. Default `true`. */
+  /** Allow programs to display Kitty, Sixel and iTerm2 pictures (up to 64 MB unpacked). Turning this off clears existing pictures. Default `true`. */
   pictures?: boolean
   /** Allow programs to write text to the clipboard (OSC 52). Default `true`. */
   programCopies?: boolean

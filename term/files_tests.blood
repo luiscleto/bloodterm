@@ -1,0 +1,152 @@
+namespace bloodterm
+
+/// Base64 of files that end after their head: 30 by 20 dots.
+priv const PNG: str = "iVBORw0KGgoAAAANSUhEUgAAAB4AAAAU"
+priv const GIF: str = "R0lGODlhHgAUAPAAAP8AAAAAACH5BAAAAAAALAAAAAAeABQAAA=="
+
+priv fn screen_text(s: Term) -> str {
+    let o = std.bytes.Bytes.new()
+    for y in 0..s.t.total_rows() { s.push_line(y, mut o); o.push_byte('|') }
+    std.text.from_utf8_lossy(o.view_of())
+}
+
+/// Pictures, text and cursor, for comparing.
+priv fn all_of(s: Term) -> str { "${pictures(s, 0, 100)} ${screen_text(s)} ${s.t.cursor().row}:${s.t.cursor().col}" }
+
+priv fn sized() -> Term {
+    let s = Term.new(20, 6, 100)
+    s.cell_size(10, 20)
+    s
+}
+
+/// Where a picture of 30 by 20 dots goes, and the cursor after it.
+priv fn fits(how: str) -> str {
+    let s = sized()
+    s.write("ab\x1b]1337;File=inline=1$how:$PNG\x07")
+    all_of(s)
+}
+
+test "a file is a picture, however its sequence is cut" {
+    let whole = "ab\x1b]1337;File=name=eA==;inline=1:$PNG\x07c\x1b]1337;MultipartFile=inline=1\x1b\\\x1b]1337;FilePart=${GIF[0..20]}\x07\x1b]1337;FilePart=${GIF[20..]}\x07\x1b]1337;FileEnd\x07d"
+    let s = sized()
+    s.write(whole)
+    let right = all_of(s)
+    assert right == "[1 at 0:2 30x20 in 3x1 piece 0 0,0+0, 2 at 0:6 30x20 in 3x1 piece 0 0,0+0] ab   c   d|||||| 0:10"
+    for i in 1..whole.len() {
+        let t = sized()
+        t.write(whole[0..i])
+        t.write(whole[i..])
+        assert all_of(t) == right
+    }
+    let b = std.bytes.Bytes.new()
+    s.push_image(2, mut b)
+    // Without the PNG's head that it was stored with.
+    assert(b.byte(0) == 5 && std.text.from_utf8_lossy(b.view_of()[24..28]) == "GIF8")
+}
+
+test "a file has the size asked for, in its shape, and no more than the screen has" {
+    assert fits("") == "[1 at 0:2 30x20 in 3x1 piece 0 0,0+0] ab|||||| 0:5"
+    assert fits(";width=6") == "[1 at 0:2 30x20 in 6x2 piece 0 0,0+0] ab|||||| 1:8"
+    assert fits(";height=40px") == "[1 at 0:2 30x20 in 6x2 piece 0 0,0+0] ab|||||| 1:8"
+    assert fits(";width=30%;height=1") == "[1 at 0:2 30x20 in 3x1 piece 0 0,0+0] ab|||||| 0:5"
+    assert fits(";width=4;height=3;preserveAspectRatio=0") == "[1 at 0:2 30x20 in 4x3 piece 0 0,0+0] ab|||||| 2:6"
+    assert fits(";width=99999999999999999999") == "[1 at 0:2 30x20 in 18x6 piece 0 0,0+0] ab|||||| 5:19"
+    assert fits(";width=0;height=-1;doNotMoveCursor=1") == "[1 at 0:2 30x20 in 3x1 piece 0 0,0+0] ab|||||| 0:2"
+    // A download.
+    let s = sized()
+    s.write("\x1b]1337;File=:$PNG\x07\x1b]1337;MultipartFile=\x07\x1b]1337;FilePart=$PNG\x07\x1b]1337;FileEnd\x07x")
+    assert all_of(s) == "[] x|||||| 0:1"
+}
+
+test "a picture taller than the screen scrolls it as far as it is tall" {
+    let s = sized()
+    s.write("\x1b]1337;File=inline=1;height=15:$PNG\x07")
+    // As wide as the screen, 134 dots high.
+    assert all_of(s) == "[1 at 0:0 30x20 in 20x7 piece 0 0,0+0] ||||||| 5:19"
+}
+
+priv fn size(b: [u8]) -> str { if size_of(b) is .Some((w, h)) { "$w by $h" } else { "none" } }
+
+test "the size is read from the head of each kind" {
+    assert size(b"RIFF\0\0\0\0WEBPVP8 \0\0\0\0\0\0\0\x9d\x01\x2a\x1e\x40\x14\x00") == "30 by 20"
+    assert size(b"RIFF\0\0\0\0WEBPVP8L\0\0\0\0\x2f\x1d\xc0\x04\x00") == "30 by 20"
+    assert size(b"RIFF\0\0\0\0WEBPVP8X\0\0\0\0\0\0\0\0\x1d\0\0\x13\0\0") == "30 by 20"
+    // A segment, a filling byte, then the picture's.
+    assert size(b"\xff\xd8\xff\xe0\0\x04ab\xff\xff\xc2\0\x07\x08\0\x14\0\x1e") == "30 by 20"
+    // A photo that lies on its side.
+    assert size(b"\xff\xd8\xff\xe1\0\x1cExif\0\0MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\xff\xc0\0\x07\x08\0\x14\0\x1e") == "20 by 30"
+    // The first picture sticks out of a GIF.
+    assert size(b"GIF89a\x01\0\x01\0\0\0\0\x21\xfe\x01x\0\x2c\0\0\0\0\x1e\0\x14\0\0") == "30 by 20"
+    assert size(b"\xff\xd8\xff\xe0\0\0\0\0") == "none"
+    assert size(b"\xff\xd8\xff\xe0\xff\xff") == "none"
+    assert size(b"\xff\xd8\xff") == "none"
+    assert size(b"GIF89a") == "none"
+    assert size(b"GIF89a\x01\0\x01\0\x87\0\0\x21") == "none"
+    assert size(b"RIFF\0\0\0\0WEBPVP8 ") == "none"
+    assert size(b"\x89PNG\r\n") == "none"
+    assert size(b"<svg>") == "none"
+}
+
+test "a file behind a head with another size is not shown" {
+    let s = sized()
+    s.write("\x1b_Ga=T,f=100,i=7;iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB$GIF\x1b\\")
+    let b = std.bytes.Bytes.new()
+    s.push_image(7, mut b)
+    assert(s.t.kitty_image_count() == 1 && b.len() == 0)
+}
+
+test "a file that never ends is bounded, and what follows is as always" {
+    let s = sized()
+    s.write("\x1b]1337;File=inline=1:")
+    // As if that much had come.
+    s.files.text.push_bytes(Vec.filled<u8>(MOST_FILE - 20, 'A').view_of())
+    s.write("AAAAAAAA")
+    assert(s.files.lost && s.files.text.len() == 0)
+    s.write("AAAA\x07ok\x1b]1337;MultipartFile=inline=1\x07")
+    s.files.parts.push_bytes(Vec.filled<u8>(MOST_FILE - 20, 'A').view_of())
+    s.write("\x1b]1337;FilePart=AAAAAAAAAAAAAAAAAAAA\x07\x1b]1337;FilePart=AAAA\x07")
+    assert(s.files.parts.len() == 0)
+    // Cancelled ones and other commands.
+    s.write("\x1b]1337;FileEnd\x07\x1b]1337;File=inline=1:$PNG\x18\x1b]1337;File=inline=1;:!!!\x07.\x1b]1337;CurrentDir=/a b\x07\x1b]13;no\x07\x1b]1337\x07")
+    assert all_of(s) == "[] ok.|||||| 0:3"
+    assert "${s.t.cwd()}".contains("/a b")
+}
+
+test "a file takes no part in a picture that a program left open" {
+    let s = sized()
+    s.write("\x1b_Ga=T,f=100,i=9,m=1;iVBO\x1b\\\x1b]1337;File=inline=1:$PNG\x07")
+    assert(pictures(s, 0, 9).len() == 1 && s.said.len() == 0)
+}
+
+test "programs can ask, and hear nothing where there are no pictures" {
+    let s = sized()
+    let asks = "\x1b[6n\x1b]1337;ReportCellSize\x07\x1b]1337;Capabilities\x1b\\"
+    s.write(asks)
+    assert std.text.from_utf8_lossy(s.said.view_of()) == "\x1b[1;1R\x1b]1337;ReportCellSize=20.0;10.0;1.0\x1b\\\x1b]1337;Capabilities=T3MSc7BFGsGoSyHNoSxFiP\x1b\\"
+    s.said.clear()
+    s.allow_pictures(false)
+    s.write("$asks\x1b]1337;File=inline=1:$PNG\x07x")
+    assert std.text.from_utf8_lossy(s.said.view_of()) == "\x1b[1;1R"
+    assert all_of(s) == "[] x|||||| 0:1"
+}
+
+test "what is wrapped for tmux is unwrapped, however it is cut or saved" {
+    let whole = "a\x1bPtmux;\x1b\x1b_Ga=T,U=1,q=2,f=24,s=2,v=1,i=7,c=2,r=1;/wAAAP8A\x1b\x1b\\\x1b\\\x1bPtmux;\x1b\x1b]1337;File=inline=1:$PNG\x07\x1b\\\x1b[38;5;7m\u{10eeee}\u{305}\u{305}\u{10eeee}\x1b[mz"
+    let s = sized()
+    s.write(whole)
+    let right = all_of(s)
+    assert right == "[1 at 0:1 30x20 in 3x1 piece 0 0,0+0, 7 at 0:4 2x1 in 2x1 piece 1 0,0+2] a     z|||||| 0:7"
+    let bytes: [u8] = whole
+    for i in 1..bytes.len() {
+        let t = sized()
+        t.write(bytes[0..i])
+        let saved = t.save(100)
+        t.write(bytes[i..])
+        assert all_of(t) == right
+        // Pictures aren't saved, and leave no trace in the text.
+        let u = sized()
+        assert(u.restore(saved.view_of()))
+        u.write(bytes[i..])
+        assert screen_text(u) == "a     z||||||"
+    }
+}

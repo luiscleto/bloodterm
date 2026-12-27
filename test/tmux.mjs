@@ -1,6 +1,6 @@
 // tmux's control mode with a real tmux, on sockets of its own: at a desk, on a phone, and what only looks like tmux.
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { CTRL, sleep } from './browser.mjs'
@@ -14,7 +14,7 @@ const startTmux = (name) => {
   tm('set', '-g', 'default-command', SHELL)
   const end = () => { process.off('exit', end); try { tm('kill-server') } catch { /* it is gone already */ } rmSync(`/tmp/tmux-${userInfo().uid}/${name}`, { force: true }); rmSync(cwd, { recursive: true, force: true }) }
   process.once('exit', end)
-  return Object.assign(tm, { end, id: name })
+  return Object.assign(tm, { end, id: name, cwd })
 }
 const soon = async (is, ms = 5000) => { for (const t0 = Date.now(); Date.now() - t0 < ms; await sleep(40)) if (await is()) return true; return false }
 
@@ -222,7 +222,34 @@ export default async ({ open, ok, live, base, draw }) => {
     } finally { shell.kill(); kept.close(); tm.end() }
   }
 
+  // Pictures that programs send past tmux: placeholders in its rows show where they go. Once as tmux draws them itself, once in control mode.
+  const pictured = async () => {
+    const tm = startTmux(`bloodterm-test-${process.pid}-${draw}-pictured`), past = (s) => `\\ePtmux;${s.replaceAll('\\e', '\\e\\e')}\\e\\\\`
+    tm('set', '-g', 'allow-passthrough', 'on')
+    const dots = Buffer.from(Array.from({ length: 64 }, (_, i) => (i % 8 < 4 ? [255, 0, 0] : [0, 0, 255])).flat()).toString('base64')
+    // 4 by 2 cells, each with its row and column.
+    const marks = ['\u0305', '\u030d', '\u030e', '\u0310'], row = (y) => marks.map((x) => `\u{10eeee}${marks[y]}${x}`).join('')
+    writeFileSync(join(tm.cwd, 'show'), `printf '${past(`\\e_Ga=T,U=1,q=2,f=24,s=8,v=8,i=77,c=4,r=2;${dots}\\e\\\\`)}'\nprintf '\\e[2J\\e[H\\e[38;5;77m${row(0)}\\e[m|\\n\\e[38;5;77m${row(1)}\\e[m|\\e[1;2HX\\e[3;1Hshown\\n'\n`)
+    // An X lies on the second cell. So there are three pieces: one cell, two, and the whole second row.
+    const seen = (p) => p.run(`const all = [...document.querySelectorAll('.bt-pictures canvas')].filter((c) => c.offsetParent), one = Math.min(...all.map((c) => c.offsetWidth))
+      const hue = (c, x) => { const [r, , b] = c.getContext('2d').getImageData(x * (c.width - 1), c.height / 2, 1, 1).data; return r > 200 ? 'red' : b > 200 ? 'blue' : '-' }
+      return all.map((c) => Math.round(c.offsetWidth / one) + hue(c, .2) + hue(c, .8)).sort().join()`)
+    const right = (p) => soon(async () => await seen(p) === '1redred,2blueblue,4redblue')
+    const plain = await open(path, { width: 900, height: 500 })
+    await plain.run('term.focus()'); await plain.shows('demo')
+    await plain.type(`tmux -L ${tm.id} attach`); await plain.key('Enter'); await plain.shows('$')
+    await soon(() => tm('list-clients') !== ''); tm('send-keys', '-t', 't', '. ./show', 'Enter'); await plain.shows('shown')
+    ok('a picture sent past tmux is drawn where its placeholders are', await right(plain), [await seen(plain), await plain.text()])
+    tm('detach-client')
+
+    const p = await attach(tm, { width: 900, height: 500 })
+    ok('who comes later sees no strange signs', await p.sees('shown') && await seen(p) === '' && !/[\u{10eeee}\u0305]/u.test(await p.front() + await p.run('return term.html()')), await p.front())
+    tm('send-keys', '-t', 't', 'clear; . ./show', 'Enter')
+    ok('in control mode it is drawn too', await right(p), [await seen(p), await p.front()])
+    tm.end()
+  }
+
   // One that breaks off doesn't hide what the others find.
-  await Promise.all([strangers, forgers, ...(haveTmux() ? [desk, phone, reload] : [])].map((part) => part().catch((e) => ok(`${part.name} broke off`, false, String(e.stack)))))
+  await Promise.all([strangers, forgers, ...(haveTmux() ? [desk, phone, reload, pictured] : [])].map((part) => part().catch((e) => ok(`${part.name} broke off`, false, String(e.stack)))))
 }
 const haveTmux = () => { try { execFileSync('tmux', ['-V']); return true } catch { console.log('    tmux: not installed, left out'); return false } }

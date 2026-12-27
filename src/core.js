@@ -3,7 +3,7 @@
 //
 // Lists and texts are decoded or copied, except where a comment says that a result is valid only
 // until the next call: that one is a view into the module's memory, which the next call overwrites.
-const INTERFACE = 2
+const INTERFACE = 3
 
 // What `state()` returns, in the order of Term.state in term/term.blood.
 const STATE = [
@@ -95,6 +95,8 @@ export async function openCore({ cols, rows, history, wasm }) {
   const findText = (text, matchCase, wholeWord) => giveText(text, (at, n) => e.bt_find(h, at, n, (matchCase ? 1 : 0) | (wholeWord ? 2 : 0))) >>> 0
   const pick = (how, place = 0, col = 0) => e.bt_pick(h, how, place, col) >>> 0
   const exported = (how) => (lines = 0xffffffff) => takeText((at, n) => e.bt_export(h, how, lines, at, n))
+  // To people a piece of a picture is a space, not a sign that no font has.
+  const readable = (how) => (lines) => exported(how)(lines).replace(/\u{10eeee}\p{M}*/gu, ' ')
   const state = {}
   const readState = () => {
     const at = outward.atLeast(STATE.length * 4)
@@ -268,12 +270,12 @@ export async function openCore({ cols, rows, history, wasm }) {
       const b = take((at, size) => e.bt_image(h, id, n, at, size)), head = n ? 9 : 6
       if (b.length < head * 4) return null
       const v = view(b), k = Array.from({ length: head }, (_, i) => v.getUint32(i * 4, true)), data = b.slice(head * 4)
-      const root = { format: ['', 'rgb', 'rgba', 'png'][k[0]], w: k[1], h: k[2], data }
+      const root = { format: ['', 'rgb', 'rgba', 'png', 'jpeg', 'gif', 'webp'][k[0]], w: k[1], h: k[2], data }
       return n ? { ...root, x: k[3], y: k[4], ms: k[5], base: k[6], color: k[7], replaces: !!k[8] } : { ...root, count: k[3], ms: k[4], moves: k[5] === 2 }
     },
 
     // ---- Everything as text, as output that draws it again, or as a page
-    text: exported(0), output: exported(1), html: exported(2), pickedHtml: () => exported(3)(0),
+    text: readable(0), output: exported(1), html: readable(2), pickedHtml: () => readable(3)(0),
     // All of it as output that draws it again, for `restore`.
     save: (lines = 0xffffffff) => take((at, n) => e.bt_save(h, lines, at, n)).slice(),
     // False if `b` isn't what `save` gave.
