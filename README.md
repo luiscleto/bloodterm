@@ -50,6 +50,8 @@ Needs React 18 or newer. Every option is a prop, and `ref` receives the terminal
 - **Pinch to resize**: two fingers scale the text and re-wrap lines.
 - **Reading**: search (including regular expressions), clickable links (including long addresses wrapped across lines or inside boxes), Kitty and Sixel pictures, emoji, prompt jumps, and screen-reader announcements.
 - **Staying put**: output arriving below never shifts the text you are reading.
+- **tmux**: `tmux -CC` windows become tabs and panes become terminals, one at a time on a phone.
+- **Sessions**: save a terminal and go on after a reload, a lost connection or on another device.
 - **Themes and ligatures**: Blood's dark look by default, 42 extra themes, and Ghostty theme files. `ligatures: true` joins programming ligatures when your font has them (Open Mono has none).
 
 ## Options, themes and control
@@ -92,6 +94,8 @@ browser.send(kept.save())   // page calls term.restore(snapshot), then term.writ
 ```
 
 ### tmux windows and panes
+
+![tmux with an editor, tests and a log side by side, and the same session on a phone, one pane at a time](docs/tmux.webp)
 
 Import `openTerminal` from `bloodterm/tmux.js` instead of `bloodterm`, and add `bloodterm/tmux.css`. Running `tmux -CC` or `tmux -CC attach` then shows tmux windows as tabs and panes as separate terminals (one at a time on a phone). Needs tmux 3.2 or newer and adds 10 KB compressed. Combined with `save()`, a new page can rejoin an already-running session (one page at a time).
 
