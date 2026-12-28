@@ -112,6 +112,13 @@ export default async ({ open, ok, draw }) => {
   await edgy(''); await sleep(650); await tap(await p.cell(0, 12)); await soon(`!document.querySelector('.bt-card').hidden`)
   ok('where nothing follows there is one', (await rows()).length === 1, await rows()); await tap(await p.cell(4, 12)); await sleep(650)
 
+  // The next line can also change whose server it is. That is marked, and the rest is shown too.
+  const second = (at) => run(`const r = document.querySelectorAll('.bt-reading')[1].children[${at}].getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]`)
+  await run(`const a = 'https://bank.example', n = term.size.cols; window.went = []; window.open = (u) => { went.push(u) }; term.write('\\x1b[2J\\x1b[H' + ' '.repeat(n - a.length) + a + '\\r\\n.evil.example/login?next=1 now\\r\\n')`); await p.drawn()
+  await tap(await p.cell(0, await run('return term.size.cols - 5'))); await soon(`!document.querySelector('.bt-card').hidden`)
+  ok('another server is marked, and nothing of the address is left out', `${await rows()}` === 'https://bank.example.evil.example/login?next=1|.evil.example,https://bank.example/|', await rows())
+  await sleep(650); await tap(await second(1)); ok('Open on the second opens that one', await soon('went.length') && `${await run('return went')}` === 'https://bank.example', await run('return went')); await sleep(650)
+
   // What is at the bottom keeps out of each other's way, however long the address.
   const box = (sel) => run(`const e = document.querySelector(${JSON.stringify(sel)}); if (!e || e.hidden) return null; const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]`)
   const apart = (a, b) => !!a && !!b && (a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1])

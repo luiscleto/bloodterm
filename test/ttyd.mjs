@@ -34,8 +34,8 @@ export default async ({ ok, browser, draw }) => {
     await enter(p, 'clear; seq 200000; echo done')
     ok(`${who}: a lot of output arrives whole`, await p.shows('done', 15000) && (await p.rows()).includes('200000'))
     await p.run(`term.write('\\x1b[2J\\x1b[H')`); await enter(p, 'clear; echo alpha beta')
-    await p.shows('alpha beta'); await p.run('term.openFind()'); await p.run(`await term.find('al.ha', { pattern: true })`)
-    ok(`${who}: regular expressions work without another file`, await p.soon('!!term.state.selected || document.querySelectorAll(".bt-find").length > 0'))
+    await p.shows('alpha beta'); const f = await p.run(`let f; for (let i = 0; i < 300 && (!f || f.searching); i++) { f = i ? term.findNext(0) : term.find('al.ha', { pattern: true }); await new Promise((r) => setTimeout(r, 10)) } return f`)
+    ok(`${who}: regular expressions work without another file`, f.count > 0 && !f.wrong, f)
     await p.run('term.closeFind()'); await enter(p, 'exit')
     // Some builds of ttyd close without a word, which looks like a lost line: then the page connects again by itself.
     const told = await p.soon(`!document.querySelector('#again').hidden`, 1500)
@@ -67,9 +67,12 @@ export default async ({ ok, browser, draw }) => {
   await new Promise((r) => { web.listen(0, '127.0.0.1', r) })
   let real = null
   try {
-    const url = `http://localhost:${web.address().port}/base/`, p = await works('like ttyd', `${url}?arg=x`)
-    ok('the address is passed on', heard.includes('/base/ws?arg=x'), heard.slice(0, 3))
-    ok('a flood is slowed down and goes on', !heard.includes('2') || heard.lastIndexOf('3') > heard.lastIndexOf('2'))
+    const url = `http://localhost:${web.address().port}/base/`, p = await works('like ttyd', `${url}?arg=x&__proto__=1`)
+    ok('the address is passed on', heard.includes('/base/ws?arg=x&__proto__=1'), heard.slice(0, 3))
+    heard.length = 0; sockets.at(-1).send(Buffer.from(`0${'a flood\r\n'.repeat(400000)}`))
+    for (let i = 0; i < 200 && !heard.includes('3'); i++) await sleep(50)
+    ok('a flood is slowed down and goes on', heard.join('').replace(/[^23]/g, '') === '23', heard.slice(0, 9))
+    await enter(p, 'clear; echo after'); ok('and what comes later is shown', await p.shows('after'))
     // The line breaks.
     const before = sockets.length
     await enter(p, 'echo before'); await p.shows('before'); sockets.at(-1).terminate()

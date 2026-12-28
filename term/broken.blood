@@ -15,9 +15,10 @@ priv const AROUND: u64 = 8
 /// borders begins and ends, `first` and `last` its outermost characters.
 priv struct Line { chars: Vec<u32>, left: u64, first: u64, last: u64, right: u64 }
 
-/// Where a row's address ends, and the column where it goes on in the next row.
+/// Where a row's address ends, and the column where it goes on in the next row. It is not `sure` if
+/// only the word there says otherwise.
 @derive(Copy)
-pub struct Break { end: u64, start: u64 }
+pub struct Break { end: u64, start: u64, sure: bool }
 
 priv fn is_border(n: u32) -> bool { n == '|' || (n >= 0x2500 && n < 0x25a0) }
 
@@ -86,7 +87,7 @@ priv fn Line.cut_early(l: Line, edge: u64, next: Line) -> bool {
     l.last + (x + 1 - next.first) > edge
 }
 
-/// Whether the address at the end of a row goes on in the next one.
+/// Whether the address at the end of a row goes on in the next one, or might.
 pub fn Term.broken(s: Term, row: u64) -> Option<Break> {
     if row + 1 >= s.t.total_rows() || s.screen().row_meta(row).is_wrapped() { return .None }
     let .Some(a) = s.line_of(row) else { return .None }
@@ -115,12 +116,12 @@ pub fn Term.broken(s: Term, row: u64) -> Option<Break> {
     if !goes_on_with(more.view_of()) { return .None }
     // A program breaks only what doesn't fit into a line of its own.
     if end + 1 - from + to - start <= edge + 1 - start { return .None }
-    let found = Break { end, start }
-    // Where it fills several rows, it hardly ends just at the edge.
-    if !begins { return .Some(found) }
+    let found = Break { end, start, sure: true }
+    // Where the program made it fill several rows, it hardly ends just at the edge.
+    if !begins && !s.screen().row_meta(row - 1).is_wrapped() { return .Some(found) }
     let alone = to > b.last
     if alone && (b.last == edge || (s.line_of(row + 2) is .Some(c) && c.first == start && b.cut_early(edge, c))) { return .Some(found) }
-    if !is_piece(more.view_of(), alone) { return .None }
+    found.sure = is_piece(more.view_of(), alone)
     if edge > end { return .Some(found) }
     // The end of a sentence is no place where an address was cut, except a trailing '?' which may
     // start a query string that continues on the next line.

@@ -25,16 +25,19 @@ export function links(t) {
     const u = own ? null : parse(uri)
     return u && /^https?:$/.test(u.protocol) ? [u.origin, u.pathname + u.search + u.hash] : ['', u?.href ?? uri]
   }
-  // What only this reading has is marked.
+  // What only this reading has is marked: the end of the server's name, or if they have the same, of the rest.
   const show = (el, uri, { own, other } = {}) => {
     const [host, rest] = parts(uri, own), [host2, rest2] = other ? parts(other) : [host, rest]
-    let same = 0
-    while (same < rest.length && rest[same] === rest2[same]) same++
+    const put = (tag, text, marks, text2) => {
+      const part = make(tag, '', el)
+      let n = 0
+      while (n < text.length && (!marks || text[n] === text2[n])) n++
+      part.textContent = text.slice(0, n)
+      if (n < text.length) make('mark', '', part).textContent = text.slice(n)
+    }
     el.replaceChildren()
-    make('b', '', el).textContent = host
-    const span = make('span', '', el)
-    span.textContent = rest.slice(0, same)
-    if (host === host2 && same < rest.length) make('mark', '', span).textContent = rest.slice(same)
+    put('b', host, true, host2)
+    put('span', rest, host === host2, rest2)
   }
   // The card has a row for each reading of an address, the likelier one first.
   const row = (pick) => {
@@ -60,7 +63,8 @@ export function links(t) {
     // The link at a cell, or null.
     at(p) {
       const found = core.link(p.place, p.col)
-      if (found && allowed(found.uri)) return found.other && !allowed(found.other) ? { ...found, other: '' } : found
+      const uris = found ? [found.uri, found.other].filter((uri) => uri && allowed(uri)) : []
+      if (uris.length) return { ...found, uri: uris[0], other: uris[1] ?? '' }
       return o.findLinks ? hostLink(p) : null
     },
     // Goes up when what was found before may be out of date.

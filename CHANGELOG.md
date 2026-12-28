@@ -9,7 +9,7 @@
 - Fixed: a web address ending at the right edge is no longer joined with an ordinary word on the next line.
 - Fixed: without WebGPU, themes with an opaque selection colour no longer hide selected text.
 - Fixed: dragging a selection handle sideways no longer triggers the host page's own swipe gestures.
-- Fixed: colours with transparency or in other CSS colour spaces (such as `oklch()`) are now read correctly from xterm.js themes.
+- Fixed: colours in other CSS colour spaces (such as `oklch()`) are now read correctly from xterm.js themes.
 
 ## 0.6.2
 

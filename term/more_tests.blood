@@ -425,6 +425,24 @@ test "an address that ends just at the last column is not joined with a word bel
     let wrapped = Term.new(40, 8, 100)
     wrapped.write("Tap a link:     https://a.example/bloodterm and on\r\n")
     assert(uri(wrapped, 0, 20) == "0:16-1:2 https://a.example/bloodterm" && other(wrapped, 0, 20) == "")
+    // Also in a block, and after a wide character.
+    for rows in [["  https://a.example/some/long/pa", "  Hold a word"], ["\u{2502} https://a.example/some/long/pa \u{2502}", "\u{2502} Hold a word                    \u{2502}"]] {
+        let s = showing(34, rows)
+        assert(uri(s, 0, 8).ends_with(" https://a.example/some/long/pa") && other(s, 0, 8) == "https://a.example/some/long/paHold")
+    }
+    assert(other(showing(28, ["See https://a.example/\u{8acb}\u{770b}\u{9019}", "Hold a word"]), 0, 8) == "https://a.example/\u{8acb}\u{770b}\u{9019}Hold")
+    // The terminal wrapped the rows above, so the program breaks no lines, and this one had come to its end.
+    let filled = Term.new(20, 8, 100)
+    filled.write("see https://a.example/123456789012345678\r\nHold it\r\n")
+    assert(uri(filled, 0, 8).ends_with(" https://a.example/123456789012345678") && other(filled, 0, 8) == "https://a.example/123456789012345678Hold")
+    // Beside a line drawn down the screen the next row begins with something else, and a marked link is one of its own.
+    for next in ["more words here  \u{2502}bbb/c?d=1", "src/main.js x    \u{2502}bbb/c?d=1"] {
+        let s = showing(40, ["left             \u{2502}see https://a.example/aa", next.clone()])
+        assert(uri(s, 0, 25).ends_with(" https://a.example/aa") && other(s, 0, 25) == "")
+    }
+    let marked = Term.new(40, 8, 100)
+    marked.write("Tap a link:     https://a.example/bloodt\r\n\x1b]8;;https://b.example/\x1b\\Hold\x1b]8;;\x1b\\ a word\r\n")
+    assert(other(marked, 0, 20) == "")
     // A piece of one goes on, and so does what is too long for one line.
     assert(uri(showing(40, ["Tap a link:     https://a.example/bloodt", "erm/src?x=1"]), 0, 20) == "0:16-1:10 https://a.example/bloodterm/src?x=1")
     assert(uri(showing(30, ["Tap: https://a.example/bloodte", "rminal and"]), 0, 9) == "0:5-1:5 https://a.example/bloodterminal")

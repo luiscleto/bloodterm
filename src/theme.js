@@ -9,7 +9,7 @@
 //   isDark             whether it is one for dark surroundings
 // What is left out comes from the default theme. A pair of themes { dark, light } follows the system.
 
-export const number = (c) => typeof c === 'number' ? c : parseInt(String(c).replace('#', ''), 16)
+export const number = (c) => typeof c === 'number' ? c : parseInt(String(c).replace('#', '').replace(/^...$/, (s) => s.replace(/./g, '$&$&')), 16)
 export const css = (c) => typeof c === 'number' ? `#${(c & 0xffffff).toString(16).padStart(6, '0')}` : c
 
 // Blood's website and icon: warm white on near-black, one red, and a little of it in the dark.
@@ -48,15 +48,18 @@ export function fromGhostty(text, name = 'Imported') {
 }
 
 const COLORS = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white', 'brightBlack', 'brightRed', 'brightGreen', 'brightYellow', 'brightBlue', 'brightMagenta', 'brightCyan', 'brightWhite']
-// Any CSS colour as { value, strength }: 24 bits and alpha. Null if it is empty or none.
+// Any CSS colour as { value, strength }: 24 bits and alpha. Null if it is empty or none. Outside a browser only #rgb and #rrggbb.
 let brush
 const color = (c) => {
   if (!c) return null
+  if (/^#([\da-f]{3}){1,2}$/i.test(c)) return { value: number(c), strength: 1 }
   brush ??= new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })
   const [a, b] = ['#000', '#fff'].map((start) => { brush.fillStyle = start; brush.fillStyle = c; return brush.fillStyle })
   if (a !== b) return null
   if (a[0] === '#') return { value: number(a), strength: 1 }
-  // With alpha, or in another colour space: what it looks like.
+  const seen = /^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/.exec(a)
+  if (seen) return { value: seen[1] << 16 | seen[2] << 8 | seen[3], strength: +seen[4] }
+  // In another colour space: what it looks like.
   brush.clearRect(0, 0, 1, 1)
   brush.fillRect(0, 0, 1, 1)
   const [red, green, blue, alpha] = brush.getImageData(0, 0, 1, 1).data
@@ -76,11 +79,12 @@ export function fromXterm(theme) {
   return t
 }
 
-// The selection where it lies over the text and not under it: looks the same on the background, but is
-// as clear as it can be, so that the text shows through.
+// The selection where it lies over the text and not under it. It looks the same on the background, and is
+// clear enough for the text to show through, but not so clear that it can't be seen on cells of other colours.
+const SEEN = 0.4
 const glass = ({ base, pick, pickStrength }) => {
   const parts = (c) => [c >> 16, c >> 8 & 255, c & 255], from = parts(base), to = parts(pick).map((c, i) => from[i] + (c - from[i]) * pickStrength)
-  const a = Math.max(0.004, ...to.map((c, i) => c < from[i] ? 1 - c / from[i] : c > from[i] ? (c - from[i]) / (255 - from[i]) : 0))
+  const a = Math.max(0.004, Math.min(SEEN, pickStrength), ...to.map((c, i) => c < from[i] ? 1 - c / from[i] : c > from[i] ? (c - from[i]) / (255 - from[i]) : 0))
   return `rgb(${to.map((c, i) => Math.round(Math.min(255, Math.max(0, (c - from[i] * (1 - a)) / a)))).join(' ')} / ${a.toFixed(3)})`
 }
 

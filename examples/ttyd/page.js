@@ -46,7 +46,7 @@ const ITS_OWN = {
 function choose(given) {
   const all = {}
   for (const [name, v] of Object.entries({ ...given, ...Object.fromEntries(new URLSearchParams(location.search)) })) {
-    ITS_OWN[name]?.(v)
+    if (Object.hasOwn(ITS_OWN, name)) ITS_OWN[name](v)
     if (Object.hasOwn(TAKEN, name)) Object.assign(all, TAKEN[name](v))
   }
   try { term.setOptions(all) } catch (e) { console.warn(`ttyd's options: ${e.message}`) }

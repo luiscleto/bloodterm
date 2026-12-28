@@ -1,5 +1,5 @@
 // A session that goes on: on a server without a page, in a browser that joins, and after a reload.
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { sleep } from './browser.mjs'
 import { openHeadless } from '../web/headless.js'
 const size = { cols: 60, rows: 12 }
@@ -8,6 +8,10 @@ export default async ({ open, ok, draw }) => {
   quiet.write('\x1b[c'); asked.write('\x1b[c')
   ok('without a page it answers only if asked to', said.length === 1 && said[0].startsWith('\x1b[?'), said)
   asked.close(); asked.close(); asked.write('x')
+  // Packed into one file with inline.js there is no .wasm beside it.
+  const alone = spawnSync(process.execPath, ['--input-type=module', '-e', `await import('./web/inline.js'); const { openHeadless } = await import('./web/headless.js'), { fromXterm } = await import('./web/theme.js')
+    const t = await openHeadless({ cols: 20, rows: 3, wasm: 'file:///nowhere/bloodterm.wasm', theme: fromXterm({ background: '#123456' }) }); t.write('hello'); await new Promise((r) => setTimeout(r, 50)); console.log(t.size.cols)`], { cwd: new URL('..', import.meta.url).pathname })
+  ok('with inline.js it needs no file', alone.status === 0 && String(alone.stdout).trim() === '20', String(alone.stderr).slice(-600))
 
   // A real shell, whose output the server's terminal gets, and the page's from when it joins.
   const shell = spawn('python3', [new URL('../demo/shell.py', import.meta.url).pathname, String(size.cols), String(size.rows)], { stdio: ['pipe', 'pipe', 'inherit', 'pipe'], env: { PATH: process.env.PATH, TERM: 'xterm-256color', LANG: 'C.UTF-8', PS1: '$ ' } })

@@ -9,8 +9,8 @@ const encoder = new TextEncoder()
 
 export async function openHeadless({ cols = 80, rows = 24, history = 10000, tmux = false, cell, theme, onData, wasm = new URL('./bloodterm.wasm', import.meta.url) } = {}) {
   const key = String(wasm)
-  // `fetch` doesn't read files everywhere.
-  if (!modules.has(key)) modules.set(key, readFile(wasm).then((b) => WebAssembly.compile(b)).catch((e) => { modules.delete(key); throw e }))
+  // `fetch` doesn't read files everywhere. With inline.js there may be none.
+  if (!modules.has('inline bloodterm') && !modules.has(key)) modules.set(key, readFile(wasm).then((b) => WebAssembly.compile(b)).catch((e) => { modules.delete(key); throw e }))
   const core = await openCore({ cols, rows, history, wasm })
   core.showsTmux(tmux)
   let closed = false

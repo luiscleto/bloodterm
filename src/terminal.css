@@ -74,7 +74,7 @@
 .bt-reading { display: flex; align-items: center; }
 .bt-reading + .bt-reading { border-top: 1px solid var(--bt-line); }
 .bt-address mark { background: color-mix(in srgb, var(--bt-accent) 30%, transparent); color: var(--bt-ink); border-radius: 3px; }
-.bt-address { flex: 1; min-width: 0; max-height: 66px; padding: 8px 14px; overflow: auto; overflow-wrap: anywhere; user-select: text; }
+.bt-address { flex: 1; color: var(--bt-quiet); min-width: 0; max-height: 66px; padding: 8px 14px; overflow: auto; overflow-wrap: anywhere; user-select: text; }
 .bt-panel.bt-card button { border-left: 1px solid var(--bt-line); border-radius: 0; align-self: stretch; }
 
 .bt-find { top: 8px; right: 14px; max-width: calc(100% - 22px); display: flex; align-items: center; padding: 3px; }

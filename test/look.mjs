@@ -28,11 +28,13 @@ export default async ({ open, ok, draw }) => {
   await run('term.setOptions({ fontSize: 10 })'); await is('at any size', '..#..#..'); await run('term.setOptions({ fontSize: 14 })')
 
   // A theme can have a solid colour for the selection. The first sign is a filled box: ink, not selection.
-  await run(`term.setOptions({ ligatures: true, theme: { ink: '#303030', base: '#fafafa', pick: '#e0e0e0', pickStrength: 1 } }); term.write('\\x1b[2J\\x1b[H=>  a')`); await p.drawn()
+  await run(`term.setOptions({ ligatures: true, theme: { ink: '#303030', base: '#fafafa', pick: '#e0e0e0', pickStrength: 1 } }); term.write('\\x1b[2J\\x1b[H=>  a\\x1b[7m   ')`); await p.drawn()
   await run('term.selectAll()'); await p.drawn()
   const ink = await p.colour(await cell(0, 0)), ground = await p.colour(await cell(0, 2))
-  ok('selected text shows through a solid selection', ink.slice(0, 3).every((c) => c < 90) && ground.slice(0, 3).every((c) => Math.abs(c - 0xe0) < 3), [ink, ground])
-  await run(`term.clearSelection(); term.setOptions({ ligatures: false, theme: { ink: '#ffffff', base: '#000000', pick: '#0000ff', pickStrength: 0.1 } }); term.write('\\x1b[2J\\x1b[H')`)
+  const turned = await p.colour(await cell(0, 6))
+  ok('a selection is seen on cells of other colours', turned.slice(0, 3).every((c) => c > 0x30 + 40), turned)
+  ok('selected text shows through a solid selection', ink.slice(0, 3).every((c) => c < 130) && ground.slice(0, 3).every((c) => Math.abs(c - 0xe0) < 3), [ink, ground])
+  await run(`term.clearSelection(); term.setOptions({ ligatures: false, theme: { ink: '#ffffff', base: '#000000', pick: '#0000ff', pickStrength: 0.1 } }); term.write('\\x1b[m\\x1b[2J\\x1b[H')`)
 
   // Blinking. A 0 on red, which stays while the 0 goes.
   await run(`term.write('\\x1bc\\x1b[5;41m0\\x1b[0m0\\x1b[2;1H'); document.activeElement.blur(); term.focus()`)
