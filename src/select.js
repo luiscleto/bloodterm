@@ -84,6 +84,8 @@ export function select(t) {
   const openLink = t.button(bar, o.words.openLink, (e) => { const s = core.state(), l = t.links.at({ place: s.fromPlace, col: s.fromCol }); p.clear(); if (l) t.links.follow(l, e) })
 
   for (const { end, el } of hands) {
+    // A page may have swipes of its own. This tells it that the finger is taken.
+    t.listen(el, 'touchstart touchmove', (e) => { if (e.cancelable) e.preventDefault() }, { passive: false })
     t.listen(el, 'pointerdown', (e) => {
       const s = core.state(), r = pane.getBoundingClientRect(), { h } = layout.cell
       const c = end === 'first' ? layout.at(s.fromPlace, s.fromCol + 0.5) : layout.at(s.toPlace, s.toCol + 0.5)

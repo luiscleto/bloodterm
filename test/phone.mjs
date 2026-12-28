@@ -68,6 +68,9 @@ export default async ({ open, ok, draw }) => {
   ok('the last handle extends over rows', /^github:luiscleto\/bloodterm\n+https:\/\/$/.test(await picked()), await picked())
   await pull('first', await find('github:luiscleto'), await find('https://github.com'))
   ok('the first handle shortens', /^https?:\/\/$/.test(await picked()), await picked())
+  // A page with swipes of its own, such as a panel, leaves alone what is already used.
+  await run(`window.free = []; for (const k of ['touchstart', 'touchmove']) addEventListener(k, (e) => { if (!e.defaultPrevented) free.push(k) })`)
+  { const [x, y] = await middle('.bt-handle.last'); await p.pull([x, y], [x - 60, y]); const free = await run('return free'); ok('a page is told that a finger on a handle is taken', !free.length, free); await p.pull([x - 60, y], [x, y]) }
   await button('Copy')
   ok('Copy copies and closes', await soon('copied.length') && (await run('return copied[0]')).startsWith('http') && await soon(`document.querySelector('.bt-handle.last').hidden`), await run('return copied'))
   await press(await find('engine reads', 1), await find('send, byte', 2))

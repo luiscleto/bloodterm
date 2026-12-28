@@ -7,6 +7,7 @@
 - `fromXterm(theme)` in `bloodterm/theme.js`: turns an xterm.js theme into one of bloodterm's.
 - Where a program broke a line, nothing says whether the next one belongs to a web address. A tap or click then offers both readings, the likelier one first.
 - Fixed: a web address that ended exactly at the right edge was joined with the first word of the next line.
+- Fixed: dragging the end of a selection sideways also moved the page, if it has swipes of its own.
 - Fixed: without WebGPU, a theme with a solid selection colour hid the selected text.
 - Fixed: colours with transparency or in another colour space, such as `oklch()`, are now read correctly from xterm.js themes.
 
