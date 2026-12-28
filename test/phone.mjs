@@ -184,6 +184,13 @@ export default async ({ open, ok, draw }) => {
   const after = async (input) => { await rowwise.swipe([at[0], at[1]], 0, 200); return rowwise.run(`const heard = () => t.heard('Data').length, n = heard(); await new Promise((r) => setTimeout(r, 80)); const glides = heard() > n; ${input}; const m = heard(); await new Promise((r) => setTimeout(r, 400)); return [glides, heard() - m].join()`) }
   const ends = [await after(''), await after(`t.key('q')`), await after(`t.type('q')`), await after(`t.paste('q')`)]
   ok('a key, typed text or a paste ends the glide', /^true,[1-9]/.test(ends[0]) && ends.slice(1).join(' ') === 'true,0 true,0 true,0', ends)
+  // Without the mouse they are arrow keys, and those would bring back an old command.
+  await rowwise.run(`t.write('\\x1b[?1000;1006l\\x1b[?1049h'); await t.debug.drawNow()`)
+  const arrows = [await after(''), await after(`t.key('q')`), await after(`t.key('c', 4)`), await after(`t.type('q')`), await after(`t.paste('q')`)]
+  ok('also when it sends arrow keys', /^true,[1-9]/.test(arrows[0]) && arrows.slice(1).every((x) => x === 'true,0') && await rowwise.run(`return t.heard('Data').some((x) => /^(\\x1b(\\[|O)A)+$/.test(x))`), arrows)
+  await rowwise.run('t.focus()'); await rowwise.swipe([at[0], at[1]], 0, 200); await rowwise.key('q')
+  const last = await rowwise.run(`await new Promise((r) => setTimeout(r, 400)); return t.heard('Data').slice(-2)`)
+  ok('and with a real key', last[1] === 'q' && last[0].endsWith('A'), last)
   await rowwise.close()
   await does('nvim')
   await p.swipe([330, middleOf[1]], -220, 0)

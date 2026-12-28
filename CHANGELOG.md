@@ -2,7 +2,7 @@
 
 ## 0.6.1
 
-- Fixed: after a swipe in a full-screen program, scrolling went on when a key was pressed. If that key ended the program, the rest could show up as text such as `65;18;28M` at the shell's prompt.
+- Fixed: after a swipe in a full-screen program, scrolling went on when a key was pressed. If that key ended the program, the rest reached the shell: as arrow keys, which could bring an old command back to the prompt, or as text such as `65;18;28M`.
 
 ## 0.6.0
 
