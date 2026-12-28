@@ -2,14 +2,14 @@
 
 ## Next
 
-- [`examples/ttyd`](https://github.com/luiscleto/bloodterm/tree/master/examples/ttyd): a page for ttyd, with selection by long press, swipes in full-screen programs and a row of keys for phones.
-- `bloodterm/inline.js`: the WebAssembly inside a script, for plugins and pages that can't serve a `.wasm` file.
-- `fromXterm(theme)` in `bloodterm/theme.js`: turns an xterm.js theme into one of bloodterm's.
-- Where a program broke a line, nothing says whether the next one belongs to a web address. A tap or click then offers both readings, the likelier one first.
-- Fixed: a web address that ended exactly at the right edge was joined with the first word of the next line.
-- Fixed: dragging the end of a selection sideways also moved the page, if it has swipes of its own.
-- Fixed: without WebGPU, a theme with a solid selection colour hid the selected text.
-- Fixed: colours with transparency or in another colour space, such as `oklch()`, are now read correctly from xterm.js themes.
+- [`examples/ttyd`](https://github.com/luiscleto/bloodterm/tree/master/examples/ttyd): single-file page for ttyd built for phones, with long-press selection, swipes in full-screen programs, pinch to resize and a touch key bar.
+- `bloodterm/inline.js`: embeds the WebAssembly in JavaScript for plugins and single-file pages that cannot serve `.wasm` files.
+- `fromXterm(theme)` in `bloodterm/theme.js`: converts an xterm.js theme into a bloodterm theme.
+- When a program-broken line leaves a web address ambiguous, tapping or clicking offers both readings, the likelier one first.
+- Fixed: a web address ending at the right edge is no longer joined with an ordinary word on the next line.
+- Fixed: without WebGPU, themes with an opaque selection colour no longer hide selected text.
+- Fixed: dragging a selection handle sideways no longer triggers the host page's own swipe gestures.
+- Fixed: colours with transparency or in other CSS colour spaces (such as `oklch()`) are now read correctly from xterm.js themes.
 
 ## 0.6.2
 

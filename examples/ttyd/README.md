@@ -1,20 +1,24 @@
 # bloodterm for ttyd
 
-A page for [ttyd](https://github.com/tsl0922/ttyd) made for phones: long-press selection, swipes in full-screen programs, pinch to resize and a row for Esc, Tab, Ctrl and the arrows. It also works on a computer.
+A single-file replacement page for [ttyd](https://github.com/tsl0922/ttyd), built for phones: native scrolling, long-press selection, swipes in full-screen programs, pinch to resize and a touch key bar (Esc, Tab, Shift+Tab, Ctrl and arrows). On a computer the key bar hides and mouse selection copies automatically, as on ttyd's default page.
+
+## Start it
 
 ```sh
-npm ci && node examples/ttyd/build.mjs      # in the repository; writes examples/ttyd/ttyd.html
-ttyd -i lo -W -I examples/ttyd/ttyd.html tmux new -A -s main
+npm ci && node examples/ttyd/build.mjs      # from the repo root; writes examples/ttyd/ttyd.html
+ttyd -i 127.0.0.1 -W -I examples/ttyd/ttyd.html tmux new -A -s main
 ```
 
-Then open http://localhost:7681. The page is a single file of 1.2 MB.
+Then open http://localhost:7681. `ttyd.html` is one self-contained file (~1.3 MB, with bloodterm's WebAssembly and Open Mono font embedded), so ttyd serves it without extra assets.
 
-- `-W` lets you type; without it, ttyd only shows the program.
-- `tmux new -A -s main` keeps your session when a phone loses its connection. Without tmux, ttyd starts the program anew each time. Some builds of ttyd don't tell a page that the program has ended; then it starts again by itself, as on ttyd's own page.
-- `-i lo` answers only this computer. **Whoever can open the page has your shell**: before you leave it out, read about `--credential` and `--ssl` in ttyd's manual.
+## Good to know
+
+- `-W` lets you type; without it, ttyd is read-only.
+- `tmux new -A -s main` keeps your session when a phone sleeps or drops its connection. Without tmux, ttyd starts a fresh command on each reconnect. Some builds of ttyd close without signalling a normal exit; the page then reconnects automatically, as ttyd's default page does.
+- `-i 127.0.0.1` listens on this computer only. **Whoever can open the page has your shell.** Before exposing it to a phone over a network, put HTTPS and authentication in front (a reverse proxy, or ttyd's `--credential` and `--ssl` options). HTTPS also enables WebGPU rendering.
 
 ## Options
 
-These work with ttyd's `-t`, or in the page's address (`?fontSize=16`): `fontSize`, `fontFamily`, `lineHeight`, `letterSpacing`, `cursorStyle`, `cursorBlink`, `minimumContrastRatio`, `theme`, `disableStdin`, `disableReconnect`, `disableLeaveAlert`, `closeOnDisconnect` and `titleFixed`.
+Supported via ttyd's `-t name=value` or URL query parameters (`?fontSize=16`, which take precedence): `fontSize`, `fontFamily`, `lineHeight`, `letterSpacing`, `cursorStyle`, `cursorBlink`, `minimumContrastRatio`, `theme`, `disableStdin`, `disableReconnect`, `disableLeaveAlert`, `closeOnDisconnect` and `titleFixed`.
 
-File transfers (Zmodem and trzsz) and `scrollback` are not supported.
+Not supported: file transfers (Zmodem, trzsz) and `scrollback` (fixed at 10,000 rows).

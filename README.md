@@ -14,7 +14,7 @@ npm install bloodterm
 
 Without npm, download `bloodterm-0.6.2.tgz` from the [releases](https://github.com/luiscleto/bloodterm/releases) and serve its `web/` folder. Nothing has to be built.
 
-Include `bloodterm/terminal.css` (or `web/terminal.css`), and `bloodterm/fonts.css` (`web/fonts.css`) if you want Blood's Open Mono font. Give the container element a height.
+Include `bloodterm/terminal.css` (or `web/terminal.css`), and `bloodterm/fonts.css` (`web/fonts.css`) for Open Mono. Give the container element a height.
 
 ```js
 import { openTerminal } from 'bloodterm'      // or './web/terminal.js'
@@ -54,14 +54,14 @@ Pages using xterm.js's public API usually need only these imports changed. `FitA
 
 ## Features
 
-- **Touch**: native momentum scrolling; long-press selection with handles and a Copy button; tapped links show their address before opening.
+- **Touch**: native momentum scrolling; long-press selection with handles and a Copy button; tapped links confirm their address before opening.
 - **Typing**: phone keyboards, input methods, dead keys, pastes and Kitty's keyboard protocol.
 - **Pinch to resize**: two fingers scale text and re-wrap lines.
-- **Reading**: non-blocking search (including linear-time regular expressions), clickable links (including wrapped addresses in boxes), Kitty, Sixel and iTerm2 pictures, emoji, prompt jumps and screen-reader announcements.
-- **Staying put**: output arriving below never shifts the text you are reading.
+- **Reading**: non-blocking search (with linear-time regular expressions), clickable links (including wrapped addresses in boxes, offering both readings when a line break is ambiguous), Kitty, Sixel and iTerm2 pictures, emoji, prompt jumps and screen-reader announcements.
+- **Staying put**: output arriving below never shifts what you are reading.
 - **tmux**: `tmux -CC` windows become tabs and panes become terminals, one at a time on a phone.
 - **Sessions**: save a terminal and resume after a reload, a lost connection or on another device.
-- **Themes and ligatures**: Blood's dark theme by default, 42 extra themes and Ghostty theme files. `ligatures: true` enables programming ligatures when your font supports them (Open Mono does not).
+- **Themes and ligatures**: Blood's dark theme by default, 42 extra themes, Ghostty theme files and xterm.js themes. `ligatures: true` enables programming ligatures when your font supports them (Open Mono does not).
 
 ## Options, themes and control
 
@@ -106,7 +106,7 @@ browser.send(kept.save())   // page calls term.restore(snapshot), then term.writ
 
 Pass `theme` and `cell` (`term.cell` multiplied by `devicePixelRatio`) so the server answers program queries for colours and cell size like the browser; call `kept.setOptions({ theme, cell })` when another page takes over.
 
-For a ready-to-run shell in the browser (desktop and phone), copy [`examples/server`](examples/server). If you use [ttyd](https://github.com/tsl0922/ttyd), [`examples/ttyd`](examples/ttyd) is a page for it that works well on a phone.
+For a ready-to-run browser shell, copy [`examples/server`](examples/server). If you already run [ttyd](https://github.com/tsl0922/ttyd), [`examples/ttyd`](examples/ttyd) builds a phone-friendly page for it.
 
 ### tmux windows and panes
 
@@ -121,7 +121,7 @@ Import `openTerminal` from `bloodterm/tmux.js` with `bloodterm/tmux.css`. Runnin
 Program output is treated as untrusted:
 
 - Programs cannot read the clipboard unless you supply `readClipboard`.
-- Program links are limited to `schemes` (default `http`, `https` and `mailto`); their real address appears on hover and in a confirmation bar before a tap opens them.
+- Program links are limited to `schemes` (default `http`, `https` and `mailto`); their real address appears on hover and in a confirmation bar before a tap opens them (or before a click, when a broken line has two readings).
 - With `bloodterm/tmux.js`, any output can claim to be tmux. The view then sends tmux commands to the program, with at most numbers from the output in them. Without `tmux.js`, tmux control mode is ignored.
 - Programs may write to the clipboard unless `programCopies: false`, and show pictures unless `pictures: false`. Stored pictures are capped at 64 MB unpacked (about 16 megapixels).
 
@@ -130,7 +130,7 @@ Program output is treated as untrusted:
 - **Vite, webpack and Next.js**: work out of the box.
 - **esbuild**: copy `bloodterm.wasm` and `pattern.wasm` beside your output script, and pass `--loader:.woff2=file` for the font.
 - **WebAssembly path and MIME type**: if `bloodterm.wasm` is not beside the scripts, pass its URL as `wasm`, and keep `pattern.wasm` beside it. Serve both as `application/wasm`.
-- **Where no `.wasm` file can be served**, such as in a plugin or a page of one file: import `bloodterm/inline.js` too. It holds the WebAssembly as text.
+- **No `.wasm` hosting** (plugins or single-file pages): import `bloodterm/inline.js` before opening a terminal; it embeds the WebAssembly in JavaScript so no `.wasm` files are fetched.
 - **Content Security Policy**: allow `'wasm-unsafe-eval'` in `script-src`.
 - **WebGPU**: requires `https` or `localhost`. Elsewhere bloodterm uses page text, where very fast swipes can briefly show a blank band.
 - **Faster first open**: when serving `web/` directly, call `preload()` from `bloodterm/preload.js` (`web/preload.js`) early so script and WebAssembly load in parallel. Set `Cache-Control` so browsers keep them.
@@ -138,9 +138,10 @@ Program output is treated as untrusted:
 
 ### Download sizes (compressed)
 
-- `bloodterm.wasm`: 317 KB gzip (260 KB Brotli)
+- `bloodterm.wasm`: 318 KB gzip (260 KB Brotli)
 - `terminal.js`, `terminal.css` and `fonts.css`: 34 KB gzip
 - `pattern.wasm`: 224 KB gzip (179 KB Brotli), loaded only on the first regular-expression search
+- `inline.js`: 323 KB gzip (replaces `bloodterm.wasm`; `inline-pattern.js` adds 227 KB gzip on demand)
 - `themes.js`: 4 KB gzip · `xterm.js`: 8 KB gzip · `tmux.js` and `tmux.css`: 11 KB gzip
 - Open Mono font: 84 KB for Latin (regular, bold and italic); other ranges load only when needed
 
@@ -161,7 +162,7 @@ t.push_line(0, mut text)                   // "hello Blood"
 
 ## What is in Blood?
 
-The core is Blood's terminal engine (`vt`) plus about 3,800 lines of Blood for rows, keys, selection, links, search, pictures, tmux parsing, saving and regular-expression matching. The browser side is about 4,000 lines of JavaScript for touch, phone keyboards, WebGPU and DOM rendering, tmux tabs, the xterm.js adapter and browser APIs. More may move to Blood over time.
+The core is Blood's terminal engine (`vt`) plus about 3,900 lines of Blood for rows, keys, selection, links, search, pictures, tmux parsing, saving and regular-expression matching. Much of the page side is JavaScript (about 4,100 lines) for touch, phone keyboards, WebGPU and DOM rendering, tmux tabs, the xterm.js adapter and browser APIs. More may move to Blood over time. AI helped write this project.
 
 For architecture, running the demo, building and tests, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
