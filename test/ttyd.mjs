@@ -46,8 +46,11 @@ export default async ({ ok, browser, draw }) => {
   }
 
   // It says what protocol.c of ttyd says.
+  // A page around it, whose keyboard is made up.
+  const AROUND = `<!doctype html><meta name="viewport" content="width=device-width"><style>body { margin: 0 } header { height: 40px } iframe { display: block; border: 0; width: 100%; height: calc(100vh - 40px) }</style><header></header>
+<script>const v = new EventTarget(); Object.defineProperty(window, 'visualViewport', { value: v }); window.keyboard = (high, offsetTop = 0) => { Object.assign(v, { scale: 1, offsetTop, height: innerHeight - high }); v.dispatchEvent(new Event('resize')) }; Object.assign(v, { scale: 1, offsetTop: 0, height: innerHeight })</script><iframe src="./"></iframe>`
   const sockets = [], heard = [], OPTIONS = { theme: { background: '#102030' }, titleFixed: 'Fixed', disableLeaveAlert: true, scrollback: 5, noSuchThing: 1 }
-  const web = createServer((q, r) => { const path = new URL(q.url, 'http://x').pathname; if (path === '/base/token') r.end('{"token": "secret"}'); else if (path === '/base/') r.setHeader('content-type', 'text/html').end(readFileSync(page)); else { r.statusCode = 404; r.end() } })
+  const web = createServer((q, r) => { const path = new URL(q.url, 'http://x').pathname; if (path === '/base/token') r.end('{"token": "secret"}'); else if (path === '/base/around') r.setHeader('content-type', 'text/html').end(AROUND); else if (path === '/base/') r.setHeader('content-type', 'text/html').end(readFileSync(page)); else { r.statusCode = 404; r.end() } })
   new WebSocketServer({ server: web, handleProtocols: () => 'tty' }).on('connection', (s, q) => {
     let p = null
     sockets.push(s)
@@ -85,6 +88,15 @@ export default async ({ ok, browser, draw }) => {
     await f.button('ctrl'); ok('ctrl shows that it is held', await f.run(`return document.querySelector('#ctrl').getAttribute('aria-pressed')`) === 'true'); await f.type('b')
     ok('the keys below the text work', await f.soon(`/\\^\\[.*\\^\\[\\[Z.*\\^\\[\\[A.*\\^B/.test(term.debug.rowText(1))`), await f.text())
     ok('nothing is wider than the screen', await f.run('return document.documentElement.scrollWidth <= innerWidth'))
+
+    // In the frame of a page of the same site, as in Home Assistant.
+    const g = await browser.open(`${url}around`, { width: 390, height: 760, scale: 2, touch: true }); pages.push(g)
+    const inside = `const w = document.querySelector('iframe').contentWindow, m = w.document.querySelector('main')`, sight = () => g.run(`${inside}, r = m.getBoundingClientRect(); return [r.top, r.bottom, w.term.size.rows]`)
+    await g.until(`(() => { ${inside}; return w.term?.painter && w.document.querySelector('#note').textContent === '' })()`)
+    const [, , tall] = await sight(); await g.run('keyboard(300)'); await g.soon(`(() => { ${inside}; return w.term.size.rows < ${tall} })()`)
+    let r = await sight(); ok("in a frame it ends above the phone's keyboard", r[0] === 0 && r[1] === 420 && r[2] < tall, [tall, r])
+    await g.run('keyboard(300, 100)'); r = await sight(); ok('also where the page around it has been moved', r[0] === 60 && r[1] === 520, r)
+    await g.run('keyboard(0)'); await g.soon(`(() => { ${inside}; return w.term.size.rows === ${tall} })()`); r = await sight(); ok('and it is whole again without', r[0] === 0 && r[1] === 720 && r[2] === tall, [tall, r])
 
     if (!spawnSync('ttyd', ['--version']).error) {
       const spare = listenOn(); const port = await new Promise((r) => { spare.listen(0, '127.0.0.1', () => r(spare.address().port)) }); await new Promise((r) => { spare.close(r) })

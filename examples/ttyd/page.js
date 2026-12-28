@@ -118,8 +118,21 @@ for (const b of document.querySelectorAll('nav button')) {
 let byMouse = false
 $('term').addEventListener('mousedown', () => { byMouse = true })
 addEventListener('mouseup', () => { if (byMouse && term.state.selected) void term.copy(); byMouse = false })
-// Safari lays its keyboard over the page instead of making it smaller.
-const { visualViewport: seen } = window
-seen.addEventListener('resize', () => { if (seen.scale === 1) { document.querySelector('main').style.height = seen.height < innerHeight - 1 ? `${seen.height}px` : ''; scrollTo(0, 0) } })
+// Safari lays its keyboard over the page instead of making it smaller, and so does every phone if the page is
+// in another one's frame. Then only the outermost page knows what is in sight. One of another site doesn't say.
+let outer = window
+try { if (window.top.document) outer = window.top } catch { /* Another site's. */ }
+const seen = outer.visualViewport, { style: fits } = document.querySelector('main')
+function fit() {
+  if (seen.scale !== 1) return
+  if (outer === window) scrollTo(0, 0)
+  let y = 0
+  for (let w = window; w !== outer; w = w.parent) y += w.frameElement.getBoundingClientRect().top
+  const from = Math.max(0, seen.offsetTop - y), high = Math.min(innerHeight, seen.offsetTop + seen.height - y) - from
+  const covered = seen.height < outer.innerHeight - 1 && high > 99
+  fits.height = covered ? `${high}px` : ''
+  fits.marginTop = covered && from ? `${from}px` : ''
+}
+for (const kind of ['resize', 'scroll']) seen.addEventListener(kind, fit)
 if (matchMedia('(hover: hover) and (pointer: fine)').matches) term.focus()
 connect()
