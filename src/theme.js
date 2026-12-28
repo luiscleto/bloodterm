@@ -76,10 +76,18 @@ export function fromXterm(theme) {
   return t
 }
 
+// The selection where it lies over the text and not under it: looks the same on the background, but is
+// as clear as it can be, so that the text shows through.
+const glass = ({ base, pick, pickStrength }) => {
+  const parts = (c) => [c >> 16, c >> 8 & 255, c & 255], from = parts(base), to = parts(pick).map((c, i) => from[i] + (c - from[i]) * pickStrength)
+  const a = Math.max(0.004, ...to.map((c, i) => c < from[i] ? 1 - c / from[i] : c > from[i] ? (c - from[i]) / (255 - from[i]) : 0))
+  return `rgb(${to.map((c, i) => Math.round(Math.min(255, Math.max(0, (c - from[i] * (1 - a)) / a)))).join(' ')} / ${a.toFixed(3)})`
+}
+
 // Hands a complete theme to the page's side, as the variables that terminal.css uses.
 export function applyTheme(frame, t) {
   const colors = { ink: t.ink, base: t.base, cursor: t.cursor, 'cursor-text': t.cursorText, match: t.match, link: t.link, accent: t.accent }
   for (const [name, c] of Object.entries(colors)) frame.style.setProperty(`--bt-${name}`, css(c))
-  frame.style.setProperty('--bt-pick', `${css(t.pick)}${Math.round(t.pickStrength * 255).toString(16).padStart(2, '0')}`)
+  frame.style.setProperty('--bt-pick', glass(t))
   frame.classList.toggle('light', !t.isDark)
 }
