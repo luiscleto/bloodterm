@@ -98,6 +98,12 @@ export default async ({ ok, browser, draw }) => {
     await g.run('keyboard(300, 100)'); r = await sight(); ok('also where the page around it has been moved', r[0] === 60 && r[1] === 520, r)
     await g.run('keyboard(0)'); await g.soon(`(() => { ${inside}; return w.term.size.rows === ${tall} })()`); r = await sight(); ok('and it is whole again without', r[0] === 0 && r[1] === 720 && r[2] === tall, [tall, r])
 
+    // While the address bar is there, Home Assistant's page ends below the screen.
+    const frame = (high, more = '') => g.run(`document.querySelector('iframe').style.height = '${high}px'; document.body.style.height = '${more}'; dispatchEvent(new Event('scroll')); await new Promise((r) => setTimeout(r, 300))`)
+    await frame(776); r = await sight(); ok('in a frame that ends below the screen, it ends at the screen', r[0] === 0 && r[1] === 720 && r[2] === tall, [tall, r])
+    await g.run('scrollTo(0, 56); await new Promise((r) => setTimeout(r, 300))'); r = await sight(); ok('also when that page is moved', r[1] === 776, r)
+    await g.run('scrollTo(0, 0)'); await frame(776, '3000px'); r = await sight(); ok('but not in a page to scroll through', r[1] === 776, r)
+
     if (!spawnSync('ttyd', ['--version']).error) {
       const spare = listenOn(); const port = await new Promise((r) => { spare.listen(0, '127.0.0.1', () => r(spare.address().port)) }); await new Promise((r) => { spare.close(r) })
       real = spawn('ttyd', ['-W', '-i', '127.0.0.1', '-p', String(port), '-I', page, '-w', HOME, '-t', 'theme={"background": "#102030"}', '-t', 'titleFixed=Fixed', '-t', 'disableLeaveAlert=true', shell[0], ...shell[1]], { env, stdio: 'ignore' })

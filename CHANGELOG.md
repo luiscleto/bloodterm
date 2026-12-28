@@ -2,7 +2,7 @@
 
 ## Next
 
-- `ttyd.html`: in the frame of a page of the same site, such as Home Assistant, the terminal ends above the phone's keyboard.
+- `ttyd.html`: in the frame of a page of the same site, such as Home Assistant, the terminal ends above the phone's keyboard and the browser's address bar.
 - The address of a tapped link shows the end of a very long server name, which says whose server it is.
 
 ## 0.7.1

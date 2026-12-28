@@ -119,20 +119,25 @@ let byMouse = false
 $('term').addEventListener('mousedown', () => { byMouse = true })
 addEventListener('mouseup', () => { if (byMouse && term.state.selected) void term.copy(); byMouse = false })
 // Safari lays its keyboard over the page instead of making it smaller, and so does every phone if the page is
-// in another one's frame. Then only the outermost page knows what is in sight. One of another site doesn't say.
+// in another one's frame. Such a frame may also end behind the browser's address bar, as Home Assistant's does.
+// Only the outermost page knows what is in sight. One of another site doesn't say.
 let outer = window
 try { if (window.top.document) outer = window.top } catch { /* Another site's. */ }
 const seen = outer.visualViewport, { style: fits } = document.querySelector('main')
+const BAR = 150 // px, more than an address bar: a page that scrolls further is one to scroll through
 function fit() {
   if (seen.scale !== 1) return
   if (outer === window) scrollTo(0, 0)
   let y = 0
-  for (let w = window; w !== outer; w = w.parent) y += w.frameElement.getBoundingClientRect().top
+  for (let w = window; w !== outer; w = w.parent) y += w.frameElement.getBoundingClientRect().top + parseFloat(w.parent.getComputedStyle(w.frameElement).paddingTop)
   const from = Math.max(0, seen.offsetTop - y), high = Math.min(innerHeight, seen.offsetTop + seen.height - y) - from
-  const covered = seen.height < outer.innerHeight - 1 && high > 99
+  const keyboard = seen.height < outer.innerHeight - 1, fills = outer !== window && outer.document.documentElement.scrollHeight - outer.innerHeight < BAR
+  const covered = (keyboard || fills) && high > 99 && high < innerHeight - 1
   fits.height = covered ? `${high}px` : ''
   fits.marginTop = covered && from ? `${from}px` : ''
 }
-for (const kind of ['resize', 'scroll']) seen.addEventListener(kind, fit)
+for (const kind of ['resize', 'scroll']) { seen.addEventListener(kind, fit); if (outer !== window) outer.addEventListener(kind, fit) }
+addEventListener('resize', fit)
+fit()
 if (matchMedia('(hover: hover) and (pointer: fine)').matches) term.focus()
 connect()
