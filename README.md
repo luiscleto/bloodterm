@@ -12,7 +12,7 @@ A touch-first web terminal with its core written in [Blood](https://github.com/a
 npm install bloodterm
 ```
 
-Without npm, download `bloodterm-0.6.2.tgz` from the [releases](https://github.com/luiscleto/bloodterm/releases) and serve its `web/` folder. Nothing has to be built.
+Without npm, download `bloodterm-0.7.0.tgz` from the [releases](https://github.com/luiscleto/bloodterm/releases) and serve its `web/` folder. Nothing has to be built.
 
 Include `bloodterm/terminal.css` (or `web/terminal.css`), and `bloodterm/fonts.css` (`web/fonts.css`) for Open Mono. Give the container element a height.
 
@@ -150,7 +150,7 @@ Program output is treated as untrusted:
 The core has no browser code: output goes in; text, colours, links and selection come out. Needs Blood 0.0.25.
 
 ```sh
-blood pkg add github:luiscleto/bloodterm@v0.6.2 --path term --name bloodterm
+blood pkg add github:luiscleto/bloodterm@v0.7.0 --path term --name bloodterm
 ```
 
 ```blood

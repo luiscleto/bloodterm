@@ -2,7 +2,7 @@
 /// first pattern.
 Package {
     name: "bloodterm.pattern"
-    version: "0.6.2"
+    version: "0.7.0"
     caps: []
     deps: [Dep { name: "regex", source: .Blood, caps: [] }]
     ffi: Ffi { symbols: ["pt_*"] }

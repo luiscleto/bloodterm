@@ -1,6 +1,6 @@
 # Changes
 
-## Next
+## 0.7.0
 
 - [`examples/ttyd`](https://github.com/luiscleto/bloodterm/tree/master/examples/ttyd): single-file page for ttyd built for phones, with long-press selection, swipes in full-screen programs, pinch to resize and a touch key bar.
 - `bloodterm/inline.js`: embeds the WebAssembly in JavaScript for plugins and single-file pages that cannot serve `.wasm` files.
@@ -9,7 +9,7 @@
 - Fixed: a web address ending at the right edge is no longer joined with an ordinary word on the next line.
 - Fixed: without WebGPU, themes with an opaque selection colour no longer hide selected text.
 - Fixed: dragging a selection handle sideways no longer triggers the host page's own swipe gestures.
-- Fixed: colours in other CSS colour spaces (such as `oklch()`) are now read correctly from xterm.js themes.
+- Fixed: colours in other CSS colour spaces (such as `oklch()`) and short ones (`#abc`) are now read correctly in themes.
 
 ## 0.6.2
 
