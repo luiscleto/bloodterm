@@ -4,6 +4,8 @@ A touch-first web terminal with its core written in [Blood](https://github.com/a
 
 **Try it, best on a phone: https://cleto.dev/bloodterm/**
 
+Or [change its code in your browser](https://stackblitz.com/github/luiscleto/bloodterm/tree/master/examples/basic?file=main.js) on StackBlitz, best on a computer.
+
 ![Three phone screens: the welcome text with a drop of blood, colours and lines, and wide characters with emoji](docs/phone.webp)
 
 ## Get started
