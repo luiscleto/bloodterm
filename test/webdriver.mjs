@@ -14,8 +14,8 @@ const HELD = [[CTRL, '\ue009'], [SHIFT, '\ue008'], [ALT, '\ue00a']], BUTTONS = {
 // the window, `pinch` a wheel with Ctrl, `media` what the system prefers, `touch` fingers. After a `menu` of its
 // own, WebKit's driver loses the Shift key and the mouse.
 const BROWSERS = {
-  webkit: { lacks: ['clicks', 'focus', 'pinch', 'media', 'menu', 'touch'], driver: 'WebKitWebDriver', args: (port) => [`--port=${port}`], wants: (dir) => ({ 'webkitgtk:browserOptions': { binary: '/usr/lib/webkit2gtk-4.1/MiniBrowser', args: ['--automation', `--user-script-at-start=${join(dir, 'hear.js')}`] } }) },
-  firefox: { lacks: ['media', 'touch'], driver: 'geckodriver', args: (port, other, dir) => ['--port', port, '--websocket-port', other, '--profile-root', dir], wants: (dir, gpu) => ({ webSocketUrl: true, 'moz:firefoxOptions': { prefs: { 'browser.shell.checkDefaultBrowser': false, 'dom.webgpu.enabled': gpu } } }) },
+  webkit: { lacks: ['memory', 'clicks', 'focus', 'pinch', 'media', 'menu', 'touch'], driver: 'WebKitWebDriver', args: (port) => [`--port=${port}`], wants: (dir) => ({ 'webkitgtk:browserOptions': { binary: '/usr/lib/webkit2gtk-4.1/MiniBrowser', args: ['--automation', `--user-script-at-start=${join(dir, 'hear.js')}`] } }) },
+  firefox: { lacks: ['memory', 'media', 'touch'], driver: 'geckodriver', args: (port, other, dir) => ['--port', port, '--websocket-port', other, '--profile-root', dir], wants: (dir, gpu) => ({ webSocketUrl: true, 'moz:firefoxOptions': { prefs: { 'browser.shell.checkDefaultBrowser': false, 'dom.webgpu.enabled': gpu } } }) },
 }
 // What goes wrong on the page. Firefox reports it itself.
 const HEAR = `window.heard = []; addEventListener('error', (e) => heard.push('THROWN ' + (e.error?.stack || e.message))); addEventListener('unhandledrejection', (e) => heard.push('THROWN ' + (e.reason?.stack || e.reason)));

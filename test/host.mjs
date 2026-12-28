@@ -212,4 +212,28 @@ export default async ({ open, ok, draw }) => {
   await b.hover([60, 60]); await click([60, 60])
   await run(`dispatchEvent(new Event('resize')); await u.debug.drawNow()`)
   await is('closing one takes it away and leaves the other', `u.write('!'); return [document.querySelectorAll('#a *').length, u.debug.rowText(0).trim()]`, [0, 'second!'])
+
+  // Closed ones leave nothing behind, also while others go on. Only Chromium lets a test ask for that.
+  if (!b.lacks.includes('memory')) {
+    const m = await open('test/page.html', { width: 700, height: 500 })
+    await m.run(`window.stays = await open_('b', { painter: '${draw}' }); window.gone = []
+      for (let i = 0; i < 6; i++) { const t = await open_('a', { painter: '${draw}' }); t.write('some text'); await t.debug.drawNow(); gone.push(new WeakRef(t.debug.pane)); t.close() }`)
+    let left = 6
+    for (let i = 0; i < 10 && left > 1; i++) { await sleep(100); await m.cmd('HeapProfiler.collectGarbage'); left = await m.run('return gone.filter((r) => r.deref()).length') }
+    ok('closed terminals give their memory back', left <= 1, left)
+    await m.close?.()
+  }
+
+  // A graphics card can go away at any time, for instance when a computer wakes up.
+  if (draw === 'gpu') {
+    const c = await open('test/page.html', { width: 700, height: 500 })
+    await c.run(`window.cards = []; const ask = GPUAdapter.prototype.requestDevice; GPUAdapter.prototype.requestDevice = async function (...a) { const d = await ask.apply(this, a); cards.push(d); return d }
+      window.t = await open_('a', { painter: 'gpu' }); window.u = await open_('b', { painter: 'gpu' }); const shut = await open_('a', { painter: 'gpu' }); shut.close(); t.write('one'); u.write('two'); await t.debug.drawNow(); await u.debug.drawNow()`)
+    ok('terminals share one graphics device', await c.run('return cards.length') === 1)
+    await c.run('cards[0].destroy()')
+    ok('after it is lost all of them draw again, with a new one', await c.soon(`cards.length === 2 && ['#a', '#b'].every((id) => document.querySelectorAll(id + ' canvas.bt-canvas').length === 1) && t.painter === 'gpu' && u.painter === 'gpu'`), await c.run(`return [cards.length, t.painter, u.painter, document.querySelectorAll('canvas.bt-canvas').length]`))
+    await c.run('await t.debug.drawNow(); await u.debug.drawNow()')
+    ok('and show their text', await c.run('return t.debug.rowText(0).trim() + u.debug.rowText(0).trim()') === 'onetwo' && !c.logs.length, c.logs)
+    await c.close?.()
+  }
 }

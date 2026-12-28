@@ -1,5 +1,9 @@
 # Changes
 
+## 0.5.1
+
+- Fixed: with WebGPU, closed terminals kept their memory until the page was reloaded.
+
 ## 0.5.0
 
 - **Breaking:** in regular expressions, lookahead, lookbehind and back references are no longer supported, the longest alternative wins (not the first), and `\w`, `\d` and `\b` match all alphabets and digits. `Found.why` reports why a pattern failed (`'incomplete'`, `'unsupported'` or `'failed'`).

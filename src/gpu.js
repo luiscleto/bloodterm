@@ -108,10 +108,13 @@ export const graphics = () => card ??= (async () => {
   const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'low-power' })
   if (!adapter) return null
   const d = await adapter.requestDevice()
-  d.lost.then(() => { card = undefined })
+  // What the open terminals do when the device is lost. They share it for as long as the page lives, so a
+  // callback of their own on it would keep each of them, and its memory, after it is closed.
+  const users = new Set(), got = { d, users, lost: false }
+  d.lost.then(() => { card = undefined; got.lost = true; for (const lost of [...users]) lost(); users.clear() })
   const format = navigator.gpu.getPreferredCanvasFormat(), module = d.createShaderModule({ code: SHADER })
   const pipe = await d.createRenderPipelineAsync({ layout: 'auto', vertex: { module }, fragment: { module, targets: [{ format }] }, primitive: { topology: 'triangle-strip' } })
-  return { d, format, pipe }
+  return Object.assign(got, { format, pipe })
 })().catch(() => null)
 
 // Multi-character printable ASCII runs only arrive here for ligature signs (see `is_sign` in cells.blood).
@@ -124,15 +127,16 @@ const UNIFORM = 112 // bytes of `U` in the shader
 export async function gpuPainter(t, onLost) {
   const got = await graphics()
   if (!got) return null
-  const { d, format, pipe } = got, { core, layout } = t, canvas = make('canvas', 'bt-canvas', null, { 'aria-hidden': 'true' }), ctx = canvas.getContext('webgpu')
+  if (got.lost) return gpuPainter(t, onLost)
+  const { d, format, pipe, users } = got, { core, layout } = t, canvas = make('canvas', 'bt-canvas', null, { 'aria-hidden': 'true' }), ctx = canvas.getContext('webgpu')
   if (!ctx) return null
   ctx.configure({ device: d, format, alphaMode: 'opaque' })
   const uniform = d.createBuffer({ size: UNIFORM, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
   const u = new ArrayBuffer(UNIFORM), uf = new Float32Array(u), uu = new Uint32Array(u)
   // `slots` rows of `cols` cells are on the graphics card. The texture has room for `across` by
   // `down` characters of `cw` by `ch` dots, each with `spill` dots on both sides.
-  let closed = false, clear = false, cells, atlas, bind, slots = 0, cols = 0, rows = 0, across = 0, down = 0, brush, cw = 0, ch = 0, spill = 0
-  d.lost.then(() => { if (!closed) onLost() })
+  let clear = false, cells, atlas, bind, slots = 0, cols = 0, rows = 0, across = 0, down = 0, brush, cw = 0, ch = 0, spill = 0
+  users.add(onLost)
   const brushes = new OffscreenCanvas(1, 1)
   const widen = (w) => { brushes.width = w; brushes.height = ch; brush = brushes.getContext('2d', { willReadFrequently: true }) }
   t.el.stage.prepend(canvas)
@@ -282,6 +286,6 @@ export async function gpuPainter(t, onLost) {
       return !!core.state().blinks
     },
     done: () => d.queue.onSubmittedWorkDone(),
-    close() { closed = true; canvas.remove(); cells?.destroy(); atlas?.destroy(); uniform.destroy() },
+    close() { users.delete(onLost); canvas.remove(); cells?.destroy(); atlas?.destroy(); uniform.destroy() },
   }
 }
