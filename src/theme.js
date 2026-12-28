@@ -47,6 +47,35 @@ export function fromGhostty(text, name = 'Imported') {
   return themeOf(t)
 }
 
+const COLORS = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white', 'brightBlack', 'brightRed', 'brightGreen', 'brightYellow', 'brightBlue', 'brightMagenta', 'brightCyan', 'brightWhite']
+// Any CSS colour as { value, strength }: 24 bits and alpha. Null if it is empty or none.
+let brush
+const color = (c) => {
+  if (!c) return null
+  brush ??= new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })
+  const [a, b] = ['#000', '#fff'].map((start) => { brush.fillStyle = start; brush.fillStyle = c; return brush.fillStyle })
+  if (a !== b) return null
+  if (a[0] === '#') return { value: number(a), strength: 1 }
+  // With alpha, or in another colour space: what it looks like.
+  brush.clearRect(0, 0, 1, 1)
+  brush.fillRect(0, 0, 1, 1)
+  const [red, green, blue, alpha] = brush.getImageData(0, 0, 1, 1).data
+  return { value: red << 16 | green << 8 | blue, strength: alpha / 255 }
+}
+// Takes a theme of xterm.js: `{ background: '#0a0909', brightRed: 'tomato' }` and so on. Without any colour it is undefined.
+export function fromXterm(theme) {
+  const t = {}, set = (to, from) => { const c = color(theme?.[from]); if (c) t[to] = c.value; return c }
+  for (const [to, from] of [['ink', 'foreground'], ['base', 'background'], ['cursor', 'cursor'], ['cursorText', 'cursorAccent']]) set(to, from)
+  const pick = set('pick', 'selectionBackground')
+  if (pick) t.pickStrength = pick.strength
+  const ansi = COLORS.map((name) => color(theme?.[name])?.value)
+  if (ansi.some((c) => c !== undefined)) t.ansi = ansi.map((c, i) => c ?? BLOOD.ansi[i])
+  if (!Object.keys(t).length) return undefined
+  const { base = BLOOD.base } = t
+  t.isDark = (base >> 16) * 0.3 + (base >> 8 & 255) * 0.59 + (base & 255) * 0.11 < 128
+  return t
+}
+
 // Hands a complete theme to the page's side, as the variables that terminal.css uses.
 export function applyTheme(frame, t) {
   const colors = { ink: t.ink, base: t.base, cursor: t.cursor, 'cursor-text': t.cursorText, match: t.match, link: t.link, accent: t.accent }

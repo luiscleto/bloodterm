@@ -29,7 +29,7 @@ const FIND_CASE = 1, FIND_WORD = 2
 const ROOM = 4096
 
 const open = async (url) => {
-  const e = (await WebAssembly.instantiate(await load(url), {})).exports
+  const e = (await WebAssembly.instantiate(await load(url, 'pattern'), {})).exports
   if (e.pt_interface?.() !== INTERFACE) throw new Error('pattern.wasm is from another version than these scripts')
   e.__wasm_call_ctors?.()
   const memory = memoryOf(e)

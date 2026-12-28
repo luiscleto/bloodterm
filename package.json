@@ -11,7 +11,7 @@
     "url": "git+https://github.com/luiscleto/bloodterm.git"
   },
   "type": "module",
-  "sideEffects": ["./web/*.css"],
+  "sideEffects": ["./web/*.css", "./web/inline.js"],
   "files": [
     "web",
     "NOTICE.md",
@@ -21,6 +21,7 @@
     ".": { "types": "./web/terminal.d.ts", "default": "./web/terminal.js" },
     "./headless.js": { "types": "./web/headless.d.ts", "default": "./web/headless.js" },
     "./preload.js": { "types": "./web/preload.d.ts", "default": "./web/preload.js" },
+    "./inline.js": { "types": "./web/inline.d.ts", "default": "./web/inline.js" },
     "./theme.js": { "types": "./web/theme.d.ts", "default": "./web/theme.js" },
     "./themes.js": { "types": "./web/themes.d.ts", "default": "./web/themes.js" },
     "./react.js": { "types": "./web/react.d.ts", "default": "./web/react.js" },

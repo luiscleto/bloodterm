@@ -9,14 +9,12 @@
 import { measured } from './layout.js'
 import { withDefaults } from './options.js'
 import { openTerminal } from './terminal.js'
-import { BLOOD, number } from './theme.js'
+import { fromXterm } from './theme.js'
 
 const missing = (what) => new Error(`bloodterm/xterm.js doesn't cover ${what}`)
 const warned = new Set()
 const warn = (what) => { if (!warned.has(what)) { warned.add(what); console.warn(missing(what).message) } }
 const own = withDefaults({}), WEIGHTS = { normal: 400, bold: 700 }, weight = (w) => WEIGHTS[w] ?? Number(w)
-const ANSI = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white']
-const COLORS = [...ANSI, ...ANSI.map((c) => `bright${c[0].toUpperCase()}${c.slice(1)}`)]
 
 // Options and what they are here, if they are something else. `options` shows these values until the host sets others.
 const SHOWN = {
@@ -43,28 +41,9 @@ const FIXED = {
 const OPTIONS = { ...IGNORED, ...FIXED, ...SHOWN }
 const doesNothing = (v) => !v || (typeof v === 'object' && Object.values(v).every((x) => !x))
 
-// Parse any CSS colour into { value, strength } (24-bit RGB and alpha), or null if empty or invalid.
-let brush
-const color = (c) => {
-  if (!c) return null
-  brush ??= new OffscreenCanvas(1, 1).getContext('2d')
-  const [a, b] = ['#000', '#fff'].map((start) => { brush.fillStyle = start; brush.fillStyle = c; return brush.fillStyle })
-  if (a !== b) return null
-  const parts = a.match(/[\d.]+/g)
-  return a[0] === '#' ? { value: number(a), strength: 1 } : { value: parts.slice(0, 3).reduce((n, p) => n * 256 + Number(p), 0), strength: Number(parts[3]) }
-}
 function themeFrom(theme) {
   if (theme?.extendedAnsi?.length) warn('theme.extendedAnsi')
-  const t = {}, set = (to, from) => { const c = color(theme?.[from]); if (c) t[to] = c.value; return c }
-  for (const [to, from] of [['ink', 'foreground'], ['base', 'background'], ['cursor', 'cursor'], ['cursorText', 'cursorAccent']]) set(to, from)
-  const pick = set('pick', 'selectionBackground')
-  if (pick) t.pickStrength = pick.strength
-  const ansi = COLORS.map((name) => color(theme?.[name])?.value)
-  if (ansi.some((c) => c !== undefined)) t.ansi = ansi.map((c, i) => c ?? BLOOD.ansi[i])
-  if (!Object.keys(t).length) return undefined
-  const { base = BLOOD.base } = t
-  t.isDark = (base >> 16) * 0.3 + (base >> 8 & 255) * 0.59 + (base & 255) * 0.11 < 128
-  return t
+  return fromXterm(theme)
 }
 
 const emitter = () => {

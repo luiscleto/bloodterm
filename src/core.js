@@ -44,9 +44,10 @@ const encoder = new TextEncoder(), decoder = new TextDecoder()
 // address -> the compiled module, shared by all terminals of a page and with preload.js, which is
 // built into a file of its own.
 export const modules = globalThis[Symbol.for('bloodterm')] ??= new Map()
-export const load = (url) => {
-  const key = String(url)
-  if (!modules.has(key)) modules.set(key, WebAssembly.compileStreaming(fetch(url)).catch((e) => { modules.delete(key); throw e }))
+export const load = (url, name = 'bloodterm') => {
+  // inline.js brings them with it, and then nothing is fetched.
+  const inside = modules.get(`inline ${name}`), key = inside ? name : String(url)
+  if (!modules.has(key)) modules.set(key, (inside ? inside() : WebAssembly.compileStreaming(fetch(url))).catch((e) => { modules.delete(key); throw e }))
   return modules.get(key)
 }
 
