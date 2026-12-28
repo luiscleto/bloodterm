@@ -5,7 +5,7 @@
   "engines": { "node": ">=20.6" },
   "scripts": { "start": "node server.js" },
   "dependencies": {
-    "bloodterm": "^0.6.1",
+    "bloodterm": "^0.6.2",
     "node-pty": "^1.1.0",
     "ws": "^8.18.0"
   },

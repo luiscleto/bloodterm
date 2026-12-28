@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.6.2
 
 - `stopGlide()`: ends the scrolling that goes on after a swipe in a full-screen program, for pages that send input to the program without the terminal.
 
