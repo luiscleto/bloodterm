@@ -3,7 +3,7 @@
 //
 // Lists and texts are decoded or copied, except where a comment says that a result is valid only
 // until the next call: that one is a view into the module's memory, which the next call overwrites.
-const INTERFACE = 6
+const INTERFACE = 7
 
 // What `state()` returns, in the order of Term.state in term/term.blood.
 const STATE = [
@@ -215,6 +215,7 @@ export async function openCore({ cols, rows, history, wasm }) {
       // Whether it glides on.
       up: (now) => e.bt_finger(h, 2, 0, now, 1) === 1,
       glide: (now, turn) => e.bt_finger(h, 3, 0, now, turn),
+      stop: () => { e.bt_finger(h, 4, 0, 0, 1) },
     },
     gliding: () => e.bt_gliding(h) === 1,
 

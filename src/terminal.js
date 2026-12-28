@@ -251,7 +251,7 @@ export async function openTerminal(host, options = {}) {
 
     focus: keys.focus,
     key(name, held = 0) { keys.press(name, held | keys.modifiers); keys.hold(0) },
-    type: keys.send, paste: keys.paste,
+    type: keys.send, paste: keys.paste, stopGlide: core.finger.stop,
     holdModifiers: keys.hold, get modifiers() { return keys.modifiers },
 
     selection: core.picked, selectionHtml: core.pickedHtml,

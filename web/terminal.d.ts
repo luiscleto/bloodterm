@@ -281,6 +281,8 @@ export interface Terminal {
   type(text: string): void
   /** Send text as a paste, honouring bracketed paste mode. */
   paste(text: string): void
+  /** End the scrolling that goes on after a swipe in a full-screen program. Typing does so by itself; call this before you send input to the program without the terminal. */
+  stopGlide(): void
   /** Latch modifier bits (Shift 1, Alt 2, Ctrl 4) for the next key press, for on-screen modifier buttons. */
   holdModifiers(bits: number): void
   /** Currently latched modifier bits from `holdModifiers()`. */

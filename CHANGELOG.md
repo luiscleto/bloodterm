@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- `stopGlide()`: ends the scrolling that goes on after a swipe in a full-screen program, for pages that send input to the program without the terminal.
+
 ## 0.6.1
 
 - Fixed: after a swipe in a full-screen program, scrolling went on when a key was pressed. If that key ended the program, the rest reached the shell: as arrow keys, which could bring an old command back to the prompt, or as text such as `65;18;28M`.

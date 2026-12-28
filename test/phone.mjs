@@ -182,8 +182,8 @@ export default async ({ open, ok, draw }) => {
   ok('a swipe turns the wheel once for as many rows as the program moves', few === 2 && many === 6, [few, many])
   // On a slow network what a glide sends could reach the shell after the key that ended the program.
   const after = async (input) => { await rowwise.swipe([at[0], at[1]], 0, 200); return rowwise.run(`const heard = () => t.heard('Data').length, n = heard(); await new Promise((r) => setTimeout(r, 80)); const glides = heard() > n; ${input}; const m = heard(); await new Promise((r) => setTimeout(r, 400)); return [glides, heard() - m].join()`) }
-  const ends = [await after(''), await after(`t.key('q')`), await after(`t.type('q')`), await after(`t.paste('q')`)]
-  ok('a key, typed text or a paste ends the glide', /^true,[1-9]/.test(ends[0]) && ends.slice(1).join(' ') === 'true,0 true,0 true,0', ends)
+  const ends = [await after(''), await after(`t.key('q')`), await after(`t.type('q')`), await after(`t.paste('q')`), await after('t.stopGlide()')]
+  ok('a key, typed text, a paste or the host ends the glide', /^true,[1-9]/.test(ends[0]) && ends.slice(1).join(' ') === 'true,0 true,0 true,0 true,0', ends)
   // Without the mouse they are arrow keys, and those would bring back an old command.
   await rowwise.run(`t.write('\\x1b[?1000;1006l\\x1b[?1049h'); await t.debug.drawNow()`)
   const arrows = [await after(''), await after(`t.key('q')`), await after(`t.key('c', 4)`), await after(`t.type('q')`), await after(`t.paste('q')`)]

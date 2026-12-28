@@ -36,7 +36,7 @@ const OURS = '@bloodterm-zoomed'
 const LIST = `list-windows -F '#{window_id} #{window_active} #{pane_id} #{?${OURS},1,0} #{session_attached} #{window_layout} #{window_visible_layout} #{window_name}'`
 
 // What a host calls on its terminal goes to the pane in front.
-const TO_PANE = ['focus', 'key', 'type', 'paste', 'holdModifiers', 'modifiers', 'selection', 'selectionHtml', 'selectAll', 'clearSelection', 'copy', 'selectOutput',
+const TO_PANE = ['focus', 'key', 'type', 'paste', 'stopGlide', 'holdModifiers', 'modifiers', 'selection', 'selectionHtml', 'selectAll', 'clearSelection', 'copy', 'selectOutput',
   'state', 'row', 'select', 'toRow', 'clear', 'find', 'findNext', 'clearFind', 'openFind', 'closeFind', 'following', 'toLatest', 'scrollLines', 'scrollPages', 'toPrompt', 'text', 'output', 'html']
 // What only the pane in front tells the host.
 const FROM_FRONT = ['onFolder', 'onProgress', 'onMark', 'onFind', 'onSelection', 'onFollowing', 'onModifiers']
