@@ -134,6 +134,12 @@ export default async ({ open, ok, draw }) => {
   ok('a screen reader hears the real server first', await run(`return document.querySelector('.bt-reading').getAttribute('aria-label')`) === 'https://evil.example/a', await run(`return document.querySelector('.bt-reading').getAttribute('aria-label')`))
   await tap(await p.cell(6, 5)); await sleep(650)
 
+  // The end of a long server name is in sight: it says whose it is.
+  await run(`term.write('\\x1b[2J\\x1b[Hhttps://bank.example.' + 'abcdefghi.'.repeat(22) + 'evil.example/login\\r\\n')`); await p.drawn(); await tap(await p.cell(0, 8)); await soon(`!document.querySelector('.bt-card').hidden`)
+  const ending = await run(`const a = document.querySelector('.bt-address'), t = a.querySelector('b').firstChild, r = document.createRange(); r.setStart(t, t.length - 12); r.setEnd(t, t.length); const x = r.getBoundingClientRect(), y = a.getBoundingClientRect(); return { text: r.toString(), seen: x.top >= y.top && x.bottom <= y.bottom, at: a.scrollTop }`)
+  ok('the end of a long server name is in sight', ending.text === 'evil.example' && ending.seen && ending.at > 0, ending)
+  await tap(await p.cell(14, 5)); await sleep(650)
+
   // What is at the bottom keeps out of each other's way, however long the address.
   const box = (sel) => run(`const e = document.querySelector(${JSON.stringify(sel)}); if (!e || e.hidden) return null; const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]`)
   const apart = (a, b) => !!a && !!b && (a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1])

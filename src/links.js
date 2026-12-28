@@ -56,10 +56,15 @@ export function links(t) {
         el.setAttribute('aria-label', parts(pick(link), link.own).join(''))
         show(address, pick(link), { own: link.own, other })
       },
-      // Where two long readings differ would be out of sight: the server stays, the rest scrolls there.
-      reach() {
+      // Scrolls to what matters in a long one: the server, and then where two readings differ.
+      reach(two) {
         const [host, rest] = address.children, mark = rest.firstElementChild
-        if (host.querySelector('mark') || address.scrollHeight <= address.clientHeight) return
+        address.scrollTop = 0
+        if (address.scrollHeight <= address.clientHeight) return
+        // Whose server it is, the end of its name says.
+        const hidden = host.getBoundingClientRect().bottom - address.getBoundingClientRect().bottom
+        if (hidden > 0) { address.scrollTop = hidden + 8; return }
+        if (!two || host.querySelector('mark')) return
         address.classList.add('bt-long')
         rest.scrollTop = mark ? mark.getClientRects()[0].top - rest.getBoundingClientRect().top - rest.clientHeight / 2 : rest.scrollHeight
       },
@@ -103,7 +108,8 @@ export function links(t) {
     ask(link) {
       moved = performance.now(); now = link; tip.hidden = true; card.hidden = false
       first.show(link, link.other)
-      if (link.other) { card.append(second.el); second.show(link, link.uri); first.reach(); second.reach() } else second.el.remove()
+      if (link.other) { card.append(second.el); second.show(link, link.uri); second.reach(true) } else second.el.remove()
+      first.reach(!!link.other)
       t.schedule()
     },
     // A clicked one only if it can be read in two ways.

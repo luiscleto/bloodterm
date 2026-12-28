@@ -1,5 +1,9 @@
 # Changes
 
+## Next
+
+- The address of a tapped link shows the end of a very long server name, which says whose server it is.
+
 ## 0.7.1
 
 - A web address that wraps inside a tmux or editor pane, beside a line drawn down the screen, is now one link.
