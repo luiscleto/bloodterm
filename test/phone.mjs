@@ -124,6 +124,16 @@ export default async ({ open, ok, draw }) => {
   ok('another server is marked, and nothing of the address is left out', `${await rows()}` === 'https://bank.example.evil.example/login?next=1|.evil.example,https://bank.example/|', await rows())
   await sleep(650); await tap(await second(1)); ok('Open on the second opens that one', await soon('went.length') && `${await run('return went')}` === 'https://bank.example', await run('return went')); await sleep(650)
 
+  // Long ones differ out of sight: each shows its server and where it differs.
+  await run(`const n = term.size.cols, a = 'https://long.example/'.padEnd(n * 9, 'path-'); window.long = a; term.write('\\x1b[2J\\x1b[H' + a + '\\x1b[10;1HHold it\\r\\n')`); await p.drawn()
+  await tap(await p.cell(2, 5)); await soon(`!document.querySelector('.bt-card').hidden`)
+  const both = await run(`return [...document.querySelectorAll('.bt-address')].map((a) => { const [b, s] = a.children, box = s.getBoundingClientRect(), m = s.querySelector('mark')?.getBoundingClientRect(), all = a.getBoundingClientRect(), h = b.getBoundingClientRect(); return { server: b.textContent, inside: h.top >= all.top && h.bottom <= all.bottom && !b.scrollTop, end: m ? m.top >= box.top - 1 && m.top < box.bottom - 8 : s.scrollTop + s.clientHeight >= s.scrollHeight - 1, mark: m ? s.querySelector('mark').textContent : '' } })`)
+  ok('two long readings show their server and where they differ', both.length === 2 && both.every((x) => x.server === 'https://long.example' && x.inside && x.end) && both.some((x) => x.mark === 'Hold'), both)
+  await tap(await p.cell(14, 5)); await sleep(650)
+  await run(`term.write('\\x1b[2J\\x1b[H* https://bank.example@evil.example/a now\\r\\n')`); await p.drawn(); await tap(await p.cell(0, 8)); await soon(`!document.querySelector('.bt-card').hidden`)
+  ok('a screen reader hears the real server first', await run(`return document.querySelector('.bt-reading').getAttribute('aria-label')`) === 'https://evil.example/a', await run(`return document.querySelector('.bt-reading').getAttribute('aria-label')`))
+  await tap(await p.cell(6, 5)); await sleep(650)
+
   // What is at the bottom keeps out of each other's way, however long the address.
   const box = (sel) => run(`const e = document.querySelector(${JSON.stringify(sel)}); if (!e || e.hidden) return null; const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]`)
   const apart = (a, b) => !!a && !!b && (a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1])

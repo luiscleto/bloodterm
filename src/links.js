@@ -48,7 +48,22 @@ export function links(t) {
     const act = (does) => (e) => { if (!l.settled(e)) return; const link = now; l.close(); if (link) does(link, e) }
     t.button(el, o.words.open, act((link, e) => l.open({ ...link, uri: pick(link) }, e)))
     t.button(el, o.words.copy, act((link) => void t.select.copyText(pick(link))))
-    return { el, show(link, other) { el.setAttribute('aria-label', pick(link)); show(address, pick(link), { own: link.own, other }) } }
+    return {
+      el,
+      show(link, other) {
+        address.classList.remove('bt-long')
+        // Read out as it is shown: a name before an @ would mislead here too.
+        el.setAttribute('aria-label', parts(pick(link), link.own).join(''))
+        show(address, pick(link), { own: link.own, other })
+      },
+      // Where two long readings differ would be out of sight: the server stays, the rest scrolls there.
+      reach() {
+        const [host, rest] = address.children, mark = rest.firstElementChild
+        if (host.querySelector('mark') || address.scrollHeight <= address.clientHeight) return
+        address.classList.add('bt-long')
+        rest.scrollTop = mark ? mark.getClientRects()[0].top - rest.getBoundingClientRect().top - rest.clientHeight / 2 : rest.scrollHeight
+      },
+    }
   }
   // The host's own: file names, numbers of issues. It gets the whole line and says where they are,
   // in units of its text, where some characters count twice.
@@ -88,7 +103,7 @@ export function links(t) {
     ask(link) {
       moved = performance.now(); now = link; tip.hidden = true; card.hidden = false
       first.show(link, link.other)
-      if (link.other) { card.append(second.el); second.show(link, link.uri) } else second.el.remove()
+      if (link.other) { card.append(second.el); second.show(link, link.uri); first.reach(); second.reach() } else second.el.remove()
       t.schedule()
     },
     // A clicked one only if it can be read in two ways.

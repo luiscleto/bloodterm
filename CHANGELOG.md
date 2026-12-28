@@ -2,6 +2,8 @@
 
 ## Next
 
+- Two long readings of an address each show their server and the part where they differ.
+- Fixed: a screen reader was given a tapped address as written, where a name before an `@` could pass for the server. It now gets the address as shown.
 - Fixed: a second tap that lands on Open, Copy or "Latest" the moment they appear no longer counts when the finger stays down for a while.
 
 ## 0.7.0
