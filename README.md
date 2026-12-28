@@ -1,4 +1,4 @@
-# bloodterm
+# <img src="docs/icon.svg" alt="" width="32" height="32"> bloodterm
 
 A touch-first web terminal with its core written in [Blood](https://github.com/anomalyco/blood). Program output goes in; typed bytes come out. It is a component for your page, not an app: it knows nothing about servers or shells.
 
