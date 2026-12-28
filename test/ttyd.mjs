@@ -102,7 +102,12 @@ export default async ({ ok, browser, draw }) => {
     const frame = (high, more = '') => g.run(`document.querySelector('iframe').style.height = '${high}px'; document.body.style.height = '${more}'; dispatchEvent(new Event('scroll')); await new Promise((r) => setTimeout(r, 300))`)
     await frame(776); r = await sight(); ok('in a frame that ends below the screen, it ends at the screen', r[0] === 0 && r[1] === 720 && r[2] === tall, [tall, r])
     await g.run('scrollTo(0, 56); await new Promise((r) => setTimeout(r, 300))'); r = await sight(); ok('also when that page is moved', r[1] === 776, r)
-    await g.run('scrollTo(0, 0)'); await frame(776, '3000px'); r = await sight(); ok('but not in a page to scroll through', r[1] === 776, r)
+    // The phone's own bar at the bottom lies over the page. Android's Chrome forgets it when the keyboard is there.
+    await g.run(`scrollTo(0, 0); document.querySelector('iframe').style.cssText += 'box-sizing: border-box; padding-bottom: 24px'`); await frame(776); r = await sight(); ok("it ends above the phone's own bar", r[1] === 696, r)
+    await g.run('keyboard(300)'); await sleep(300); r = await sight(); ok('and right above the keyboard', r[1] === 420, r)
+    await g.run(`Object.defineProperty(document.querySelector('iframe').contentWindow.navigator, 'userAgent', { value: 'Linux; Android 16', configurable: true }); keyboard(300)`); await sleep(300); r = await sight(); ok("where Chrome on Android says it is, less that bar", r[1] === 396, r)
+    await g.run(`keyboard(0); document.querySelector('iframe').style.paddingBottom = ''`)
+    await frame(776, '3000px'); r = await sight(); ok('but not in a page to scroll through', r[1] === 776, r)
 
     if (!spawnSync('ttyd', ['--version']).error) {
       const spare = listenOn(); const port = await new Promise((r) => { spare.listen(0, '127.0.0.1', () => r(spare.address().port)) }); await new Promise((r) => { spare.close(r) })

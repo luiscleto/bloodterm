@@ -125,13 +125,22 @@ let outer = window
 try { if (window.top.document) outer = window.top } catch { /* Another site's. */ }
 const seen = outer.visualViewport, { style: fits } = document.querySelector('main')
 const BAR = 150 // px, more than an address bar: a page that scrolls further is one to scroll through
+// What the page around this one keeps clear at the bottom, for the phone's own bar. Chrome on Android leaves it
+// out of what the keyboard covers, so there it counts then too.
+let clear = 0
 function fit() {
   if (seen.scale !== 1) return
   if (outer === window) scrollTo(0, 0)
-  let y = 0
-  for (let w = window; w !== outer; w = w.parent) y += w.frameElement.getBoundingClientRect().top + parseFloat(w.parent.getComputedStyle(w.frameElement).paddingTop)
-  const from = Math.max(0, seen.offsetTop - y), high = Math.min(innerHeight, seen.offsetTop + seen.height - y) - from
-  const keyboard = seen.height < outer.innerHeight - 1, fills = outer !== window && outer.document.documentElement.scrollHeight - outer.innerHeight < BAR
+  let y = 0, below = 0
+  for (let w = window; w !== outer; w = w.parent) {
+    const { paddingTop, paddingBottom } = w.parent.getComputedStyle(w.frameElement)
+    y += w.frameElement.getBoundingClientRect().top + parseFloat(paddingTop)
+    below += parseFloat(paddingBottom)
+  }
+  const keyboard = seen.height < outer.innerHeight - 1
+  if (!keyboard) clear = below
+  const end = seen.offsetTop + seen.height - y - (!keyboard || /Android/.test(navigator.userAgent) ? clear : 0)
+  const from = Math.max(0, seen.offsetTop - y), high = Math.min(innerHeight, end) - from, fills = outer !== window && outer.document.documentElement.scrollHeight - outer.innerHeight < BAR
   const covered = (keyboard || fills) && high > 99 && high < innerHeight - 1
   fits.height = covered ? `${high}px` : ''
   fits.marginTop = covered && from ? `${from}px` : ''
