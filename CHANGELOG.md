@@ -1,5 +1,9 @@
 # Changes
 
+## Next
+
+- Fixed: a second tap that lands on Open, Copy or "Latest" the moment they appear no longer counts when the finger stays down for a while.
+
 ## 0.7.0
 
 - [`examples/ttyd`](https://github.com/luiscleto/bloodterm/tree/master/examples/ttyd): single-file page for ttyd built for phones, with long-press selection, swipes in full-screen programs, pinch to resize and a touch key bar.

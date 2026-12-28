@@ -15,7 +15,10 @@ export function links(t) {
   const lines = [0, 1, 2].map(() => make('div', 'bt-link', over)), tip = make('div', 'bt-panel bt-tip', foot, { 'aria-hidden': 'true' })
   const card = make('div', 'bt-panel bt-bar bt-card', foot, { role: 'toolbar', 'aria-label': o.words.link })
   tip.hidden = card.hidden = true
-  let now = null, version = 0, moved = -SETTLING
+  let now = null, version = 0, moved = -SETTLING, landed = null
+  // A press counts from when it came down, however long it is held: it was aimed at what was there then.
+  t.listen(foot, 'pointerdown', (e) => { landed = e.timeStamp }, { capture: true })
+  t.listen(foot, 'pointercancel', () => { landed = null }, { capture: true })
 
   // Only addresses that can't run anything here, unless the host says otherwise.
   const allowed = (uri) => { const u = !/[\x00-\x1f\x7f]/.test(uri) && parse(uri); return !!u && o.schemes.includes(u.protocol.slice(0, -1)) }
@@ -42,7 +45,7 @@ export function links(t) {
   // The card has a row for each reading of an address, the likelier one first.
   const row = (pick) => {
     const el = make('div', 'bt-reading', card, { role: 'group' }), address = make('span', 'bt-address', el)
-    const act = (does) => (e) => { if (!l.settled) return; const link = now; l.close(); if (link) does(link, e) }
+    const act = (does) => (e) => { if (!l.settled(e)) return; const link = now; l.close(); if (link) does(link, e) }
     t.button(el, o.words.open, act((link, e) => l.open({ ...link, uri: pick(link) }, e)))
     t.button(el, o.words.copy, act((link) => void t.select.copyText(pick(link))))
     return { el, show(link, other) { el.setAttribute('aria-label', pick(link)); show(address, pick(link), { own: link.own, other }) } }
@@ -70,7 +73,8 @@ export function links(t) {
     // Goes up when what was found before may be out of date.
     get version() { return version },
     get asking() { return !card.hidden },
-    get settled() { return performance.now() - moved >= SETTLING },
+    // Whether a click was meant for what is there now. One from the keyboard or a screen reader may have no press before it.
+    settled(e) { const at = (e.detail && landed) || performance.now(); landed = null; return at - moved >= SETTLING },
     // Returns whether that changed anything.
     show(link) {
       if (same(link, now)) return false

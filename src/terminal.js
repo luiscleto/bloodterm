@@ -68,7 +68,7 @@ export async function openTerminal(host, options = {}) {
   t.mouse = mouse(t)
   t.pictures = pictures(t)
   over.prepend(t.pictures.above)
-  const latest = t.button(t.el.foot, o.words.latest, () => { if (t.links.settled) t.layout.toLatest() }, { name: 'bt-panel bt-pill bt-latest' })
+  const latest = t.button(t.el.foot, o.words.latest, (e) => { if (t.links.settled(e)) t.layout.toLatest() }, { name: 'bt-panel bt-pill bt-latest' })
   latest.hidden = true
 
   // ---- Drawing: once for each of the screen's pictures, and only when something changed.

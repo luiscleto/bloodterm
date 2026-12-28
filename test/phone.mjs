@@ -100,7 +100,12 @@ export default async ({ open, ok, draw }) => {
   await run(`const n = term.size.cols - 4, a = 'https://a.test/' + 'y2-'.repeat(40); term.write('\\x1b[2J\\x1b[H* ' + a.slice(0, n) + '\\r\\n  ' + a.slice(n, n + 13) + 'z=1 and more\\r\\n'); window.whole = a.slice(0, n + 13) + 'z=1'`); await p.drawn()
   await tap(await p.cell(1, 6))
   ok('an address broken over lines is asked about whole', await soon(`document.querySelector('.bt-address').textContent === whole`), await run(`return [document.querySelector('.bt-address').textContent, whole]`))
-  await sleep(650); await run(`navigator.clipboard.writeText = async (x) => { window.wrote = x }`); await button('Copy')
+  // A second tap that came down too soon doesn't count, however long the finger stays.
+  await run(`window.wrote = null; navigator.clipboard.writeText = async (x) => { window.wrote = x }`)
+  const early = await middle('.bt-card button:last-child'); await p.finger('touchStart', early); await sleep(750); await p.finger('touchEnd'); await sleep(150)
+  ok('a finger that landed too soon and stayed copies nothing', await run(`return wrote === null && !document.querySelector('.bt-card').hidden`), await run('return window.wrote'))
+  await run(`document.querySelector('.bt-card button:last-child').click()`); ok('a click without a finger counts', await soon('window.wrote === whole')); await run('window.wrote = null'); await sleep(650)
+  await tap(await p.cell(1, 6)); await soon(`!document.querySelector('.bt-card').hidden`); await sleep(650); await button('Copy')
   ok('and copied whole', await soon('window.wrote === whole'), await run('return window.wrote'))
   // It ends at the edge, and below is a word: nobody can tell, so both are there.
   const rows = () => run(`return [...document.querySelectorAll('.bt-reading')].map((e) => e.querySelector('.bt-address').textContent + '|' + (e.querySelector('mark')?.textContent ?? ''))`)
