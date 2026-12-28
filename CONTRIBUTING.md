@@ -84,6 +84,7 @@ Every row has a permanent `place`, counted upwards from the first row ever creat
 | Preloading and inline WebAssembly | `src/preload.js`, `inline.js`, `inline-pattern.js`, `web/preload.d.ts`, `inline.d.ts` |
 | React component | `src/react.js`, `web/react.d.ts` |
 | xterm.js adapter | `src/xterm.js`, `web/xterm.d.ts` |
+| Basic example | `examples/basic/` |
 | Example server | `examples/server/` |
 | Page for ttyd | `examples/ttyd/`; `node examples/ttyd/build.mjs` writes `ttyd.html` |
 | Pictures (Kitty, Sixel, iTerm2) | `src/pictures.js`, `term/pictures.blood`, `files.blood` |
