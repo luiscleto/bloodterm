@@ -10,7 +10,7 @@ ttyd -i lo -W -I examples/ttyd/ttyd.html tmux new -A -s main
 Then open http://localhost:7681. The page is a single file of 1.2 MB.
 
 - `-W` lets you type; without it, ttyd only shows the program.
-- `tmux new -A -s main` keeps your session when a phone loses its connection. Without tmux, ttyd starts the program anew each time.
+- `tmux new -A -s main` keeps your session when a phone loses its connection. Without tmux, ttyd starts the program anew each time. Some builds of ttyd don't tell a page that the program has ended; then it starts again by itself, as on ttyd's own page.
 - `-i lo` answers only this computer. **Whoever can open the page has your shell**: before you leave it out, read about `--credential` and `--ssl` in ttyd's manual.
 
 ## Options
