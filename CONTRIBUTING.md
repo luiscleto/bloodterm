@@ -41,6 +41,7 @@ The browser tests drive the demo page with touch, keyboard and mouse. They need 
 | `save.mjs` | headless server session, browser rejoin, reload restore |
 | `tmux.mjs` | tmux control mode with a real `tmux` |
 | `xterm.mjs` | `bloodterm/xterm.js`, compared with the real xterm.js |
+| `ttyd.mjs` | the page for ttyd: against a stand-in, and the real `ttyd` if it is installed (needs `npm ci` in `examples/server`) |
 | `server.mjs` | the example server: login, lost connections, several pages (needs `npm ci` in `examples/server`) |
 | `react.mjs` | `<Terminal>` component in React strict mode |
 | `measure/` | benchmarks (not run by default): `node test/measure/bench.mjs URL gpu` |
@@ -83,6 +84,7 @@ Every row has a permanent `place`, counted upwards from the first row ever creat
 | React component | `src/react.js`, `web/react.d.ts` |
 | xterm.js adapter | `src/xterm.js`, `web/xterm.d.ts` |
 | Example server | `examples/server/` |
+| Page for ttyd | `examples/ttyd/`; `node examples/ttyd/build.mjs` writes `ttyd.html` |
 | Pictures (Kitty, Sixel, iTerm2) | `src/pictures.js`, `term/pictures.blood`, `files.blood` |
 | Bell, title, clipboard and progress | `src/program.js`, `term/term.blood` |
 | Screen-reader output | `src/reader.js`, `term/reader.blood` |

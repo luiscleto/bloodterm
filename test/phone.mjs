@@ -164,6 +164,29 @@ export default async ({ open, ok, draw }) => {
   await composes('the'); ok('and are corrected with it', await sent('the'), await pixel.run('return shell.line'))
   await pixel.type('the '); await composes('ca'); await pixel.run(`term.key('Backspace')`); ok('a word is sent only once, also when a button ends it', await sent('the c'), await pixel.run('return shell.line'))
   await pixel.close()
+  // What real phones sent, as recorded in reports about other terminals: letters without a key, keys that
+  // never come up, accents that replace letters, and a space right behind a composed word.
+  const gboard = await open('test/page.html', { width: 390, height: 760, touch: true, agent: 'Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36' })
+  const typedOn = (steps) => gboard.run(`
+    const term = await open_('a', {}); term.focus()
+    const box = document.activeElement, seg = new Intl.Segmenter(), rest = () => new Promise((r) => setTimeout(r, 5))
+    const input = (type, inputType, data, isComposing) => box.dispatchEvent(new InputEvent(type, { inputType, data, isComposing, bubbles: true, composed: true, cancelable: type === 'beforeinput' }))
+    const key = (type, key, keyCode) => box.dispatchEvent(Object.defineProperty(new KeyboardEvent(type, { key, bubbles: true, composed: true, cancelable: true }), 'keyCode', { value: keyCode }))
+    const compose = (type, data) => box.dispatchEvent(new CompositionEvent('composition' + type, { bubbles: true, data }))
+    // Takes characters away at the end, then adds some.
+    const edit = (gone, data = '', kind = data ? 'insertText' : 'deleteContentBackward', composing = false) => { if (!input('beforeinput', kind, data, composing)) return; box.value = box.value.slice(0, box.value.length - gone) + data; input('input', kind, data, composing) }
+    const plain = async (word) => { for (const c of word) { edit(0, c); await rest() } }
+    const backspace = () => { if (key('keydown', 'Backspace', 8)) edit(1); key('keyup', 'Backspace', 8) }
+    const word = async (w) => { compose('start', ''); for (let i = 1; i <= w.length; i++) { compose('update', w.slice(0, i)); edit(i - 1, w.slice(0, i), 'insertCompositionText', true); await rest() } compose('end', w); edit(0, ' '); await rest() }
+    ${steps}; await rest(); await rest()
+    let line = []
+    for (const { segment: c } of seg.segment(term.heard('Data').join(''))) if (c === '\x7f') line.pop(); else line.push(c)
+    const left = box.value.trim(); term.close(); return line.join('') + '|' + left`)
+  const phones = [await typedOn(`await plain('hello')`), await typedOn(`for (const c of 'hello') { key('keydown', 'Unidentified', 229); edit(0, c); await rest() }`),
+    await typedOn(`await plain('vie'); edit(1); edit(0, 'ê'); await rest(); edit(1); edit(0, 'ệ'); await rest(); await plain('t')`),
+    await typedOn(`await plain('xin chao'); edit(2); edit(0, 'ào'); await rest(); backspace()`), await typedOn(`await word('xin'); await word('chào')`)]
+  ok("typing recorded on phones arrives as it was meant", phones.join() === 'hello|hello,hello|hello,việt|việt,xin chà|xin chà,xin chào |xin chào', phones)
+  await gboard.close()
 
   // Programs
   await does('less log.txt')

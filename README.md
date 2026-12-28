@@ -75,12 +75,13 @@ Call `term.setOptions(...)` to change options while open, or pass `undefined` to
 
 ```js
 import { THEMES } from 'bloodterm/themes.js'
-import { fromGhostty } from 'bloodterm/theme.js'
+import { fromGhostty, fromXterm } from 'bloodterm/theme.js'
 
 term.setTheme(THEMES['Tokyo Night'])
 term.setTheme({ dark: THEMES.Blood, light: THEMES['Blood Light'] })   // follows system scheme
 term.setTheme({ base: '#102030', accent: '#ff8800' })                 // rest from default
 term.setTheme(fromGhostty(text))
+term.setTheme(fromXterm({ background: '#102030', red: '#ff5555' }))   // an xterm.js theme
 ```
 
 ## Sessions and tmux
@@ -105,7 +106,7 @@ browser.send(kept.save())   // page calls term.restore(snapshot), then term.writ
 
 Pass `theme` and `cell` (`term.cell` multiplied by `devicePixelRatio`) so the server answers program queries for colours and cell size like the browser; call `kept.setOptions({ theme, cell })` when another page takes over.
 
-For a ready-to-run shell in the browser (desktop and phone), copy [`examples/server`](examples/server).
+For a ready-to-run shell in the browser (desktop and phone), copy [`examples/server`](examples/server). If you use [ttyd](https://github.com/tsl0922/ttyd), [`examples/ttyd`](examples/ttyd) is a page for it that works well on a phone.
 
 ### tmux windows and panes
 
@@ -129,6 +130,7 @@ Program output is treated as untrusted:
 - **Vite, webpack and Next.js**: work out of the box.
 - **esbuild**: copy `bloodterm.wasm` and `pattern.wasm` beside your output script, and pass `--loader:.woff2=file` for the font.
 - **WebAssembly path and MIME type**: if `bloodterm.wasm` is not beside the scripts, pass its URL as `wasm`, and keep `pattern.wasm` beside it. Serve both as `application/wasm`.
+- **Where no `.wasm` file can be served**, such as in a plugin or a page of one file: import `bloodterm/inline.js` too. It holds the WebAssembly as text.
 - **Content Security Policy**: allow `'wasm-unsafe-eval'` in `script-src`.
 - **WebGPU**: requires `https` or `localhost`. Elsewhere bloodterm uses page text, where very fast swipes can briefly show a blank band.
 - **Faster first open**: when serving `web/` directly, call `preload()` from `bloodterm/preload.js` (`web/preload.js`) early so script and WebAssembly load in parallel. Set `Cache-Control` so browsers keep them.

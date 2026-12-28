@@ -1,5 +1,12 @@
 # Changes
 
+## Next
+
+- [`examples/ttyd`](https://github.com/luiscleto/bloodterm/tree/master/examples/ttyd): a page for ttyd, with selection by long press, swipes in full-screen programs and a row of keys for phones.
+- `bloodterm/inline.js`: the WebAssembly inside a script, for plugins and pages that can't serve a `.wasm` file.
+- `fromXterm(theme)` in `bloodterm/theme.js`: turns an xterm.js theme into one of bloodterm's.
+- Fixed: colours with transparency or in another colour space, such as `oklch()`, are now read correctly from xterm.js themes.
+
 ## 0.6.2
 
 - `stopGlide()`: ends the scrolling that goes on after a swipe in a full-screen program, for pages that send input to the program without the terminal.
