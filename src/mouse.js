@@ -32,7 +32,7 @@ export function mouse(t) {
     const hadPick = !!s.hasPick, forProgram = s.wantsMouse && !e.shiftKey
     const canOpen = e.button === LEFT && e.detail === 1 && !e.shiftKey && (withKey(e) || (!s.wantsMouse && o.linkClick === 'plain'))
     const link = canOpen ? t.links.at(spot) : null
-    if (link && s.wantsMouse) { t.links.open(link, e); e.preventDefault(); return }
+    if (link && s.wantsMouse) { t.links.follow(link, e); e.preventDefault(); return }
     if (forProgram) {
       core.mouse(e.button, MOUSE.press, held(e), layout.screenCell(e.clientX, e.clientY))
       down = { button: e.button }
@@ -87,7 +87,7 @@ export function mouse(t) {
     down = null
     if (!was) return
     if (!was.spot) { core.mouse(was.button, MOUSE.release, held(e), layout.screenCell(e.clientX, e.clientY)); t.flush('user') }
-    else if (was.link && !was.on) t.links.open(was.link, e)
+    else if (was.link && !was.on) t.links.follow(was.link, e)
   })
 
   t.listen(pane, 'wheel', (e) => {

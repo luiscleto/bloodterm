@@ -220,7 +220,7 @@ export interface ChangingOptions {
   onKey?: (event: KeyboardEvent) => boolean | void
   /** Return custom links for a wrapped line of text (e.g. file paths or issue numbers). */
   findLinks?: (line: string) => HostLink[] | null | undefined
-  /** Handle opening a link yourself instead of opening it in a new browser tab. */
+  /** Handle opening a link yourself instead of opening it in a new browser tab. If an address could be read in two ways, this gets the one the user picked. */
   onLink?: (uri: string, event: Event) => void
   /** Called with the URI of the link under the mouse, or `null` when the mouse leaves it. */
   onLinkHover?: (uri: string | null) => void

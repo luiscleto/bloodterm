@@ -1,8 +1,10 @@
 /// Links: those a program marked (OSC 8), and addresses written out as text.
 namespace bloodterm
 
-/// From one cell to another. The rows between begin at column `left` and end before `right`.
-pub struct Link { from: Spot, to: Spot, left: u64, right: u64, uri: str }
+/// From one cell to another. The rows between begin at column `left` and end before `right`. Where a
+/// program broke the lines nothing says whether the next one belongs to an address: `other` is then
+/// the less likely reading, and empty if there is only one.
+pub struct Link { from: Spot, to: Spot, left: u64, right: u64, uri: str, other: str }
 
 /// How far a link is followed from the cell pointed at. Programs can make endless ones.
 priv const BACK: u64 = 4096
@@ -43,7 +45,7 @@ pub fn Term.link_at(s: Term, p: Spot) -> Option<Link> {
     if s.marked(at) is .Some(link) {
         for _ in 0..BACK { if s.before(a) is .Some(q) && s.same_link(a, q) { a = q } else { break } }
         for _ in 0..FORTH { if s.after(b) is .Some(q) && s.same_link(b, q) { b = q } else { break } }
-        return .Some(Link { from: Spot { place: a.abs_row + gone, col: a.col }, to: Spot { place: b.abs_row + gone, col: b.col }, left: 0, right: s.t.cols(), uri: link.uri })
+        return .Some(Link { from: Spot { place: a.abs_row + gone, col: a.col }, to: Spot { place: b.abs_row + gone, col: b.col }, left: 0, right: s.t.cols(), uri: link.uri, other: "" })
     }
     if !s.in_uri(at) { return .None }
     let first = at.abs_row
@@ -55,18 +57,7 @@ pub fn Term.link_at(s: Term, p: Spot) -> Option<Link> {
     // The text from there on, with the cell of every byte.
     let text = std.bytes.Bytes.new()
     let cells = Vec.new<vt.AbsPoint>()
-    let now: Option<vt.AbsPoint> = .Some(a)
-    let sc = s.screen()
-    while now is .Some(q) && cells.len() < FORTH {
-        let c = s.cell(q.abs_row, q.col)
-        if c.width_bits() != vt.WIDE_TAIL {
-            let page = page_of(sc, row_at(sc, q.abs_row))
-            push_cell_text(page, c, mut text)
-            while cells.len() < text.len() { cells.push(q) }
-        }
-        now = s.uri_after(q)
-        if now is .Some(r) && s.too_far(q.abs_row, r.abs_row, r.abs_row - a.abs_row) { now = .None }
-    }
+    s.push_uri(a, a.abs_row, mut text, mut cells)
     let t = text.view_of()
     let from: u64 = 0
     while from < t.len() {
@@ -76,18 +67,49 @@ pub fn Term.link_at(s: Term, p: Spot) -> Option<Link> {
             let last = cells[end - 1]
             let left: u64 = 0
             let right: u64 = 0
+            // Where the last row that a program broke begins.
+            let cut: u64 = 0
             for i in from + 1..end {
                 let row = cells[i - 1].abs_row
                 if cells[i].abs_row == row || s.screen().row_meta(row).is_wrapped() { continue }
+                cut = i
                 left = cells[i].col
                 right = std.num.max(right, cells[i - 1].col + 1)
             }
             if right == 0 { right = s.t.cols() }
-            return .Some(Link { from: Spot { place: cells[from].abs_row + gone, col: cells[from].col }, to: Spot { place: last.abs_row + gone, col: last.col }, left, right, uri: std.text.from_utf8_lossy(t[from..end]) })
+            let other = std.bytes.Bytes.new()
+            if cut > 0 && starts(t[from..cut], 0) {
+                let short = t[from..cut]
+                other.push_bytes(short[0..uri_end(short, 0)])
+            }
+            if cut == 0 && end == t.len() && s.maybe_after(last) is .Some(next) {
+                other.push_bytes(t[from..end])
+                let more = Vec.new<vt.AbsPoint>()
+                for i in from..end { more.push(cells[i]) }
+                s.push_uri(next, cells[from].abs_row, mut other, mut more)
+                other.truncate(uri_end(other.view_of(), 0))
+            }
+            return .Some(Link { from: Spot { place: cells[from].abs_row + gone, col: cells[from].col }, to: Spot { place: last.abs_row + gone, col: last.col }, left, right, uri: std.text.from_utf8_lossy(t[from..end]), other: std.text.from_utf8_lossy(other.view_of()) })
         }
         from = end
     }
     .None
+}
+
+/// Adds the text of an address from `p` on, with the cell of every byte. It began in row `first`.
+priv fn Term.push_uri(s: Term, p: vt.AbsPoint, first: u64, mut text: std.bytes.Bytes, mut cells: Vec<vt.AbsPoint>) {
+    let now: Option<vt.AbsPoint> = .Some(p)
+    let sc = s.screen()
+    while now is .Some(q) && cells.len() < FORTH {
+        let c = s.cell(q.abs_row, q.col)
+        if c.width_bits() != vt.WIDE_TAIL {
+            let page = page_of(sc, row_at(sc, q.abs_row))
+            push_cell_text(page, c, mut text)
+            while cells.len() < text.len() { cells.push(q) }
+        }
+        now = s.uri_after(q)
+        if now is .Some(r) && s.too_far(q.abs_row, r.abs_row, r.abs_row - first) { now = .None }
+    }
 }
 
 /// Whether a step from one row to the next is one too many that a program made, not the terminal.
@@ -121,19 +143,32 @@ priv fn Term.goes_on(s: Term, row: u64) -> bool {
     !starts(head.view_of(), 0) && !opens(head.view_of()) && !s.ended(row)
 }
 
+/// Where the address that ends at this cell may go on after all, though it is less likely.
+priv fn Term.maybe_after(s: Term, p: vt.AbsPoint) -> Option<vt.AbsPoint> {
+    let row = p.abs_row + 1
+    if p.col + 1 != s.t.cols() || row >= s.t.total_rows() || s.screen().row_meta(p.abs_row).is_wrapped() || !s.ended(row) { return .None }
+    let (next, _) = s.first_word(row)
+    if goes_on_with(next.view_of()) { .Some(vt.AbsPoint.new(row, 0)) } else { .None }
+}
+
+/// What a row begins with, as far as an address could hold it, and whether nothing follows. Other
+/// characters than ASCII are 255.
+priv fn Term.first_word(s: Term, row: u64) -> (std.bytes.Bytes, bool) {
+    let b = std.bytes.Bytes.new()
+    let x: u64 = 0
+    while x < s.t.cols() && holds(s.char_at(row, x)) { let n = s.char_at(row, x); b.push_byte(if n < 128 { n.to_u8() } else { 255 }); x += 1 }
+    while x < s.t.cols() { if s.char_at(row, x) != ' ' { return (b, false) }; x += 1 }
+    (b, true)
+}
+
 /// Whether the address that fills the end of the row above ends there by chance: it would fit into one
 /// line together with what follows, and that is an ordinary word.
 priv fn Term.ended(s: Term, row: u64) -> bool {
     let cols = s.t.cols()
     let from = cols
     while from > 0 && holds(s.char_at(row - 1, from - 1)) { from -= 1 }
-    let to: u64 = 0
-    while to < cols && holds(s.char_at(row, to)) { to += 1 }
-    if from == 0 || cols - from + to > cols { return false }
-    let next = std.bytes.Bytes.new()
-    for x in 0..to { let n = s.char_at(row, x); next.push_byte(if n < 128 { n.to_u8() } else { 255 }) }
-    let alone = true
-    for x in to..cols { if s.char_at(row, x) != ' ' { alone = false } }
+    let (next, alone) = s.first_word(row)
+    if from == 0 || next.len() > from { return false }
     !goes_on_with(next.view_of()) || !is_piece(next.view_of(), alone)
 }
 

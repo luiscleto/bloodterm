@@ -5,6 +5,7 @@
 - [`examples/ttyd`](https://github.com/luiscleto/bloodterm/tree/master/examples/ttyd): a page for ttyd, with selection by long press, swipes in full-screen programs and a row of keys for phones.
 - `bloodterm/inline.js`: the WebAssembly inside a script, for plugins and pages that can't serve a `.wasm` file.
 - `fromXterm(theme)` in `bloodterm/theme.js`: turns an xterm.js theme into one of bloodterm's.
+- Where a program broke a line, nothing says whether the next one belongs to a web address. A tap or click then offers both readings, the likelier one first.
 - Fixed: a web address that ended exactly at the right edge was joined with the first word of the next line.
 - Fixed: colours with transparency or in another colour space, such as `oklch()`, are now read correctly from xterm.js themes.
 

@@ -12,7 +12,7 @@ namespace bloodterm.exports
 
 /// Goes up with every change to these calls or to what their numbers mean. The page refuses a
 /// module with another number: the two are loaded apart, and a cache can mix versions.
-pub const INTERFACE: u32 = 7
+pub const INTERFACE: u32 = 8
 
 @export("bt_interface")
 pub fn bt_interface() -> u32 { INTERFACE }
@@ -361,13 +361,15 @@ pub fn bt_prompt(h: u64, place: u32, later: u32) -> f64 {
 }
 
 /// The link at a cell: its first and last place and column, and where the rows between begin and
-/// end, as u32, then its address.
+/// end, as u32, then the length of its address and that, and then its other reading, if it has one.
 @export("bt_link")
 pub fn bt_link(h: u64, place: u32, col: u32, mut o: [u8]) -> u32 {
     bytes(h, mut o, { s, b =>
         if s.link_at(bloodterm.Spot { place: s.full_place(place), col: col.to_u64() }) is .Some(l) {
             for n in [l.from.place, l.from.col, l.to.place, l.to.col, l.left, l.right] { bloodterm.push_u32(mut b, bloodterm.low(n)) }
+            bloodterm.push_u32(mut b, bloodterm.low(l.uri.len()))
             b.push_str(l.uri)
+            b.push_str(l.other)
         }
     })
 }

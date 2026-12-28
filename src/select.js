@@ -81,7 +81,7 @@ export function select(t) {
   t.button(bar, o.words.copy, async () => { if (await p.copy()) p.clear() })
   t.button(bar, o.words.all, () => { core.pick.all(); t.schedule() })
   if (navigator.clipboard?.readText) t.button(bar, o.words.paste, async () => { const text = await navigator.clipboard.readText().catch(() => ''); p.clear(); t.typing.paste(text) })
-  const openLink = t.button(bar, o.words.openLink, (e) => { const s = core.state(), l = t.links.at({ place: s.fromPlace, col: s.fromCol }); p.clear(); if (l) t.links.open(l, e) })
+  const openLink = t.button(bar, o.words.openLink, (e) => { const s = core.state(), l = t.links.at({ place: s.fromPlace, col: s.fromCol }); p.clear(); if (l) t.links.follow(l, e) })
 
   for (const { end, el } of hands) {
     t.listen(el, 'pointerdown', (e) => {

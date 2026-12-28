@@ -21,6 +21,10 @@ export default async ({ open, ok, draw }) => {
   for (const y of [0, 1, 2]) ok(`an address broken in a box is one, from row ${y}`, await tip(await p.cell(y, 5)) === await run('return whole'))
   const marks = await run(`const all = [...document.querySelectorAll('.bt-link')].map((e) => e.getBoundingClientRect()); return all.map((r) => [r.left, r.right])`)
   ok('and marked without the borders', marks[0][0] === marks[1][0] && marks[1][0] === marks[2][0] && marks[0][1] === marks[1][1] && marks[2][1] < marks[1][1] && marks[0][0] > (await p.cell(0, 0))[0] && marks[0][1] < (await p.cell(0, await run('return term.size.cols - 1')))[0], marks)
+  // Nothing says whether its last row belongs to it, so a click asks.
+  await run('term.clearSelection()'); const had = await run('return went.length'); await click(await p.cell(1, 5))
+  ok('a click on it asks which address it is', await soon(`document.querySelectorAll('.bt-reading').length === 2 && !document.querySelector('.bt-card').hidden`) && await run('return went.length') === had)
+  await sleep(650); await p.button('Open', click); ok('and opens the one that is taken', await soon('went.at(-1) === whole'), await run('return went.at(-1)'))
   await does('')
   await run(`term.write('\\x1b]8;;javascript:alert(1)\\x1b\\\\bad\\x1b]8;;\\x1b\\\\')`)
   ok('an address that runs something is no link', await tip(await find('bad', 1)) === '')

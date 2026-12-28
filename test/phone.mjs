@@ -99,6 +99,15 @@ export default async ({ open, ok, draw }) => {
   ok('an address broken over lines is asked about whole', await soon(`document.querySelector('.bt-address').textContent === whole`), await run(`return [document.querySelector('.bt-address').textContent, whole]`))
   await sleep(650); await run(`navigator.clipboard.writeText = async (x) => { window.wrote = x }`); await button('Copy')
   ok('and copied whole', await soon('window.wrote === whole'), await run('return window.wrote'))
+  // It ends at the edge, and below is a word: nobody can tell, so both are there.
+  const rows = () => run(`return [...document.querySelectorAll('.bt-reading')].map((e) => e.querySelector('.bt-address').textContent + '|' + (e.querySelector('mark')?.textContent ?? ''))`)
+  const edgy = (next) => run(`const n = term.size.cols, a = 'https://a.test/'.padEnd(n - 6, 'y'); term.write('\\x1b[2J\\x1b[H' + 'Link: ' + a + '\\r\\n${next}\\r\\n'); window.edge = a`).then(() => p.drawn())
+  await edgy('Hold it'); await sleep(650); await tap(await p.cell(0, 12)); await soon(`!document.querySelector('.bt-card').hidden`)
+  ok('both readings of an address are offered, the likelier one first', `${await rows()}` === await run(`return [edge + '|', edge + 'Hold|Hold'].join()`), await rows())
+  await sleep(650); await tap(await run(`const r = document.querySelectorAll('.bt-reading')[1].lastElementChild.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]`))
+  ok('and the second can be taken', await soon(`window.wrote === edge + 'Hold'`), await run('return window.wrote'))
+  await edgy(''); await sleep(650); await tap(await p.cell(0, 12)); await soon(`!document.querySelector('.bt-card').hidden`)
+  ok('where nothing follows there is one', (await rows()).length === 1, await rows()); await tap(await p.cell(4, 12)); await sleep(650)
 
   // What is at the bottom keeps out of each other's way, however long the address.
   const box = (sel) => run(`const e = document.querySelector(${JSON.stringify(sel)}); if (!e || e.hidden) return null; const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]`)
