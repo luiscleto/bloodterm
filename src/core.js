@@ -41,8 +41,8 @@ const PART = 16384
 
 const encoder = new TextEncoder(), decoder = new TextDecoder()
 
-// address -> the compiled module, shared by all terminals of a page and with preload.js, which is
-// built into a file of its own.
+// address -> the compiled module, shared by all terminals of a page and with preload.js and inline.js,
+// which are built into files of their own. inline.js adds 'inline NAME' -> what compiles the module it holds.
 export const modules = globalThis[Symbol.for('bloodterm')] ??= new Map()
 export const load = (url, name = 'bloodterm') => {
   // inline.js brings them with it, and then nothing is fetched.
