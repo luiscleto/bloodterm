@@ -405,6 +405,17 @@ test "an address broken at the last column goes on, unless another one begins th
     assert(uri(s, 0, 0) == "0:0-0:19 https://b.example/12" && uri(s, 2, 0) == "2:0-2:19 https://b.example/12")
 }
 
+test "an address that ends just at the last column is not joined with a word below" {
+    for next in ["Hold a word: x", "project $ ls", "Done", "user@host:~$ ls"] {
+        let s = showing(40, ["Tap a link:     https://a.example/bloodt", next.clone()])
+        assert(uri(s, 0, 20) == "0:16-0:39 https://a.example/bloodt")
+        assert(uri(s, 1, 0) == "")
+    }
+    // A piece of one goes on, and so does what is too long for one line.
+    assert(uri(showing(40, ["Tap a link:     https://a.example/bloodt", "erm/src?x=1"]), 0, 20) == "0:16-1:10 https://a.example/bloodterm/src?x=1")
+    assert(uri(showing(30, ["Tap: https://a.example/bloodte", "rminal and"]), 0, 9) == "0:5-1:5 https://a.example/bloodterminal")
+}
+
 /// Writes rows into an empty terminal.
 priv fn showing(cols: u64, rows: [str]) -> Term {
     let s = Term.new(cols, 24, 100)

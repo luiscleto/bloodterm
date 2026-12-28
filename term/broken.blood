@@ -153,7 +153,7 @@ priv fn Term.others_end(s: Term, row: u64, end: u64, start: u64) -> bool {
 }
 
 /// Whether an address can go on with this: it is no address itself, no ruler and no other script.
-priv fn goes_on_with(t: [u8]) -> bool {
+fn goes_on_with(t: [u8]) -> bool {
     let some = false
     for i in 0..t.len() {
         if t[i] > 127 { return false }
@@ -166,7 +166,7 @@ priv fn goes_on_with(t: [u8]) -> bool {
 
 /// Whether the text after a break is a piece of an address and no ordinary word, number, name of
 /// somebody or prompt. Not everything can be told apart; then it is none.
-priv fn is_piece(t: [u8], alone: bool) -> bool {
+fn is_piece(t: [u8], alone: bool) -> bool {
     let n = uri_end(t, 0)
     let first = t[0]
     let last = t[t.len() - 1]
