@@ -9,7 +9,7 @@ export function themeOf(theme?: Theme | ThemePair, dark?: boolean): Required<The
 /** Parse a Ghostty theme file into a complete bloodterm theme. `name` defaults to `'Imported'`. */
 export function fromGhostty(text: string, name?: string): Required<Theme>
 
-/** Turn an xterm.js theme (CSS colours by name, such as `background` and `brightRed`) into a bloodterm theme. Returns `undefined` if it sets no colour. */
+/** Convert an xterm.js theme (CSS colours such as `background` and `brightRed`) into a bloodterm `Theme`. Browser only; returns `undefined` if no valid colours are set. */
 export function fromXterm(theme?: { [color: string]: unknown }): Theme | undefined
 
 /** Format a `Color` as a CSS hex string (e.g. `'#dc1f3a'`), or return a string colour unchanged. */
