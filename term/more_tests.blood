@@ -435,17 +435,45 @@ test "an address that ends just at the last column is not joined with a word bel
     let filled = Term.new(20, 8, 100)
     filled.write("see https://a.example/123456789012345678\r\nHold it\r\n")
     assert(uri(filled, 0, 8).ends_with(" https://a.example/123456789012345678") && other(filled, 0, 8) == "https://a.example/123456789012345678Hold")
-    // Beside a line drawn down the screen the next row begins with something else, and a marked link is one of its own.
-    for next in ["more words here  \u{2502}bbb/c?d=1", "src/main.js x    \u{2502}bbb/c?d=1"] {
-        let s = showing(40, ["left             \u{2502}see https://a.example/aa", next.clone()])
-        assert(uri(s, 0, 25).ends_with(" https://a.example/aa") && other(s, 0, 25) == "")
-    }
+    // A marked link is one of its own.
     let marked = Term.new(40, 8, 100)
     marked.write("Tap a link:     https://a.example/bloodt\r\n\x1b]8;;https://b.example/\x1b\\Hold\x1b]8;;\x1b\\ a word\r\n")
     assert(other(marked, 0, 20) == "")
     // A piece of one goes on, and so does what is too long for one line.
     assert(uri(showing(40, ["Tap a link:     https://a.example/bloodt", "erm/src?x=1"]), 0, 20) == "0:16-1:10 https://a.example/bloodterm/src?x=1")
     assert(uri(showing(30, ["Tap: https://a.example/bloodte", "rminal and"]), 0, 9) == "0:5-1:5 https://a.example/bloodterminal")
+}
+
+test "an address goes on inside its pane, beside a line drawn down the screen" {
+    let bar = "\u{2502}"
+    // On the right, on the left, and between two others; from each of its rows.
+    let s = showing(41, ["left one        ${bar}see https://a.example/aa", "src/main.js x   ${bar}bbb/c?d=1 more"])
+    for p in [Spot { place: 0, col: 30 }, Spot { place: 1, col: 20 }] { assert(uri(s, p.place, p.col) == "0:21-1:25 https://a.example/aabbb/c?d=1" && other(s, p.place, p.col) == "https://a.example/aa") }
+    assert(uri(s, 1, 3) == "")
+    assert(s.link_at(Spot { place: 0, col: 30 }) is .Some(l) && l.left == 17 && l.right == 41)
+    s = showing(41, ["see https://a.example/aa${bar}right one", "bbb/c?d=1 more          ${bar}src/main.js x"])
+    for p in [Spot { place: 0, col: 10 }, Spot { place: 1, col: 2 }] { assert(uri(s, p.place, p.col) == "0:4-1:8 https://a.example/aabbb/c?d=1") }
+    assert(uri(s, 1, 27) == "" && s.link_at(Spot { place: 0, col: 10 }) is .Some(l) && l.left == 0 && l.right == 24)
+    s = showing(41, ["one    ${bar}https://a.example/aabbcc${bar}two", "three  ${bar}ddeeff/g?h=1            ${bar}"])
+    for p in [Spot { place: 0, col: 10 }, Spot { place: 1, col: 10 }] { assert(uri(s, p.place, p.col) == "0:8-1:19 https://a.example/aabbccddeeff/g?h=1") }
+    // The pane beside it can be split again.
+    s = showing(41, ["left one        ${bar}see https://a.example/aa", "src/main ${bar}      ${bar}bbb/c?d=1"])
+    assert(uri(s, 0, 30) == "0:21-1:25 https://a.example/aabbb/c?d=1")
+    // Over three rows, and past a place where the line has a branch.
+    s = showing(41, ["a               ${bar}https://a.example/aabbcc", "\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2524}ddeeffgghhiijjkkllmmnnoo", "b               ${bar}pp/q"])
+    for p in [Spot { place: 0, col: 20 }, Spot { place: 1, col: 20 }, Spot { place: 2, col: 18 }] { assert(uri(s, p.place, p.col).ends_with(" https://a.example/aabbccddeeffgghhiijjkkllmmnnoopp/q")) }
+    // An ordinary word is the less likely reading there too, and the other pane's text none.
+    s = showing(41, ["left one        ${bar}see https://a.example/aa", "more words here ${bar}Hold it"])
+    assert(uri(s, 0, 30) == "0:21-0:40 https://a.example/aa" && other(s, 0, 30) == "https://a.example/aaHold" && uri(s, 1, 18) == "")
+    for next in ["src/main.js x   ${bar}$ ls", "src/main.js x   ${bar}", "src/main.js x   ${bar}https://b.example/", "src/main.js x    bbb/c?d=1", "bbb/c?d=1"] {
+        s = showing(41, ["left one        ${bar}see https://a.example/aa", next.clone()])
+        assert(uri(s, 0, 30) == "0:21-0:40 https://a.example/aa" && other(s, 0, 30) == "")
+    }
+    // A box can be as wide as the address in it, a table's cells have room beside them, and a tree's lines end there.
+    for rows in [["${bar}https://a.example/aa${bar}", "${bar}foo/bar             ${bar}"], ["${bar} https://a.example/aa ${bar} 1 ${bar}", "${bar} foo/bar              ${bar} 2 ${bar}"], ["\u{251c}\u{2500}\u{2500} https://a.example/aabbccddeeffgghhiijjk", "\u{2514}\u{2500}\u{2500} foo/bar"]] {
+        s = showing(41, rows)
+        assert(!uri(s, 0, 8).contains("foo") && !other(s, 0, 8).contains("foo") && uri(s, 1, 5) == "")
+    }
 }
 
 /// Writes rows into an empty terminal.
