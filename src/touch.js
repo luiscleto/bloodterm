@@ -5,14 +5,14 @@ const STILL = 10 // pixels a finger may move and still be pressing or tapping
 const STOPPING = 120 // ms after moving in which a touch stops the text and nothing else
 
 export function touch(t) {
-  const { core, layout } = t, { pane } = t.el, press = t.timer()
+  const { o, core, layout } = t, { pane } = t.el, press = t.timer()
   // The finger, from down to up: where it went down, whether it `moved`, whether it is `picking`
   // after a long press, whether the program scrolls (`own`), whether it only `stopped` a glide.
   let finger = null, glideCell = { row: 0, col: 0 }
 
-  // One turn of the wheel moves most programs three rows, so three rows of the finger are one turn.
-  const turn = () => layout.cell.h * (core.state().wantsMouse ? 3 : 1)
-  const wheel = (turns, cell) => { if (turns) { core.wheel(turns, 0, cell); t.flush('user') } }
+  // How far the finger moves for one turn of the wheel: as far as the text will.
+  const turn = () => layout.cell.h * (core.state().wantsMouse ? o.wheelRows : 1)
+  const wheel = (turns, cell, keys = 0) => { if (turns && (o.wheelArrows || core.state().wantsMouse)) { core.wheel(turns, keys, cell); t.flush('user') } }
   const glide = () => {
     if (t.closed || !core.gliding()) return
     wheel(core.finger.glide(performance.now(), turn()), glideCell)
@@ -77,5 +77,5 @@ export function touch(t) {
   }, { passive: false })
 
   t.listen(pane, 'contextmenu', (e) => { if (finger || t.select.byTouch || (core.state().wantsMouse && !e.shiftKey)) e.preventDefault() })
-  return { get picking() { return !!finger?.picking }, turn }
+  return { get picking() { return !!finger?.picking }, turn, wheel }
 }

@@ -87,6 +87,8 @@ export interface State {
   cursor: Cell
   /** Whether a full-screen program is using the alternate screen (only its rows are counted). */
   fullScreen: boolean
+  /** Whether the program takes the mouse: clicks, swipes and the wheel then go to it. */
+  wantsMouse: boolean
   /** First and last selected cells (both inclusive), or `null` if nothing is selected. */
   selected: { from: Cell, to: Cell } | null
 }
@@ -160,6 +162,10 @@ export interface ChangingOptions {
   readOnly?: boolean
   /** Open the on-screen keyboard on tap on touch devices. Set `false` for tap-only programs. Default `true`. */
   touchKeyboard?: boolean
+  /** Rows that a program which takes the mouse moves for each wheel report. Use `1` for programs that move one, so that swipes keep up with the finger. Default `3`. */
+  wheelRows?: number
+  /** Send arrow keys for the wheel and swipes to full-screen programs that don't take the mouse, such as `less`. Default `true`. */
+  wheelArrows?: boolean
   /** Open links on a plain click (`'plain'`) or only with Ctrl/Command (`'ctrl'`). Default `'plain'`. */
   linkClick?: 'plain' | 'ctrl'
   /** Allowed URI schemes for program-created links (OSC 8); plain-text detection matches only `http`, `https` and `mailto`. Default `['http', 'https', 'mailto']`. */

@@ -8,13 +8,13 @@ import { join } from 'node:path'
 import { crc32, deflateSync, inflateSync } from 'node:zlib'
 import { ALT, CTRL, SHIFT, person, sleep } from './browser.mjs'
 
-const KEYS = { Enter: '\ue007', Tab: '\ue004', Backspace: '\ue003', Escape: '\ue00c', Home: '\ue011', End: '\ue010', ArrowLeft: '\ue012', ArrowUp: '\ue013', ArrowRight: '\ue014', ArrowDown: '\ue015' }
+const KEYS = { Enter: '\ue007', Tab: '\ue004', Backspace: '\ue003', Escape: '\ue00c', Home: '\ue011', End: '\ue010', ArrowLeft: '\ue012', ArrowUp: '\ue013', ArrowRight: '\ue014', ArrowDown: '\ue015', Insert: '\ue016' }
 const HELD = [[CTRL, '\ue009'], [SHIFT, '\ue008'], [ALT, '\ue00a']], BUTTONS = { left: 0, middle: 1, right: 2 }
 // `lacks` is what a browser doesn't do when it is driven: `clicks` counts them, `focus` is that of
 // the window, `pinch` a wheel with Ctrl, `media` what the system prefers, `touch` fingers. After a `menu` of its
-// own, WebKit's driver loses the Shift key and the mouse.
+// own, WebKit's driver loses the Shift key and the mouse. `insert` pastes and copies with that key.
 const BROWSERS = {
-  webkit: { lacks: ['memory', 'clicks', 'focus', 'pinch', 'media', 'menu', 'touch'], driver: 'WebKitWebDriver', args: (port) => [`--port=${port}`], wants: (dir) => ({ 'webkitgtk:browserOptions': { binary: '/usr/lib/webkit2gtk-4.1/MiniBrowser', args: ['--automation', `--user-script-at-start=${join(dir, 'hear.js')}`] } }) },
+  webkit: { lacks: ['memory', 'insert', 'clicks', 'focus', 'pinch', 'media', 'menu', 'touch'], driver: 'WebKitWebDriver', args: (port) => [`--port=${port}`], wants: (dir) => ({ 'webkitgtk:browserOptions': { binary: '/usr/lib/webkit2gtk-4.1/MiniBrowser', args: ['--automation', `--user-script-at-start=${join(dir, 'hear.js')}`] } }) },
   firefox: { lacks: ['memory', 'media', 'touch'], driver: 'geckodriver', args: (port, other, dir) => ['--port', port, '--websocket-port', other, '--profile-root', dir], wants: (dir, gpu) => ({ webSocketUrl: true, 'moz:firefoxOptions': { prefs: { 'browser.shell.checkDefaultBrowser': false, 'dom.webgpu.enabled': gpu } } }) },
 }
 // What goes wrong on the page. Firefox reports it itself.

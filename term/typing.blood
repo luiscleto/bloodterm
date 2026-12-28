@@ -43,6 +43,10 @@ pub fn Term.key(mut s: Term, name: str, held: u32, action: u32) -> bool {
     let .Some(key) = named(name) else { return false }
     let n = s.said.len()
     let m = mods(held)
+    // Without a protocol that tells such keys apart, they are the browser's: it pastes, copies, reloads.
+    let leaves = s.t.kitty_flags().bits() == 0 && s.t.modes.modify_other_keys is .Off
+    if leaves && key is .Insert && (held == HELD_SHIFT || held == HELD_CTRL) { return false }
+    if leaves && held == HELD_CTRL | HELD_SHIFT && key is .Char(c) && ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) { return false }
     // Shifted letters arrive as capitals; the engine wants the key and Shift.
     let shifted: Option<u32> = .None
     if key is .Char(c) && c >= 'A' && c <= 'Z' && m.shift {
@@ -54,6 +58,8 @@ pub fn Term.key(mut s: Term, name: str, held: u32, action: u32) -> bool {
         key, mods: m, text: if plain && key is .Char(_) { name.clone() } else { "" }, shifted_key: shifted
         action: match action { KEY_REPEAT => .Repeat, KEY_RELEASE => .Release, _ => .Press }
     }, vt.KeyEncodeConfig { modes: s.t.modes, kitty: s.t.kitty_flags(), option_as_alt: .Both }, mut s.said)
+    // With Ctrl, a key that has no control code comes out as its own character. Nobody typed that.
+    if leaves && held & (HELD_ALT | HELD_CTRL) == HELD_CTRL && key is .Char(_) && s.said.len() > n && s.said.view_of()[n] > ' ' && s.said.view_of()[n] != 0x7f { s.said.truncate(n) }
     s.said.len() > n
 }
 

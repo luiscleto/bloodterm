@@ -40,6 +40,8 @@ const DEFAULTS = {
   readOnly: false,
   pinchText: true, // two fingers change the text's size; false zooms the page as elsewhere
   touchKeyboard: true, // a tap opens the phone's keyboard; false for programs that are only tapped
+  wheelRows: 3, // that a program which takes the mouse moves for each turn of the wheel it hears of
+  wheelArrows: true, // full-screen programs that don't take the mouse get arrow keys from the wheel and from swipes
   linkClick: 'plain', // 'ctrl': only with Ctrl or Command
   schemes: ['http', 'https', 'mailto'], // what a program's own links may lead to. In plain text only these three are found
   pictures: true, // programs may show pictures (Kitty, Sixel, iTerm2)
@@ -73,6 +75,7 @@ const DEFAULTS = {
 
 export function checkOptions(given) {
   for (const k of Object.keys(given)) if (!(k in DEFAULTS)) throw new TypeError(`unknown option: ${k}`)
+  if (given.wheelRows !== undefined && !(given.wheelRows > 0 && given.wheelRows < Infinity)) throw new TypeError('wheelRows is a number above 0')
 }
 
 // An option that is given as undefined is the default.

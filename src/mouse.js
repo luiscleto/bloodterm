@@ -97,8 +97,7 @@ export function mouse(t) {
     const n = Math.trunc(turned / turn)
     if (!n) return
     turned -= n * turn
-    core.wheel(n, held(e), layout.screenCell(e.clientX, e.clientY))
-    t.flush('user')
+    t.touch.wheel(n, layout.screenCell(e.clientX, e.clientY), held(e))
   }, { passive: false })
 
   return {

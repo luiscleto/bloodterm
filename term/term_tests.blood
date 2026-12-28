@@ -105,6 +105,23 @@ test "keys follow the program's modes" {
     assert(!s.key("Shift", HELD_SHIFT, 0))
 }
 
+test "keys that no control code stands for are left to the browser" {
+    let s = Term.new(20, 4, 100)
+    assert(!s.key("Insert", HELD_SHIFT, 0) && !s.key("Insert", HELD_CTRL, 0))
+    assert(!s.key("R", HELD_CTRL | HELD_SHIFT, 0) && !s.key("I", HELD_CTRL | HELD_SHIFT, 0))
+    for k in ["-", "=", "+", "0", "1", "9", ",", ".", ";", "é"] { assert(!s.key(k, HELD_CTRL, 0)) }
+    assert(typed(mut s) == "")
+    // These have one, or are no such keys.
+    assert(s.key("Insert", 0, 0) && s.key("r", HELD_CTRL, 0) && s.key("R", HELD_CTRL, 0) && s.key("_", HELD_CTRL | HELD_SHIFT, 0) && s.key("/", HELD_CTRL, 0) && s.key("[", HELD_CTRL, 0) && s.key("8", HELD_CTRL, 0) && s.key("1", HELD_ALT, 0))
+    assert(typed(mut s) == "\x1b[2~\x12\x12\x1f\x1f\x1b\x7f\x1b1")
+    // A program that can tell them apart gets them all.
+    s.write("\x1b[>1u")
+    assert(s.key("Insert", HELD_SHIFT, 0) && s.key("1", HELD_CTRL, 0) && s.key("R", HELD_CTRL | HELD_SHIFT, 0))
+    let _ = typed(mut s)
+    s.write("\x1b[<u\x1b[>4;2m")
+    assert(s.key("1", HELD_CTRL, 0) && s.key("R", HELD_CTRL | HELD_SHIFT, 0))
+}
+
 test "a wheel is wheel turns, arrow keys or nothing, as the program asked" {
     let s = Term.new(20, 4, 100)
     s.wheel(2, 0, 0, 0)

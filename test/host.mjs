@@ -1,5 +1,5 @@
 // What a host relies on: options, events, limits on what programs may do, several terminals, closing.
-import { CTRL, sleep } from './browser.mjs'
+import { CTRL, SHIFT, sleep } from './browser.mjs'
 export default async ({ open, ok, draw }) => {
   const module = await import('../web/terminal.js').catch((e) => e)
   ok('it can be imported where there is no page', typeof module.openTerminal === 'function', module.message)
@@ -204,6 +204,38 @@ export default async ({ open, ok, draw }) => {
     window.t = await open_('a')
     return [before.filter((n) => n.endsWith('.wasm')).length, asked().slice(before.length)]`)
   ok('after preload() a terminal has nothing left to fetch', JSON.stringify(late) === '[1,[]]', late)
+
+  // Keys that belong to the browser. It gets those that nobody has stopped.
+  const k = await open('test/page.html', { width: 700, height: 500 })
+  await k.run(`window.t = await open_('a', { painter: '${draw}' }); t.write('some words'); await t.debug.drawNow(); t.focus()
+    window.left = []; addEventListener('keydown', (e) => { if (!/^(Control|Shift)$/.test(e.key)) { left.push(e.key + (e.defaultPrevented ? ' taken' : '')); if (e.key !== 'Insert') e.preventDefault() } })`)
+  for (const [name, held] of [['-', CTRL], ['=', CTRL], ['1', CTRL], ['R', CTRL | SHIFT], ['I', CTRL | SHIFT], ['a', CTRL]]) await k.key(name, held)
+  const keys = await k.run(`return [left.map((x) => x.toLowerCase()).join(), t.heard('Data').join('')]`)
+  ok('zoom, reload and the like stay with the browser', keys[0] === '-,=,1,r,i,a taken' && keys[1] === '\x01', keys)
+  await k.run('t.selectAll()'); await k.key('Insert', CTRL); await k.run('t.clearSelection()'); await k.key('Insert', SHIFT)
+  if (!k.lacks.includes('insert')) ok('Ctrl+Insert copies and Shift+Insert pastes', await k.soon(`t.heard('Data').join('') === '\\x01some words'`), await k.run(`return [left, t.heard('Data')]`))
+  await k.run(`t.write('\\x1b[>1u')`); await k.key('Insert', SHIFT)
+  ok('but a program that knows such keys gets them', await k.soon(`t.heard('Data').at(-1) === '\\x1b[2;2~'`), await k.run(`return t.heard('Data')`))
+
+  // The wheel, for programs that take the mouse and for those that don't.
+  const turns = async (setup) => k.run(`t.write('\\x1b[<u\\x1b[?1000;1006;1049l${setup}'); await t.debug.drawNow(); const n = t.heard('Data').length, h = parseFloat(getComputedStyle(t.element).getPropertyValue('--bt-h'))
+    t.debug.pane.dispatchEvent(new WheelEvent('wheel', { deltaY: h * 6 + 1, clientX: 60, clientY: 60, bubbles: true, cancelable: true })); return [t.heard('Data').slice(n).join('').split(/(?=\\x1b)/).filter(Boolean).length, t.state.wantsMouse]`)
+  const takes = '\\x1b[?1000;1006h', full = '\\x1b[?1049h'
+  ok('three rows are one turn of the wheel', String(await turns(takes)) === '2,true', await turns(takes))
+  await k.run('t.setOptions({ wheelRows: 1 })'); ok('or as many as the host says', String(await turns(takes)) === '6,true', await turns(takes))
+  ok('others get arrow keys', String(await turns(full)) === '6,false', await turns(full))
+  await k.run('t.setOptions({ wheelArrows: false })'); ok('unless the host is against it', String(await turns(full)) === '0,false' && String(await turns(full + takes)) === '6,true')
+  ok('a turn has some length', await k.run('try { t.setOptions({ wheelRows: 0 }) } catch (e) { return e.constructor.name }') === 'TypeError')
+
+  // A part of a font that comes while the page is laid out anew, as when a phone is turned.
+  const fits = await k.run(`const said = []; t.setOptions({ autofit: false, onFit: (s) => said.push([s.cols, s.rows].join('x')) }); await new Promise((r) => setTimeout(r, 100)); said.length = 0
+    const el = document.getElementById('a'), was = el.getBoundingClientRect()
+    el.style.width = was.width / 2 + 'px'; document.fonts.dispatchEvent(new Event('loadingdone')); el.style.height = was.height / 2 + 'px'
+    await new Promise((r) => setTimeout(r, 200)); const turned = said.splice(0)
+    t.setOptions({ fontFamily: 'Late, "Open Mono"' }); await new Promise((r) => setTimeout(r, 100)); said.length = 0
+    document.fonts.add(await new FontFace('Late', 'url(/test/joins.woff2)').load()); document.fonts.dispatchEvent(new Event('loadingdone')); await new Promise((r) => setTimeout(r, 100)); return [turned, said.length]`)
+  ok('a font that changes no cell makes no size of its own', fits[0].length === 1, fits)
+  await k.close?.()
 
   // Two, and the end
   await run(`window.u = await open_('b', { painter: '${draw}' }); t.write('\\x1bcfirst'); u.write('second'); await u.debug.drawNow()`)

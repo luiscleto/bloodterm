@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { inflateSync } from 'node:zlib'
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 export const SHIFT = 8, CTRL = 2, ALT = 1
-const KEYS = { Enter: 13, Tab: 9, Backspace: 8, Escape: 27, Home: 36, End: 35, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 }
+const KEYS = { Enter: 13, Tab: 9, Backspace: 8, Escape: 27, Home: 36, End: 35, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Insert: 45, '-': 189, '=': 187, '1': 49 }
 
 export async function launch({ gpu = true } = {}) {
   const cache = join(homedir(), '.cache/bloodterm-test')

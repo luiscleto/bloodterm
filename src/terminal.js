@@ -200,6 +200,14 @@ export async function openTerminal(host, options = {}) {
   // As in CSS, letters that are spaced out don't join.
   const setJoins = () => core.joins(o.joinLetters, o.ligatures && !o.letterSpacing)
   const remeasure = () => { t.layout.measure(); t.painter?.remeasure(); t.layout.refit() }
+  // Fonts come at any time, also while the page is being laid out anew, as when a phone is turned. Only
+  // cells of another size are a reason to look what fits now.
+  const fontCame = () => {
+    const was = t.layout.cell
+    t.layout.measure()
+    t.painter?.remeasure()
+    if (t.layout.cell.dw !== was.dw || t.layout.cell.dh !== was.dh) t.layout.refit(); else schedule()
+  }
   const setOptions = (more) => {
     checkOptions(more)
     for (const k of FIXED) if (k in more) throw new TypeError(`${k} can't change once the terminal is open`)
@@ -234,7 +242,7 @@ export async function openTerminal(host, options = {}) {
     get state() {
       const s = core.state(), spot = (place, col) => ({ row: place - s.dropped, col })
       return {
-        rows: s.kept, top: l.follow ? s.kept - s.rows : Math.max(0, Math.min(s.kept - s.rows, l.topPlace() - s.dropped)), cursor: spot(s.cursorPlace, s.cursorCol), fullScreen: !!s.alt,
+        rows: s.kept, top: l.follow ? s.kept - s.rows : Math.max(0, Math.min(s.kept - s.rows, l.topPlace() - s.dropped)), cursor: spot(s.cursorPlace, s.cursorCol), fullScreen: !!s.alt, wantsMouse: !!s.wantsMouse,
         selected: s.hasPick ? { from: spot(s.fromPlace, s.fromCol), to: spot(s.toPlace, s.toCol) } : null,
       }
     },
@@ -300,7 +308,7 @@ export async function openTerminal(host, options = {}) {
     if (life.closed) return term
     l.measure()
     // A font that is late, or a part of it for characters that weren't there at the start.
-    t.listen(document.fonts, 'loadingdone', remeasure)
+    t.listen(document.fonts, 'loadingdone', fontCame)
     const painting = usePainter(o.painter)
     await (o.painter === 'auto' ? within(CARD_MOST, painting) : painting)
     if (life.closed) return term
