@@ -15,4 +15,4 @@ const page = readFileSync(here('page.html'), 'utf8').replace(/\/\* (\w+) \*\//g,
   .replace('<html lang="en">', `<html lang="en">\n<!-- bloodterm ${version} for ttyd, MIT. https://github.com/luiscleto/bloodterm -->`)
 const to = process.argv[2] ?? here('ttyd.html')
 writeFileSync(to, page)
-console.log(`${to}: ${Math.round(page.length / 1024)} KB`)
+console.log(`${to}: ${Math.round(page.length / 1000)} KB`)

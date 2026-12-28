@@ -4,12 +4,13 @@ A single-file replacement page for [ttyd](https://github.com/tsl0922/ttyd), buil
 
 ## Start it
 
+Download `ttyd.html` from the [latest release](https://github.com/luiscleto/bloodterm/releases/latest), then:
+
 ```sh
-npm ci && node examples/ttyd/build.mjs      # from the repo root; writes examples/ttyd/ttyd.html
-ttyd -i 127.0.0.1 -W -I examples/ttyd/ttyd.html tmux new -A -s main
+ttyd -i 127.0.0.1 -W -I ttyd.html tmux new -A -s main
 ```
 
-Then open http://localhost:7681. `ttyd.html` is one self-contained file (~1.3 MB, with bloodterm's WebAssembly and Open Mono font embedded), so ttyd serves it without extra assets.
+Then open http://localhost:7681. `ttyd.html` is one self-contained file (~1.3 MB, with bloodterm's WebAssembly and Open Mono font embedded), so ttyd serves it without extra assets. To build it yourself, run `npm ci && node examples/ttyd/build.mjs` in the repository.
 
 ## Good to know
 

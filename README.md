@@ -54,7 +54,7 @@ Pages using xterm.js's public API usually need only these imports changed. `FitA
 
 ## Features
 
-- **Touch**: native momentum scrolling; long-press selection with handles and a Copy button; tapped links confirm their address before opening.
+- **Touch**: native momentum scrolling; long-press selection with handles and a Copy button; tapped links show their address before opening.
 - **Typing**: phone keyboards, input methods, dead keys, pastes and Kitty's keyboard protocol.
 - **Pinch to resize**: two fingers scale text and re-wrap lines.
 - **Reading**: non-blocking search (with linear-time regular expressions), clickable links (including wrapped addresses in boxes, offering both readings when a line break is ambiguous), Kitty, Sixel and iTerm2 pictures, emoji, prompt jumps and screen-reader announcements.
@@ -106,7 +106,7 @@ browser.send(kept.save())   // page calls term.restore(snapshot), then term.writ
 
 Pass `theme` and `cell` (`term.cell` multiplied by `devicePixelRatio`) so the server answers program queries for colours and cell size like the browser; call `kept.setOptions({ theme, cell })` when another page takes over.
 
-For a ready-to-run browser shell, copy [`examples/server`](examples/server). If you already run [ttyd](https://github.com/tsl0922/ttyd), [`examples/ttyd`](examples/ttyd) builds a phone-friendly page for it.
+For a ready-to-run browser shell, copy [`examples/server`](examples/server). If you already run [ttyd](https://github.com/tsl0922/ttyd), [`examples/ttyd`](examples/ttyd) is a phone-friendly page for it.
 
 ### tmux windows and panes
 
