@@ -3,7 +3,8 @@
 ## 0.6.0
 
 - **Changed:** on a computer, the browser keeps its own keys. Shift+Insert pastes, Ctrl+Insert copies, and Ctrl with `-`, `=` or `0` zooms. Ctrl+Shift with a letter, such as R to reload, no longer reaches the program, and Ctrl with a key that has no control code, such as `1` or `,`, types nothing. Programs that use Kitty's keyboard protocol or xterm's `modifyOtherKeys` still get all of them.
-- `wheelRows`: how many rows a program that takes the mouse moves for each turn of the wheel. Set `1` for programs that move one row, so that swipes keep up with the finger.
+- **Changed:** programs that take the mouse get one report for each notch of a mouse wheel, where it was often two.
+- `wheelRows`: how many rows a program that takes the mouse moves for each wheel report. Set `1` for programs that move one row, so that swipes keep up with the finger.
 - `wheelArrows: false`: no arrow keys from the wheel or swipes in full-screen programs that don't take the mouse.
 - `state.wantsMouse`: whether the program takes the mouse.
 - Fixed: turning a phone could report an extra size with the new width and the old height, so programs drew everything twice.

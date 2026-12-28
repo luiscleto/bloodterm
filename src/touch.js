@@ -77,5 +77,5 @@ export function touch(t) {
   }, { passive: false })
 
   t.listen(pane, 'contextmenu', (e) => { if (finger || t.select.byTouch || (core.state().wantsMouse && !e.shiftKey)) e.preventDefault() })
-  return { get picking() { return !!finger?.picking }, turn, wheel }
+  return { get picking() { return !!finger?.picking }, wheel }
 }

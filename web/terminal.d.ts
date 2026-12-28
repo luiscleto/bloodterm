@@ -162,7 +162,7 @@ export interface ChangingOptions {
   readOnly?: boolean
   /** Open the on-screen keyboard on tap on touch devices. Set `false` for tap-only programs. Default `true`. */
   touchKeyboard?: boolean
-  /** Rows that a program which takes the mouse moves for each wheel report. Use `1` for programs that move one, so that swipes keep up with the finger. Default `3`. */
+  /** Rows that a program which takes the mouse moves for each wheel report. A swipe sends one report for that many rows, so use `1` for programs that move one row. A mouse wheel always sends one per notch. Default `3`. */
   wheelRows?: number
   /** Send arrow keys for the wheel and swipes to full-screen programs that don't take the mouse, such as `less`. Default `true`. */
   wheelArrows?: boolean

@@ -218,13 +218,16 @@ export default async ({ open, ok, draw }) => {
   ok('but a program that knows such keys gets them', await k.soon(`t.heard('Data').at(-1) === '\\x1b[2;2~'`), await k.run(`return t.heard('Data')`))
 
   // The wheel, for programs that take the mouse and for those that don't.
-  const turns = async (setup) => k.run(`t.write('\\x1b[<u\\x1b[?1000;1006;1049l${setup}'); await t.debug.drawNow(); const n = t.heard('Data').length, h = parseFloat(getComputedStyle(t.element).getPropertyValue('--bt-h'))
-    t.debug.pane.dispatchEvent(new WheelEvent('wheel', { deltaY: h * 6 + 1, clientX: 60, clientY: 60, bubbles: true, cancelable: true })); return [t.heard('Data').slice(n).join('').split(/(?=\\x1b)/).filter(Boolean).length, t.state.wantsMouse]`)
-  const takes = '\\x1b[?1000;1006h', full = '\\x1b[?1049h'
-  ok('three rows are one turn of the wheel', String(await turns(takes)) === '2,true', await turns(takes))
-  await k.run('t.setOptions({ wheelRows: 1 })'); ok('or as many as the host says', String(await turns(takes)) === '6,true', await turns(takes))
-  ok('others get arrow keys', String(await turns(full)) === '6,false', await turns(full))
-  await k.run('t.setOptions({ wheelArrows: false })'); ok('unless the host is against it', String(await turns(full)) === '0,false' && String(await turns(full + takes)) === '6,true')
+  const turns = async (setup, deltas, deltaMode = 0) => k.run(`t.write('\\x1b[<u\\x1b[?1000;1006;1049l${setup}'); await t.debug.drawNow(); const n = t.heard('Data').length, h = parseFloat(getComputedStyle(t.element).getPropertyValue('--bt-h'))
+    for (const deltaY of ${deltas}) t.debug.pane.dispatchEvent(new WheelEvent('wheel', { deltaY, deltaMode: ${deltaMode}, clientX: 60, clientY: 60, bubbles: true, cancelable: true })); return [t.heard('Data').slice(n).join('').split(/(?=\\x1b)/).filter(Boolean).length, t.state.wantsMouse].join()`)
+  const takes = '\\x1b[?1000;1006h', full = '\\x1b[?1049h', rows6 = '[h * 6 + 1]'
+  const notches = async () => [await turns(takes, '[100]'), await turns(takes, '[120, 120, 120]'), await turns(takes, '[-57, -57]'), await turns(takes, '[240]'), await turns(takes, '[3, 3]', 1)].join(' ')
+  const each = '1,true 3,true 2,true 2,true 2,true'
+  ok('each notch of a wheel is one report', await notches() === each, await notches())
+  ok('a trackpad gives one for three rows', await turns(takes, 'Array(12).fill(h / 2 + 0.01)') === '2,true')
+  await k.run('t.setOptions({ wheelRows: 1 })'); ok('whatever a program makes of a report', await notches() === each, await notches())
+  ok('others get arrow keys', await turns(full, rows6) === '6,false', await turns(full, rows6))
+  await k.run('t.setOptions({ wheelArrows: false })'); ok('unless the host is against it', await turns(full, rows6) === '0,false' && await turns(full + takes, '[100]') === '1,true')
   ok('a turn has some length', await k.run('try { t.setOptions({ wheelRows: 0 }) } catch (e) { return e.constructor.name }') === 'TypeError')
 
   // A part of a font that comes while the page is laid out anew, as when a phone is turned.

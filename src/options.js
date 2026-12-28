@@ -40,7 +40,7 @@ const DEFAULTS = {
   readOnly: false,
   pinchText: true, // two fingers change the text's size; false zooms the page as elsewhere
   touchKeyboard: true, // a tap opens the phone's keyboard; false for programs that are only tapped
-  wheelRows: 3, // that a program which takes the mouse moves for each turn of the wheel it hears of
+  wheelRows: 3, // that a program which takes the mouse moves for each turn of the wheel; a swipe sends one turn for as many
   wheelArrows: true, // full-screen programs that don't take the mouse get arrow keys from the wheel and from swipes
   linkClick: 'plain', // 'ctrl': only with Ctrl or Command
   schemes: ['http', 'https', 'mailto'], // what a program's own links may lead to. In plain text only these three are found

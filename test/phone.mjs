@@ -173,6 +173,14 @@ export default async ({ open, ok, draw }) => {
   ok('a swipe scrolls inside a program, and glides', l1 >= 8 && await soon(`Number(term.debug.rowText(term.size.rows - 1).match(/line (\\d+) of/)?.[1]) > ${l1}`), l1)
   ok("the phone's keyboard stays away from tapped programs", await run(`return document.querySelector('.bt-typing').inputMode`) === 'none')
   await button('quit')
+  // A finger that rests before it lets go, so nothing glides.
+  const rowwise = await open('test/page.html', { width: 390, height: 760, scale: 2, touch: true })
+  await rowwise.run(`window.t = await open_('a', { painter: '${draw}' }); t.write('\\x1b[?1000;1006h'); await t.debug.drawNow()`)
+  const at = await rowwise.run(`const r = t.debug.pane.getBoundingClientRect(); return [r.x + 60, r.y + 40, parseFloat(getComputedStyle(t.element).getPropertyValue('--bt-h'))]`)
+  const reports = async (wheelRows) => { await rowwise.run(`t.setOptions({ wheelRows: ${wheelRows} }); window.n = t.heard('Data').length`); await rowwise.pull([at[0], at[1]], [at[0], at[1] + at[2] * 6 + 2]); await sleep(200); return rowwise.run(`return t.heard('Data').slice(n).join('').split(/(?=\\x1b)/).filter((x) => x.startsWith('\\x1b[<64')).length`) }
+  const few = await reports(3), many = await reports(1)
+  ok('a swipe turns the wheel once for as many rows as the program moves', few === 2 && many === 6, [few, many])
+  await rowwise.close()
   await does('nvim')
   await p.swipe([330, middleOf[1]], -220, 0)
   ok('a wider terminal moves sideways', await soon('term.size.cols > term.fits.cols && term.debug.pane.scrollLeft > 80'), await run('return [term.size, term.fits, term.debug.pane.scrollLeft]'))

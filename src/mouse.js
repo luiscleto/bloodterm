@@ -3,6 +3,8 @@ import { held } from './dom.js'
 import { MOUSE, NO_BUTTON } from './core.js'
 
 const LEFT = 0, RIGHT = 2
+// Pixels. A wheel's notch is 50 to 120 of them, depending on the browser and the system.
+const NOTCH = 40, FULL_NOTCH = 120
 
 export function mouse(t) {
   const { o, core, layout } = t, { pane } = t.el
@@ -89,14 +91,23 @@ export function mouse(t) {
   })
 
   t.listen(pane, 'wheel', (e) => {
-    if (!core.state().scrollsItself || e.shiftKey || e.ctrlKey) return
+    const s = core.state(), { cell, seen } = layout
+    if (!s.scrollsItself || e.shiftKey || e.ctrlKey) return
     e.preventDefault()
     // Some mice count in lines or pages.
-    const turn = t.touch.turn(), pixels = e.deltaY * [1, turn, layout.seen.height][e.deltaMode]
-    turned -= pixels
-    const n = Math.trunc(turned / turn)
-    if (!n) return
-    turned -= n * turn
+    const pixels = -e.deltaY * [1, cell.h, seen.height][e.deltaMode]
+    let n
+    if (s.wantsMouse && Math.abs(pixels) >= NOTCH) {
+      // The program decides how far a notch goes, so it hears of each one once, however large the text is.
+      n = Math.sign(pixels) * Math.max(1, Math.round(Math.abs(pixels) / FULL_NOTCH))
+      turned = 0
+    } else {
+      // A trackpad moves in small steps.
+      const turn = cell.h * (s.wantsMouse ? 3 : 1)
+      turned += pixels
+      n = Math.trunc(turned / turn)
+      turned -= n * turn
+    }
     t.touch.wheel(n, layout.screenCell(e.clientX, e.clientY), held(e))
   }, { passive: false })
 
