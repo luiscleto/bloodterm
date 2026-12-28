@@ -4,7 +4,7 @@
 
 `web/` is what pages serve, and its built files are committed to the repository. Run `npm ci` once, then `./build.sh` to build everything (requires Blood 0.0.25 and `wasm-ld` from the `lld` package).
 
-After changing only `src/`, `node build.mjs` is enough. `node build.mjs --check` checks that `web/` matches `src/` without writing files. Only `web/*.d.ts` and `web/fonts/` are edited by hand.
+After changing only `src/`, `node build.mjs` is enough (it also embeds `web/*.wasm` into `web/inline.js` and `web/inline-pattern.js`). `node build.mjs --check` checks that `web/` matches `src/` and `web/*.wasm` without writing files. Only `web/*.d.ts` and `web/fonts/` are edited by hand.
 
 ## Run the demo
 
@@ -81,6 +81,7 @@ Every row has a permanent `place`, counted upwards from the first row ever creat
 | Links and wrapped addresses | `src/links.js`, `term/links.blood`, `broken.blood` |
 | tmux windows and panes | `src/tmux.js`, `tmuxtext.js`, `tmux.css`, `web/tmux.d.ts`, `term/tmux.blood`, `wrapped.blood` |
 | Save, restore and headless mode | `term/save.blood`, `src/headless.js`, `web/headless.d.ts` |
+| Preloading and inline WebAssembly | `src/preload.js`, `inline.js`, `inline-pattern.js`, `web/preload.d.ts`, `inline.d.ts` |
 | React component | `src/react.js`, `web/react.d.ts` |
 | xterm.js adapter | `src/xterm.js`, `web/xterm.d.ts` |
 | Example server | `examples/server/` |
