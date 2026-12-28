@@ -55,6 +55,9 @@ $('painter').onchange = () => usePainter($('painter').value)
 $('smaller').onclick = () => resizeText(-1)
 $('bigger').onclick = () => resizeText(1)
 $('search').onclick = () => term.openFind()
+$('tell').onclick = () => $('about').showModal()
+// A click beside it closes it too.
+$('about').onclick = (e) => { if (e.target === $('about') && e.detail) { const r = $('about').getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) $('about').close() } }
 $('more').onclick = () => { const on = $('options').hidden; $('options').hidden = !on; $('more').setAttribute('aria-expanded', String(on)) }
 // A theme file of Ghostty can be dropped onto the page.
 addEventListener('dragover', (e) => e.preventDefault())

@@ -289,7 +289,8 @@ export function shell(term, host) {
   }
 
   const greet = () => {
-    const { rows, wide } = dropArt(term.theme.base, 26), { cols } = term.size, fact = (k, v) => `${grey(k.padEnd(8))}${v}`
+    // The drop gets smaller where the facts beside it would not fit; they need 20 columns.
+    const { cols } = term.size, { rows, wide } = [26, 22, 18, 14].map((high) => dropArt(term.theme.base, high)).find((d, i) => i === 3 || d.wide + 3 + 20 <= cols), fact = (k, v) => `${grey(k.padEnd(8))}${v}`
     const swatches = (from) => Array.from({ length: 8 }, (_, i) => `\x1b[${from + i}m██\x1b[0m`).join('')
     const facts = ['', bold('bloodterm'), red('─────────'), fact('engine', 'vt, in Blood'), fact('drawing', term.painter === 'gpu' ? 'WebGPU' : 'page text'), fact('size', `${cols} × ${term.size.rows}`), fact('theme', term.theme.name ?? 'own'), fact('history', '10,000 rows'), '', swatches(30), swatches(90)]
     say(`\n${rows.map((r, i) => ` ${r}\x1b[${wide + 4}G${facts[i] ?? ''}\n`).join('')}\n`)
