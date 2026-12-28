@@ -57,6 +57,12 @@ pub fn Fling.release(mut f: Fling, at: f64) -> bool {
     f.gliding
 }
 
+/// Something was typed. It may end the program, and what a glide sends after it would reach the shell as text.
+pub fn Fling.stop(mut f: Fling) {
+    f.speed = 0.0
+    f.gliding = false
+}
+
 /// One frame of the glide.
 pub fn Fling.step(mut f: Fling, at: f64, cell: f64) -> i64 {
     if !f.gliding { return 0 }

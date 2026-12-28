@@ -180,6 +180,10 @@ export default async ({ open, ok, draw }) => {
   const reports = async (wheelRows) => { await rowwise.run(`t.setOptions({ wheelRows: ${wheelRows} }); window.n = t.heard('Data').length`); await rowwise.pull([at[0], at[1]], [at[0], at[1] + at[2] * 6 + 2]); await sleep(200); return rowwise.run(`return t.heard('Data').slice(n).join('').split(/(?=\\x1b)/).filter((x) => x.startsWith('\\x1b[<64')).length`) }
   const few = await reports(3), many = await reports(1)
   ok('a swipe turns the wheel once for as many rows as the program moves', few === 2 && many === 6, [few, many])
+  // On a slow network what a glide sends could reach the shell after the key that ended the program.
+  const after = async (input) => { await rowwise.swipe([at[0], at[1]], 0, 200); return rowwise.run(`const heard = () => t.heard('Data').length, n = heard(); await new Promise((r) => setTimeout(r, 80)); const glides = heard() > n; ${input}; const m = heard(); await new Promise((r) => setTimeout(r, 400)); return [glides, heard() - m].join()`) }
+  const ends = [await after(''), await after(`t.key('q')`), await after(`t.type('q')`), await after(`t.paste('q')`)]
+  ok('a key, typed text or a paste ends the glide', /^true,[1-9]/.test(ends[0]) && ends.slice(1).join(' ') === 'true,0 true,0 true,0', ends)
   await rowwise.close()
   await does('nvim')
   await p.swipe([330, middleOf[1]], -220, 0)

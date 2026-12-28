@@ -1,5 +1,9 @@
 # Changes
 
+## 0.6.1
+
+- Fixed: after a swipe in a full-screen program, scrolling went on when a key was pressed. If that key ended the program, the rest could show up as text such as `65;18;28M` at the shell's prompt.
+
 ## 0.6.0
 
 - **Changed:** on a computer, the browser keeps its own keys. Shift+Insert pastes, Ctrl+Insert copies, and Ctrl with `-`, `=` or `0` zooms. Ctrl+Shift with a letter, such as R to reload, no longer reaches the program, and Ctrl with a key that has no control code, such as `1` or `,`, types nothing. Programs that use Kitty's keyboard protocol or xterm's `modifyOtherKeys` still get all of them.
