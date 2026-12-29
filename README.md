@@ -1,5 +1,7 @@
 # <img src="docs/icon.svg" alt="" width="32" height="32"> bloodterm
 
+[![BloodPkg](https://bloodpkg.org/badge/luiscleto/bloodterm.svg)](https://bloodpkg.org/pkg/luiscleto/bloodterm/)
+
 A touch-first web terminal with its core written in [Blood](https://github.com/anomalyco/blood). Program output goes in; typed bytes come out. It is a component for your page, not an app: it knows nothing about servers or shells.
 
 **Try it, best on a phone: https://cleto.dev/bloodterm/**
