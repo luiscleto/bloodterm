@@ -41,8 +41,8 @@ priv fn mix(a: u32, b: u32) -> u32 {
     out
 }
 
-priv fn color(c: vt.PackedColor, p: vt.Palette, other: u32) -> u32 {
-    match c.to_color() {
+priv fn color(c: vt.Color, p: vt.Palette, other: u32) -> u32 {
+    match c {
         .Default => other,
         .Indexed(i) => number(p.get(.Palette(i))),
         .Rgb { r, g, b } => (r.to_u32() << 16) | (g.to_u32() << 8) | b.to_u32(),
@@ -97,8 +97,8 @@ priv fn readable(fg: u32, bg: u32, tenths: u32) -> u32 {
 priv fn look(st: vt.Style, link: bool, p: vt.Palette, g: Ground) -> Look {
     let ink = g.ink
     let base = g.base
-    let fg = color(st.fg, p, ink)
-    let bg = color(st.bg, p, base)
+    let fg = color(vt.Color.from_packed(st.fg), p, ink)
+    let bg = color(vt.Color.from_packed(st.bg), p, base)
     let clear = st.bg.is_default()
     if st.has_attr(vt.ATTR_REVERSE) {
         let was = fg
@@ -116,7 +116,7 @@ priv fn look(st: vt.Style, link: bool, p: vt.Palette, g: Ground) -> Look {
     if st.has_attr(vt.ATTR_BOLD) { lines |= BOLD }
     if st.has_attr(vt.ATTR_ITALIC) { lines |= ITALIC }
     if st.has_attr(vt.ATTR_BLINK) { lines |= BLINK }
-    Look { fg, bg: if clear { bg | CLEAR } else { bg }, lines, line: color(st.underline_color, p, fg) }
+    Look { fg, bg: if clear { bg | CLEAR } else { bg }, lines, line: color(vt.Color.from_packed(st.underline_color), p, fg) }
 }
 
 /// Whether a cell is empty and has its background written in it, not in its style.

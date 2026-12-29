@@ -92,10 +92,10 @@ priv fn Term.push_pieces(s: Term, list: Vec<vt.KittyPlacement>, place: u64, mut 
             let st = style_in(page, c)
             if c.tag_bits() == vt.TAG_GRAPHEME {
                 let g = characters(page, c)
-                if g.len() > 0 && g[0] == PLACEHOLDER { here = .Some(vt.kitty_decode_placeholder(st.fg.to_color(), st.underline_color.to_color(), g[1..g.len()])) }
+                if g.len() > 0 && g[0] == PLACEHOLDER { here = .Some(vt.kitty_decode_placeholder(vt.Color.from_packed(st.fg), vt.Color.from_packed(st.underline_color), g[1..g.len()])) }
             } else if c.tag_bits() == vt.TAG_CODEPOINT && c.codepoint() == PLACEHOLDER {
                 let none: [u32; 0] = []
-                here = .Some(vt.kitty_decode_placeholder(st.fg.to_color(), st.underline_color.to_color(), none))
+                here = .Some(vt.kitty_decode_placeholder(vt.Color.from_packed(st.fg), vt.Color.from_packed(st.underline_color), none))
             }
         }
         let now = x.to_u32()
