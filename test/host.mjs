@@ -67,6 +67,9 @@ export default async ({ open, ok, draw }) => {
   await run(`t.write('\\x1b[?1004h\\x1b[?1000h\\x1b[c'); t.debug.pane.scrollTop = 0; document.activeElement.blur()`); await click([200, 200])
   await is('as are answers and the focus, but not the mouse', `const n = t.heard('Data').length - 8, d = t.heard('Data').slice(-n), f = t.heard('From').slice(-n); t.write('\\x1b[?1004l\\x1b[?1000l'); return [...new Set(d.map((x, i) => f[i] + ' ' + x.slice(1, 3)))].sort()`, b.lacks.includes('focus') ? ['terminal [?', 'user [M'] : ['terminal [?', 'terminal [I', 'terminal [O', 'user [M'])
 
+  await run(`t.setOptions({ onKey: (e) => { if (e.type === 'keydown') document.activeElement.blur(); return false } }); t.focus()`); await key('Escape'); await run('t.setOptions({ onKey: undefined }); t.focus()'); await b.type('z')
+  await is('text that comes after a kept key moved the focus', `return t.heard('Data').at(-1)`, 'z')
+
   // Pictures
   const asks = '\\x1b_Ga=q,i=7,f=24,s=1,v=1;AAAA\\x1b\\\\\\x1b[c', dot = '\\x1b_Ga=T,i=8,f=24,s=1,v=1,c=2,r=1,q=2;AAAA\\x1b\\\\', sixel = '\\x1bPq#0~~\\x1b\\\\'
   const canvases = `await t.debug.drawNow(); await t.debug.drawNow(); return document.querySelectorAll('#a canvas:not(.bt-text)').length`

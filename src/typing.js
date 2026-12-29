@@ -149,6 +149,8 @@ export function typing(t) {
     }
     core.focused(e.type === 'focus')
     if (e.type === 'focus') t.overlay.active()
+    // A key that the page kept to move the focus ends elsewhere.
+    kept = false
     if (e.type === 'blur') { isComposing = false; composing.hidden = true; if (!menu) reset() }
     t.flush()
     o.onFocus?.(e.type === 'focus')

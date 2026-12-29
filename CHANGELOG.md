@@ -4,6 +4,7 @@
 
 - `ttyd.html`: in the frame of a page of the same site, such as Home Assistant, the terminal ends above the phone's keyboard and the browser's address bar.
 - The address of a tapped link shows the end of a very long server name, which says whose server it is.
+- Fixed: when a page used `onKey` to keep a key that moves the focus away, the next text without a key press, as from an emoji picker, was lost.
 - Built with Blood 0.0.26: 5 KB less to download, and 11 KB less for searches with a pattern. Blood programs that use the core now need Blood 0.0.26.
 
 ## 0.7.1
