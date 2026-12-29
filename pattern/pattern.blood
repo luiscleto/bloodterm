@@ -37,7 +37,7 @@ pub fn pt_open(text: [u8], how: u32) -> u64 {
 }
 
 @export("pt_close")
-pub fn pt_close(h: u64) { let _ = std.hot.try_box_take<Look>(h) }
+pub fn pt_close(h: u64) { let _ = std.hot.try_box_drop<Look>(h) }
 
 /// Goes on in a text, of which every line ends with a newline. Writes for each match its line, and its
 /// first byte and last plus one in that line. Returns twice how many matches these are, and one more

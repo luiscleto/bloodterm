@@ -79,6 +79,8 @@ export default async ({ open, ok, draw }) => {
   await run(`document.querySelector('.bt-find input').select()`); await p.type('took \\d+\\.\\d ms$')
   ok('a pattern finds what it describes', await soon(`/^\\d+\\/\\d+$/.test(document.querySelector('.bt-find output').value)`) && await soon(`document.querySelector('.bt-match.now')?.getBoundingClientRect().width > 60`), [await told(), await run(`const e = document.querySelector('.bt-match.now'); return [document.querySelector('.bt-find input').value, [...document.querySelectorAll('.bt-find [aria-pressed]')].map((b) => b.ariaPressed).join(), e?.style.cssText, e && term.debug.rowText(Math.round((e.getBoundingClientRect().y - term.debug.pane.getBoundingClientRect().y) / e.getBoundingClientRect().height))]`)])
   await p.type('('); ok('an unfinished one says so', await soon(`document.querySelector('.bt-find output').value === 'incomplete'`), await told())
+  // Blood keeps at most 1023 things for a page at a time, and every letter typed is another search.
+  ok('patterns can be searched for all day', !await run(`for (let i = 0; i < 1100; i++) { const r = term.find('took ' + i + '\\\\d', { pattern: true }); if (r.wrong) return i + ' ' + r.why } return ''`), await run(`return JSON.stringify(term.find('took \\\\d', { pattern: true }))`))
   await key('Escape')
 
   // Fingers on a trackpad
