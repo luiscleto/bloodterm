@@ -1,6 +1,6 @@
 # Changes
 
-## Next
+## 0.7.3
 
 - Fixed: programs that ask for the mouse in pixels (mode 1016) got every click and wheel turn at the top left corner. They now get the middle of the cell.
 - Fixed: `close()` could fail and leave the terminal on the page after a crash inside its core.
