@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds web/. Needs blood 0.0.26, wasm-ld (package lld), and `npm ci` for wasm-opt and esbuild.
+# Builds web/. Needs blood 0.0.28, wasm-ld (package lld), and `npm ci` for wasm-opt and esbuild.
 set -e
 cd "$(dirname "$0")"
 command -v wasm-ld >/dev/null || { echo "build.sh: wasm-ld is missing; install lld" >&2; exit 1; }

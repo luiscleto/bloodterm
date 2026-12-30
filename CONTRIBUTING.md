@@ -2,7 +2,7 @@
 
 ## Build
 
-`web/` is what pages serve, and its built files are committed to the repository. Run `npm ci` once, then `./build.sh` to build everything (requires Blood 0.0.26 and `wasm-ld` from the `lld` package).
+`web/` is what pages serve, and its built files are committed to the repository. Run `npm ci` once, then `./build.sh` to build everything (requires Blood 0.0.28 and `wasm-ld` from the `lld` package).
 
 After changing only `src/`, `node build.mjs` is enough (it also embeds `web/*.wasm` into `web/inline.js` and `web/inline-pattern.js`). `node build.mjs --check` checks that `web/` matches `src/` and `web/*.wasm` without writing files. Only `web/*.d.ts` and `web/fonts/` are edited by hand.
 

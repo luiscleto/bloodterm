@@ -83,6 +83,9 @@ pub const MOUSE_RELEASE: u32 = 1
 /// Any other number is a movement; the page sends 2.
 pub const MOUSE_MOVE: u32 = 2
 
+/// Of the cell `n`, in pixels: for programs that want the mouse in these. The page tells cells only.
+priv fn middle(n: u64, size: u32) -> u32 { (n * size.to_u64() + size.to_u64() / 2).to_u32() }
+
 /// The mouse at a cell of the screen. Buttons are the browser's: 0 left, 1 middle, 2 right, and 3
 /// for none. Returns whether the program wants it.
 pub fn Term.mouse(mut s: Term, button: u32, action: u32, held: u32, row: u64, col: u64) -> bool {
@@ -90,7 +93,7 @@ pub fn Term.mouse(mut s: Term, button: u32, action: u32, held: u32, row: u64, co
     vt.encode_mouse_into(vt.MouseEvent {
         button: match button { 0 => .Left, 1 => .Middle, 2 => .Right, _ => .None }
         action: match action { MOUSE_PRESS => .Press, MOUSE_RELEASE => .Release, _ => .Move }
-        mods: mods(held), col, row
+        mods: mods(held), col, row, px_x: middle(col, s.cell_w), px_y: middle(row, s.cell_h)
     }, s.t.modes, mut s.said)
     true
 }
@@ -105,7 +108,7 @@ pub fn Term.wheel(mut s: Term, lines: i64, held: u32, row: u64, col: u64) {
         if arrows {
             let _ = s.key(if up { "ArrowUp" } else { "ArrowDown" }, 0, KEY_PRESS)
         } else {
-            vt.encode_mouse_into(vt.MouseEvent { button: if up { .WheelUp } else { .WheelDown }, mods: mods(held), col, row }, s.t.modes, mut s.said)
+            vt.encode_mouse_into(vt.MouseEvent { button: if up { .WheelUp } else { .WheelDown }, mods: mods(held), col, row, px_x: middle(col, s.cell_w), px_y: middle(row, s.cell_h) }, s.t.modes, mut s.said)
         }
     }
 }

@@ -251,6 +251,15 @@ export default async ({ open, ok, draw }) => {
   await run(`dispatchEvent(new Event('resize')); await u.debug.drawNow()`)
   await is('closing one takes it away and leaves the other', `u.write('!'); return [document.querySelectorAll('#a *').length, u.debug.rowText(0).trim()]`, [0, 'second!'])
 
+  // Once the core has crashed, Blood lets nobody call it again.
+  const dead = await open('test/page.html', { width: 700, height: 500 })
+  await dead.run(`const make = WebAssembly.instantiate; WebAssembly.instantiate = async (...a) => { const { exports } = await make(...a), over = { ...exports }
+      for (const k in exports) if (typeof exports[k] === 'function') over[k] = (...v) => { if (window.over) throw new WebAssembly.RuntimeError('unreachable'); return exports[k](...v) }
+      return { exports: over } }
+    window.t = await open_('a', { painter: '${draw}' }); t.write('some text 12'); await t.debug.drawNow(); t.find('\\\\d+', { pattern: true }); await new Promise((r) => setTimeout(r, 300))`)
+  ok('a crashed terminal can be closed', await dead.run(`window.over = true; try { t.close() } catch (e) { return String(e) } return document.querySelectorAll('#a *').length`) === 0, await dead.run(`return document.querySelectorAll('#a *').length`))
+  await dead.close?.()
+
   // Closed ones leave nothing behind, also while others go on. Only Chromium lets a test ask for that.
   if (!b.lacks.includes('memory')) {
     const m = await open('test/page.html', { width: 700, height: 500 })

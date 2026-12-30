@@ -65,7 +65,8 @@ export const patterns = {
         for (const v of memory.numbers(out, (n >> 1) * 3)) hits.push(v)
         return n % 2 === 1
       },
-      end() { e.pt_close(h) },
+      // Another terminal's search can have crashed the module, which then takes no more calls.
+      end() { try { e.pt_close(h) } catch { /* It is gone with its memory. */ } },
     }
   },
 }

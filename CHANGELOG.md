@@ -1,5 +1,11 @@
 # Changes
 
+## Next
+
+- Fixed: programs that ask for the mouse in pixels (mode 1016) got every click and wheel turn at the top left corner. They now get the middle of the cell.
+- Fixed: `close()` could fail and leave the terminal on the page after a crash inside its core.
+- Built with Blood 0.0.28: 3 KB less to download, and 9 KB less for searches with a pattern. Blood programs that use the core now need Blood 0.0.28.
+
 ## 0.7.2
 
 - `ttyd.html`: in the frame of a page of the same site, such as Home Assistant, the terminal ends above the phone's keyboard and the browser's address bar.

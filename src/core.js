@@ -303,6 +303,7 @@ export async function openCore({ cols, rows, history, wasm }) {
     // False if `b` isn't what `save` gave.
     restore: (b) => !!give(b, (at, n) => e.bt_restore(h, at, n)),
     memory: () => e.memory.buffer.byteLength,
-    close: () => e.bt_close(h),
+    // After a crash inside it no call works any more, and there is nothing left to close.
+    close: () => { try { e.bt_close(h) } catch { /* It is gone with its memory. */ } },
   }
 }

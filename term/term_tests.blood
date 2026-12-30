@@ -284,3 +284,12 @@ test "clearing leaves the cursor's row, and places go on counting" {
     s.clear()
     assert line(s, 0) == "full"
 }
+
+test "a program that wants the mouse in pixels gets the middle of the cell, counted from 1" {
+    let s = Term.new(20, 5, 100)
+    s.cell_size(10, 20)
+    s.write("\x1b[?1003h\x1b[?1016h")
+    assert s.mouse(0, MOUSE_PRESS, 0, 2, 3)
+    s.wheel(1, 0, 0, 0)
+    assert std.text.from_utf8_lossy(s.said.view_of()) == "\x1b[<0;36;51M\x1b[<64;6;11M"
+}
