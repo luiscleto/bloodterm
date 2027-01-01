@@ -149,7 +149,7 @@ Program output is treated as untrusted:
 
 ## Use the core in a Blood program
 
-The core has no browser code: output goes in; text, colours, links and selection come out. Needs Blood 0.0.28.
+The core has no browser code: output goes in; text, colours, links and selection come out. Needs Blood 0.0.30.
 
 ```sh
 blood pkg add github:luiscleto/bloodterm@v0.7.3 --path term --name bloodterm

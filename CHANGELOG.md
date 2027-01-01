@@ -1,5 +1,9 @@
 # Changes
 
+## 0.7.4
+
+- Built with Blood 0.0.30: 9 KB less to download; searches with a pattern load 3 KB more. Blood programs that use the core now need Blood 0.0.30.
+
 ## 0.7.3
 
 - Fixed: programs that ask for the mouse in pixels (mode 1016) got every click and wheel turn at the top left corner. They now get the middle of the cell.
