@@ -14,7 +14,7 @@ Or [change its code in your browser](https://stackblitz.com/github/luiscleto/blo
 npm install bloodterm
 ```
 
-Without npm, download `bloodterm-0.7.3.tgz` from the [releases](https://github.com/luiscleto/bloodterm/releases) and serve its `web/` folder. Nothing has to be built.
+Without npm, download `bloodterm-0.7.4.tgz` from the [releases](https://github.com/luiscleto/bloodterm/releases) and serve its `web/` folder. Nothing has to be built.
 
 Include `bloodterm/terminal.css` (or `web/terminal.css`), and `bloodterm/fonts.css` (`web/fonts.css`) for Open Mono. Give the container element a height.
 
@@ -152,7 +152,7 @@ Program output is treated as untrusted:
 The core has no browser code: output goes in; text, colours, links and selection come out. Needs Blood 0.0.30.
 
 ```sh
-blood pkg add github:luiscleto/bloodterm@v0.7.3 --path term --name bloodterm
+blood pkg add github:luiscleto/bloodterm@v0.7.4 --path term --name bloodterm
 ```
 
 ```blood
